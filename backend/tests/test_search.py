@@ -19,7 +19,9 @@ from app.main import app
 from app.models.interview_question import InterviewQuestion, InterviewRoundType
 from app.models.practice_recording import PracticeRecording
 from app.models.recording_analysis import RecordingAnalysis
-from app.models.roadmap import Roadmap, RoadmapPhase, RoadmapTopic, TopicGuideSection
+from app.models.roadmap import (
+    Roadmap, RoadmapAssociation, RoadmapEnrolment, RoadmapPhase, RoadmapTopic, SectionRead, TopicGuideSection,
+)
 from app.models.subject import Subject, SubjectKind
 from app.services.search_service import excerpt
 
@@ -75,9 +77,16 @@ def _question(subject: Subject, text: str, explanation: str = "An explanation.")
 def _roadmap(
     db, title: str, subject: Subject | None, archived: bool = False, topic_title: str = "A topic",
 ) -> tuple[Roadmap, RoadmapTopic]:
-    roadmap = Roadmap(title=title, subject_id=subject.id if subject else None, is_archived=archived)
+    """A roadmap; with a preparation, associated with it and started there (its
+    enrolment archived if `archived`)."""
+    roadmap = Roadmap(title=title)
     db.add(roadmap)
     db.flush()
+    if subject is not None:
+        db.add(RoadmapAssociation(roadmap_id=roadmap.id, subject_id=subject.id))
+        db.add(RoadmapEnrolment(roadmap_id=roadmap.id, subject_id=subject.id,
+                                archived_at=datetime(2026, 1, 1) if archived else None))
+        db.flush()
     phase = RoadmapPhase(roadmap_id=roadmap.id, name="Foundations", order_index=0)
     db.add(phase)
     db.flush()
@@ -159,12 +168,22 @@ def test_guide_sections_come_from_this_preparations_roadmaps_and_unlinked_ones(d
     _, loose_topic = _roadmap(db, "Loose plan", None)
     _, archived_topic = _roadmap(db, "Old plan", mine, archived=True)
     long_body = ("Filler sentence about something else entirely. " * 6) + f"The {token} is the heart of it. " + ("More filler text follows here. " * 6)
+    def enrolment(topic):
+        return db.query(RoadmapEnrolment).filter(RoadmapEnrolment.roadmap_id == topic.roadmap_id).one().id
+
+    events_section = TopicGuideSection(topic_id=my_topic.id, title="Events", body=long_body, source="ai")
     db.add_all([
-        TopicGuideSection(topic_id=my_topic.id, title="Events", body=long_body, source="ai", read_at=datetime(2026, 1, 1)),
-        TopicGuideSection(topic_id=their_topic.id, title="Theirs", body=f"About {token}.", source="learner"),
+        events_section,
+        # Private to their enrolment: never seen from mine.
+        TopicGuideSection(topic_id=their_topic.id, title="Theirs", body=f"About {token}.", source="learner",
+                          enrolment_id=enrolment(their_topic)),
         TopicGuideSection(topic_id=loose_topic.id, title=f"All about {token}", body="Nothing in the body.", source="learner"),
-        TopicGuideSection(topic_id=archived_topic.id, title="Archived", body=f"About {token}.", source="learner"),
+        TopicGuideSection(topic_id=archived_topic.id, title="Archived", body=f"About {token}.", source="learner",
+                          enrolment_id=enrolment(archived_topic)),
     ])
+    db.flush()
+    # Read in my enrolment (a read is per enrolment, Domains spec §6.4).
+    db.add(SectionRead(enrolment_id=enrolment(my_topic), section_id=events_section.id, read_at=datetime(2026, 1, 1)))
     db.commit()
 
     guides = _search(token, mine)["guides"]
@@ -172,6 +191,8 @@ def test_guide_sections_come_from_this_preparations_roadmaps_and_unlinked_ones(d
     assert guides["total"] == 2
     by_title = {item["title"]: item for item in guides["items"]}
     assert set(by_title) == {"Events", f"All about {token}"}
+    # The same section, read in my preparation, is unread from another one using the roadmap.
+    assert by_title[f"All about {token}"]["read"] is False
     events = by_title["Events"]
     assert events["written_by"] == "ai" and events["read"] is True
     assert events["topic_id"] == my_topic.id and events["roadmap_title"] == "My plan"

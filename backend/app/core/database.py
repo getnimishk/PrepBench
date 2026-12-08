@@ -1112,6 +1112,55 @@ def apply_lightweight_migrations():
             _log_migration_failure(DOMAINS_PINS_STEP, exc)
 
         try:
+            # Domains, phase B (spec §4.2, §4.3): the M-3 tables, the criterion
+            # revision on topics, private sections and their trigger. Additive and
+            # idempotent. topic_demonstrations changes shape too, but that needs a
+            # table rebuild, so it happens inside the data step's transaction below.
+            from app.core.context_triggers import private_section_triggers
+            from app.models.roadmap import RoadmapAssociation, RoadmapEnrolment, SectionRead, TopicProgress
+
+            tables_now = {row[0] for row in conn.execute(
+                text("SELECT name FROM sqlite_master WHERE type = 'table'")
+            ).fetchall()}
+            if {"roadmaps", "roadmap_topics", "subjects", "learning_domains"} <= tables_now:
+                Base.metadata.create_all(
+                    bind=conn,
+                    tables=[
+                        RoadmapAssociation.__table__, RoadmapEnrolment.__table__,
+                        TopicProgress.__table__, SectionRead.__table__,
+                    ],
+                )
+                conn.commit()
+
+                topic_columns = [row[1] for row in conn.execute(text("PRAGMA table_info(roadmap_topics)")).fetchall()]
+                if "criterion_revision" not in topic_columns:
+                    conn.execute(text(
+                        "ALTER TABLE roadmap_topics ADD COLUMN criterion_revision INTEGER NOT NULL DEFAULT 1"
+                    ))
+                if "topic_guide_sections" in tables_now:
+                    section_columns = [
+                        row[1] for row in conn.execute(text("PRAGMA table_info(topic_guide_sections)")).fetchall()
+                    ]
+                    if "enrolment_id" not in section_columns:
+                        conn.execute(text(
+                            "ALTER TABLE topic_guide_sections ADD COLUMN enrolment_id INTEGER "
+                            "REFERENCES roadmap_enrolments(id) ON DELETE RESTRICT"
+                        ))
+                    for statement in private_section_triggers():
+                        conn.execute(text(statement))
+                conn.commit()
+        except Exception as exc:
+            _log_migration_failure("domains: roadmap enrolment tables and columns", exc)
+
+        try:
+            # §9.4 step 4, phase B's part: roadmaps' owners become associations and
+            # enrolments, progress moves onto them, learner sections become private,
+            # demonstrations are rebuilt with their criterion. Once, under its marker.
+            _domains_m3_v1(engine)
+        except Exception as exc:
+            _log_migration_failure(DOMAINS_M3_STEP, exc)
+
+        try:
             # Every index the models declare, on a database that was upgraded into
             # its schema rather than created with it.
             #
@@ -1158,11 +1207,12 @@ def apply_lightweight_migrations():
 #
 # docs/product/domains-architecture-spec-v1.md §9.3-§9.6. Each data step runs only while
 # its row is absent from schema_migrations, inside one BEGIN IMMEDIATE transaction that
-# verifies its counts and writes the row before committing. Phase B adds `domains_m3_v1`
-# (roadmap enrolments) after this one.
+# verifies its counts and writes the row before committing. One step per phase, so each
+# release's recovery restores the backup taken just before it (§9.3).
 
 DOMAINS_PINS_STEP = "domains_pins_v1"
-DOMAINS_DATA_STEPS = (DOMAINS_PINS_STEP,)
+DOMAINS_M3_STEP = "domains_m3_v1"
+DOMAINS_DATA_STEPS = (DOMAINS_PINS_STEP, DOMAINS_M3_STEP)
 
 
 class _StepPreconditionFailed(RuntimeError):
@@ -1241,6 +1291,259 @@ def _domains_pins_v1(target_engine) -> None:
                     DOMAINS_PINS_STEP,
                     datetime.now(UTC).replace(tzinfo=None).isoformat(sep=" "),
                     json.dumps({"pins_in": pins_in, "pins_out": pins_out}),
+                ),
+            )
+            cursor.execute("COMMIT")
+        except BaseException:
+            cursor.execute("ROLLBACK")
+            raise
+    finally:
+        dbapi.isolation_level = previous_isolation
+        raw.close()
+
+
+# Legacy progress that differs from a topic that was never opened. Only these topics get a
+# topic_progress row: a missing row already means "not started, 0%" (§4.2).
+_LEGACY_PROGRESS = (
+    "(t.status <> 'NOT_STARTED' OR t.progress_percentage <> 0 OR t.started_at IS NOT NULL "
+    "OR t.completed_at IS NOT NULL OR t.evidence_notes IS NOT NULL)"
+)
+
+
+def _domains_m3_v1(target_engine) -> None:
+    """M-3 (spec §9.4 step 4, sub-steps 2-8): a roadmap's owner becomes an association
+    and an enrolment, and what the roadmap held for that owner moves onto the enrolment.
+
+    In one BEGIN IMMEDIATE transaction, verified before commit, recorded by its marker:
+      - each roadmap with a preparation: an association, and an enrolment (archived if
+        the roadmap was archived) carrying its start date and weekly budget;
+      - each of those roadmaps' topics whose progress isn't the default: a
+        topic_progress row, the five values copied exactly;
+      - learner-written sections on those roadmaps become private to the enrolment;
+        a section marked read becomes a section_reads row;
+      - topic_demonstrations is rebuilt (SQLite can't add a NOT NULL column or change
+        a foreign key in place): each row gets its enrolment and the topic's current
+        criterion, revision 1.
+
+    Before any of it, progress, demonstrations, reads or learner sections on a roadmap
+    with no preparation stop the step: they would have no context to go to, and
+    nothing guesses one (§9.1). The legacy columns are left as they were.
+    """
+    raw = target_engine.raw_connection()
+    dbapi = getattr(raw, "driver_connection", None) or raw.connection
+    previous_isolation = dbapi.isolation_level
+    dbapi.isolation_level = None  # explicit BEGIN / COMMIT below
+    try:
+        cursor = dbapi.cursor()
+        cursor.execute("BEGIN IMMEDIATE")
+        try:
+            tables = {row[0] for row in cursor.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+            done = "schema_migrations" in tables and cursor.execute(
+                "SELECT 1 FROM schema_migrations WHERE name = ?", (DOMAINS_M3_STEP,)
+            ).fetchone()
+            needed = {
+                "subjects", "roadmaps", "roadmap_topics", "roadmap_associations", "roadmap_enrolments",
+                "topic_progress", "section_reads", "topic_demonstrations", "topic_guide_sections",
+                "schema_migrations",
+            }
+            # A partial schema (some tests build one) has nothing to move yet.
+            if done or not needed <= tables:
+                cursor.execute("ROLLBACK")
+                return
+            # Data steps run in order: while an earlier one is still to do (it failed
+            # this start), this one waits, so a retry starts from where it stopped.
+            if not cursor.execute(
+                "SELECT 1 FROM schema_migrations WHERE name = ?", (DOMAINS_PINS_STEP,)
+            ).fetchone():
+                cursor.execute("ROLLBACK")
+                return
+
+            def count(sql: str, *args) -> int:
+                return cursor.execute(sql, args).fetchone()[0]
+
+            # ---- preconditions: nothing on a roadmap that has no owner to move it to
+            stranded = cursor.execute(
+                "SELECT r.id, r.title FROM roadmaps r WHERE r.subject_id IS NULL AND ("
+                f"  EXISTS (SELECT 1 FROM roadmap_topics t WHERE t.roadmap_id = r.id AND {_LEGACY_PROGRESS})"
+                "  OR EXISTS (SELECT 1 FROM topic_demonstrations d JOIN roadmap_topics t ON t.id = d.topic_id"
+                "             WHERE t.roadmap_id = r.id)"
+                "  OR EXISTS (SELECT 1 FROM topic_guide_sections g JOIN roadmap_topics t ON t.id = g.topic_id"
+                "             WHERE t.roadmap_id = r.id AND (g.read_at IS NOT NULL OR g.source = 'learner'))"
+                ") ORDER BY r.id"
+            ).fetchall()
+            if stranded:
+                names = "; ".join(f"roadmap {rid} ({title!r})" for rid, title in stranded)
+                raise _StepPreconditionFailed(
+                    f"{DOMAINS_M3_STEP} stopped before changing anything: {names} has progress, "
+                    "demonstrations, reads or sections you wrote, but belongs to no preparation, so "
+                    "there is no context to move them to. Link it to its preparation in the previous "
+                    "release (restore the backup in backups/), then upgrade again."
+                )
+
+            from datetime import datetime, UTC
+
+            now = datetime.now(UTC).replace(tzinfo=None).isoformat(sep=" ")
+            owned = count("SELECT COUNT(*) FROM roadmaps WHERE subject_id IS NOT NULL")
+            owned_archived = count("SELECT COUNT(*) FROM roadmaps WHERE subject_id IS NOT NULL AND is_archived")
+            legacy_progress = count(
+                "SELECT COUNT(*) FROM roadmap_topics t JOIN roadmaps r ON r.id = t.roadmap_id "
+                f"WHERE r.subject_id IS NOT NULL AND {_LEGACY_PROGRESS}"
+            )
+            learner_sections = count(
+                "SELECT COUNT(*) FROM topic_guide_sections g JOIN roadmap_topics t ON t.id = g.topic_id "
+                "JOIN roadmaps r ON r.id = t.roadmap_id WHERE r.subject_id IS NOT NULL AND g.source = 'learner'"
+            )
+            legacy_reads = count(
+                "SELECT COUNT(*) FROM topic_guide_sections g JOIN roadmap_topics t ON t.id = g.topic_id "
+                "JOIN roadmaps r ON r.id = t.roadmap_id WHERE r.subject_id IS NOT NULL AND g.read_at IS NOT NULL"
+            )
+            demonstrations_in = count("SELECT COUNT(*) FROM topic_demonstrations")
+            status_before = cursor.execute(
+                "SELECT t.roadmap_id, t.status, COUNT(*) FROM roadmap_topics t JOIN roadmaps r ON r.id = t.roadmap_id "
+                "WHERE r.subject_id IS NOT NULL GROUP BY t.roadmap_id, t.status"
+            ).fetchall()
+
+            # ---- associations and enrolments
+            cursor.execute(
+                "INSERT INTO roadmap_associations (roadmap_id, subject_id, learning_domain_id, created_at) "
+                "SELECT id, subject_id, NULL, COALESCE(created_at, ?) FROM roadmaps "
+                "WHERE subject_id IS NOT NULL ORDER BY id",
+                (now,),
+            )
+            cursor.execute(
+                "INSERT INTO roadmap_enrolments (roadmap_id, subject_id, learning_domain_id, archived_at, "
+                "start_date, weekly_hours_budget, created_at, updated_at) "
+                "SELECT id, subject_id, NULL, CASE WHEN is_archived THEN ? ELSE NULL END, "
+                "start_date, weekly_hours_budget, COALESCE(created_at, ?), ? FROM roadmaps "
+                "WHERE subject_id IS NOT NULL ORDER BY id",
+                (now, now, now),
+            )
+
+            # ---- progress, exactly as the topic held it
+            cursor.execute(
+                "INSERT INTO topic_progress (enrolment_id, topic_id, status, progress_percentage, started_at, "
+                "completed_at, evidence_notes, updated_at) "
+                "SELECT e.id, t.id, t.status, t.progress_percentage, t.started_at, t.completed_at, "
+                "t.evidence_notes, COALESCE(t.updated_at, ?) "
+                "FROM roadmap_topics t JOIN roadmap_enrolments e ON e.roadmap_id = t.roadmap_id "
+                f"WHERE {_LEGACY_PROGRESS} ORDER BY t.id",
+                (now,),
+            )
+
+            # ---- sections: learner-written ones become private; reads become rows
+            cursor.execute(
+                "UPDATE topic_guide_sections SET enrolment_id = ("
+                "  SELECT e.id FROM roadmap_topics t JOIN roadmap_enrolments e ON e.roadmap_id = t.roadmap_id"
+                "  WHERE t.id = topic_guide_sections.topic_id"
+                ") WHERE source = 'learner' AND topic_id IN ("
+                "  SELECT t.id FROM roadmap_topics t JOIN roadmap_enrolments e ON e.roadmap_id = t.roadmap_id)"
+            )
+            cursor.execute(
+                "INSERT INTO section_reads (enrolment_id, section_id, read_at) "
+                "SELECT e.id, g.id, g.read_at FROM topic_guide_sections g "
+                "JOIN roadmap_topics t ON t.id = g.topic_id JOIN roadmap_enrolments e ON e.roadmap_id = t.roadmap_id "
+                "WHERE g.read_at IS NOT NULL ORDER BY g.id"
+            )
+
+            # ---- demonstrations: rebuilt into the new shape (a fresh install already has it)
+            demo_columns = {row[1] for row in cursor.execute("PRAGMA table_info(topic_demonstrations)")}
+            if "enrolment_id" not in demo_columns:
+                from sqlalchemy.dialects import sqlite as sqlite_dialect
+                from sqlalchemy.schema import CreateIndex, CreateTable
+
+                from app.models.roadmap import TopicDemonstration
+
+                table = TopicDemonstration.__table__
+                dialect = sqlite_dialect.dialect()
+                create = str(CreateTable(table).compile(dialect=dialect)).strip()
+                cursor.execute(create.replace(
+                    "CREATE TABLE topic_demonstrations ", "CREATE TABLE topic_demonstrations_m3 ", 1,
+                ))
+                cursor.execute(
+                    "INSERT INTO topic_demonstrations_m3 (id, enrolment_id, topic_id, response_text, self_grade, "
+                    "criterion_text, criterion_revision, repetition, interval_days, ease_factor, "
+                    "next_recheck_at, created_at) "
+                    "SELECT d.id, e.id, d.topic_id, d.response_text, d.self_grade, COALESCE(t.success_criteria, ''), "
+                    "1, d.repetition, d.interval_days, d.ease_factor, d.next_recheck_at, d.created_at "
+                    "FROM topic_demonstrations d JOIN roadmap_topics t ON t.id = d.topic_id "
+                    "JOIN roadmap_enrolments e ON e.roadmap_id = t.roadmap_id ORDER BY d.id"
+                )
+                cursor.execute("DROP TABLE topic_demonstrations")
+                cursor.execute("ALTER TABLE topic_demonstrations_m3 RENAME TO topic_demonstrations")
+                for index in table.indexes:
+                    cursor.execute(str(CreateIndex(index, if_not_exists=True).compile(dialect=dialect)))
+
+            # ---- verify before commit
+            problems = []
+
+            def expect(label: str, got: int, want: int) -> None:
+                if got != want:
+                    problems.append(f"{label}: {got}, expected {want}")
+
+            associations = count("SELECT COUNT(*) FROM roadmap_associations")
+            enrolments = count("SELECT COUNT(*) FROM roadmap_enrolments")
+            archived = count("SELECT COUNT(*) FROM roadmap_enrolments WHERE archived_at IS NOT NULL")
+            progress_rows = count("SELECT COUNT(*) FROM topic_progress")
+            private = count("SELECT COUNT(*) FROM topic_guide_sections WHERE enrolment_id IS NOT NULL")
+            reads = count("SELECT COUNT(*) FROM section_reads")
+            demonstrations_out = count("SELECT COUNT(*) FROM topic_demonstrations")
+            expect("associations", associations, owned)
+            expect("enrolments", enrolments, owned)
+            expect("archived enrolments", archived, owned_archived)
+            expect("topic_progress rows", progress_rows, legacy_progress)
+            expect("private sections", private, learner_sections)
+            expect("section reads", reads, legacy_reads)
+            expect("demonstrations", demonstrations_out, demonstrations_in)
+            expect("schedules changed", count(
+                "SELECT COUNT(*) FROM roadmap_enrolments e JOIN roadmaps r ON r.id = e.roadmap_id "
+                "WHERE e.subject_id IS NOT r.subject_id OR e.start_date IS NOT r.start_date "
+                "OR e.weekly_hours_budget IS NOT r.weekly_hours_budget"
+            ), 0)
+            expect("progress changed", count(
+                "SELECT COUNT(*) FROM topic_progress p JOIN roadmap_topics t ON t.id = p.topic_id "
+                "JOIN roadmap_enrolments e ON e.id = p.enrolment_id "
+                "WHERE e.roadmap_id <> t.roadmap_id OR p.status IS NOT t.status "
+                "OR p.progress_percentage IS NOT t.progress_percentage OR p.started_at IS NOT t.started_at "
+                "OR p.completed_at IS NOT t.completed_at OR p.evidence_notes IS NOT t.evidence_notes"
+            ), 0)
+            expect("demonstrations on the wrong enrolment", count(
+                "SELECT COUNT(*) FROM topic_demonstrations d JOIN roadmap_topics t ON t.id = d.topic_id "
+                "JOIN roadmap_enrolments e ON e.id = d.enrolment_id WHERE e.roadmap_id <> t.roadmap_id"
+            ), 0)
+            status_after = cursor.execute(
+                "SELECT t.roadmap_id, COALESCE(p.status, 'NOT_STARTED'), COUNT(*) FROM roadmap_topics t "
+                "JOIN roadmap_enrolments e ON e.roadmap_id = t.roadmap_id "
+                "LEFT JOIN topic_progress p ON p.enrolment_id = e.id AND p.topic_id = t.id "
+                "GROUP BY t.roadmap_id, COALESCE(p.status, 'NOT_STARTED')"
+            ).fetchall()
+            if sorted(status_before) != sorted(status_after):
+                problems.append(f"status counts per roadmap changed: {sorted(status_before)} -> {sorted(status_after)}")
+            for checked in ("roadmap_associations", "roadmap_enrolments", "topic_progress", "section_reads",
+                            "topic_demonstrations", "topic_guide_sections"):
+                broken = cursor.execute(f"PRAGMA foreign_key_check({checked})").fetchall()
+                if broken:
+                    problems.append(f"{len(broken)} foreign key problem(s) in {checked}")
+            if problems:
+                raise _StepPreconditionFailed(
+                    f"{DOMAINS_M3_STEP} did not verify, so nothing was changed: " + "; ".join(problems)
+                )
+
+            import json
+
+            cursor.execute(
+                "INSERT INTO schema_migrations (name, applied_at, detail) VALUES (?, ?, ?)",
+                (
+                    DOMAINS_M3_STEP,
+                    now,
+                    json.dumps({
+                        "associations": associations,
+                        "enrolments": enrolments,
+                        "archived_enrolments": archived,
+                        "topic_progress": progress_rows,
+                        "private_sections": private,
+                        "section_reads": reads,
+                        "demonstrations": demonstrations_out,
+                    }),
                 ),
             )
             cursor.execute("COMMIT")

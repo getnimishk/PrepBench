@@ -4,6 +4,7 @@
 
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { ownedByOther, startedIn, stoppedIn, unassociated } from '../test/fixtures/roadmapContext';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
@@ -46,7 +47,7 @@ const progress = (over: Partial<RoadmapDetail['progress']> = {}) => ({
 });
 
 const summary = (over: Partial<RoadmapSummary> = {}): RoadmapSummary => ({
-  id: 4, title: 'PSM I syllabus', subject_id: 1, is_archived: false, updated_at: '2026-09-01T00:00:00',
+  id: 4, title: 'PSM I syllabus', ...startedIn(1), updated_at: '2026-09-01T00:00:00',
   phase_count: 2, progress: progress(), ...over,
 });
 
@@ -189,7 +190,7 @@ describe('StudyLibraryPage', () => {
   });
 
   it('says a roadmap belonging to no preparation is not this preparation’s', async () => {
-    mockGetRoadmaps.mockResolvedValue([summary({ subject_id: null })]);
+    mockGetRoadmaps.mockResolvedValue([summary({ ...unassociated() })]);
     renderPage();
 
     const panel = await screen.findByRole('region', { name: 'PSM I syllabus' });
@@ -395,33 +396,33 @@ describe('StudyLibraryPage: Your reference sheets', () => {
 
 describe('chooseRoadmap', () => {
   it('prefers this preparation’s own roadmap over one belonging to none', () => {
-    const own = summary({ id: 1, subject_id: 7 });
-    const orphan = summary({ id: 2, subject_id: null });
+    const own = summary({ id: 1, ...startedIn(7) });
+    const orphan = summary({ id: 2, ...unassociated() });
     expect(chooseRoadmap([orphan, own], 7)).toEqual({ roadmap: own, linked: true });
   });
 
   it('never takes another preparation’s roadmap', () => {
-    const other = summary({ id: 3, subject_id: 9 });
+    const other = summary({ id: 3, ...ownedByOther(9) });
     expect(chooseRoadmap([other], 7)).toBeNull();
   });
 
   it('falls back to a roadmap with no preparation, and says it is not linked', () => {
-    const orphan = summary({ id: 2, subject_id: null });
+    const orphan = summary({ id: 2, ...unassociated() });
     expect(chooseRoadmap([orphan], 7)).toEqual({ roadmap: orphan, linked: false });
   });
 
   it('prefers the one with work under way, then the one touched most recently', () => {
-    const idle = summary({ id: 1, subject_id: 7, updated_at: '2026-09-09T00:00:00', progress: progress({ in_progress_count: 0, completed_count: 0 }) });
-    const started = summary({ id: 2, subject_id: 7, updated_at: '2026-01-01T00:00:00', progress: progress({ in_progress_count: 2 }) });
+    const idle = summary({ id: 1, ...startedIn(7), updated_at: '2026-09-09T00:00:00', progress: progress({ in_progress_count: 0, completed_count: 0 }) });
+    const started = summary({ id: 2, ...startedIn(7), updated_at: '2026-01-01T00:00:00', progress: progress({ in_progress_count: 2 }) });
     expect(chooseRoadmap([idle, started], 7)?.roadmap.id).toBe(2);
 
-    const older = summary({ id: 3, subject_id: 7, updated_at: '2026-01-01T00:00:00', progress: progress({ in_progress_count: 0, completed_count: 0 }) });
-    const newer = summary({ id: 4, subject_id: 7, updated_at: '2026-09-09T00:00:00', progress: progress({ in_progress_count: 0, completed_count: 0 }) });
+    const older = summary({ id: 3, ...startedIn(7), updated_at: '2026-01-01T00:00:00', progress: progress({ in_progress_count: 0, completed_count: 0 }) });
+    const newer = summary({ id: 4, ...startedIn(7), updated_at: '2026-09-09T00:00:00', progress: progress({ in_progress_count: 0, completed_count: 0 }) });
     expect(chooseRoadmap([older, newer], 7)?.roadmap.id).toBe(4);
   });
 
   it('ignores archived roadmaps', () => {
-    expect(chooseRoadmap([summary({ id: 5, subject_id: 7, is_archived: true })], 7)).toBeNull();
+    expect(chooseRoadmap([summary({ id: 5, ...stoppedIn(7) })], 7)).toBeNull();
   });
 });
 

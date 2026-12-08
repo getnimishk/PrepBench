@@ -27,6 +27,10 @@ from app.models.roadmap import (
     RoadmapTopicStatus,
     TopicDemonstration,
     TopicGuideSection,
+    RoadmapAssociation,
+    RoadmapEnrolment,
+    TopicProgress,
+    SectionRead,
 )
 from app.models.llm_config import LLMProviderConfig, LLMTaskBinding
 from app.models.learning_attempt import LearningAttempt
@@ -69,6 +73,10 @@ __all__ = [
     "RoadmapResource",
     "RoadmapTopicStatus",
     "TopicDemonstration",
+    "RoadmapAssociation",
+    "RoadmapEnrolment",
+    "TopicProgress",
+    "SectionRead",
     "TopicGuideSection",
     "LLMProviderConfig",
     "LLMTaskBinding",

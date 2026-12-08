@@ -20,11 +20,19 @@ rewrite any of them. Three rules keep that honest:
   * Reading is recorded, and is not evidence. Completion still comes only from
     demonstrating the topic against its success criterion.
 
+Sections belong to the definition and every context sees them, except one the
+learner writes inside an enrolment, which is private to it until shared (Domains
+spec §6.7, Issue 2). Reads are per enrolment (`section_reads`). Every call names
+the asking context; another context's private section is the same 404 as an
+unknown one.
+
 Its own service rather than more of RoadmapService: that one owns progress and
 the schedule, and this is content.
 """
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
+from sqlalchemy import or_
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import InvalidExamStateException, ResourceNotFoundException
@@ -32,7 +40,8 @@ from app.core.logging_config import logger
 from app.core.timeutils import utc_now_naive
 from app.llm.gateway import LLMGateway
 from app.llm.types import LLMTask
-from app.models.roadmap import Roadmap, RoadmapTopic, TopicGuideSection
+from app.models.roadmap import Roadmap, RoadmapEnrolment, RoadmapTopic, SectionRead, TopicGuideSection
+from app.services.context_resolver import ContextRef
 from app.schemas.roadmap import (
     CourseLessonMatch,
     CourseLessonRelabelApply,
@@ -41,6 +50,7 @@ from app.schemas.roadmap import (
     CourseLessonRelabelResult,
     TopicGuideDraftResult,
     TopicGuideResponse,
+    TopicGuideSectionCreate,
     TopicGuideSectionResponse,
     TopicGuideSectionWrite,
 )
@@ -62,15 +72,18 @@ class TopicGuideService:
 
     # ---- reads ----------------------------------------------------------
 
-    def get_guide(self, roadmap_id: int, topic_id: int) -> TopicGuideResponse:
+    def get_guide(self, roadmap_id: int, topic_id: int, ctx: Optional[ContextRef] = None) -> TopicGuideResponse:
         topic = self._require_topic(roadmap_id, topic_id)
-        sections = self._sections(topic_id)
+        enrolment = self._enrolment(roadmap_id, ctx)
+        sections = self._sections(topic_id, enrolment)
+        reads = self._reads(enrolment, [s.id for s in sections])
         available = self.gateway.is_available(LLMTask.TOPIC_GUIDE_DRAFTING)
         from app.services import content_pack_service
-        mapped_chapters = content_pack_service.find_mapped_chapters_for_topic(self.db, roadmap_id, topic)
+        mapped_chapters = content_pack_service.find_mapped_chapters_for_topic(self.db, roadmap_id, topic, ctx)
         return TopicGuideResponse(
-            sections=[TopicGuideSectionResponse.model_validate(s) for s in sections],
-            read_count=sum(1 for s in sections if s.read_at is not None),
+            sections=[self._response(s, reads.get(s.id)) for s in sections],
+            read_count=len(reads),
+            enrolment_id=enrolment.id if enrolment else None,
             drafting_available=available,
             drafting_unavailable_reason=None if available else (
                 "No AI provider is set up for drafting study guides. Add one in "
@@ -81,11 +94,12 @@ class TopicGuideService:
 
     # ---- AI drafting -----------------------------------------------------
 
-    def draft_with_ai(self, roadmap_id: int, topic_id: int) -> TopicGuideDraftResult:
+    def draft_with_ai(self, roadmap_id: int, topic_id: int, ctx: Optional[ContextRef] = None) -> TopicGuideDraftResult:
         """Ask the configured AI to draft this topic's guide, and save it.
 
         Appends to whatever the learner already has rather than replacing it --
-        replacing would silently discard sections they wrote or edited.
+        replacing would silently discard sections they wrote or edited. A draft
+        belongs to the definition: every context using the roadmap sees it.
         """
         topic = self._require_topic(roadmap_id, topic_id)
 
@@ -96,7 +110,7 @@ class TopicGuideService:
                     "No AI provider is set up for drafting study guides, so nothing "
                     "was drafted. Add one in Settings, or write the sections yourself."
                 ),
-                guide=self.get_guide(roadmap_id, topic_id),
+                guide=self.get_guide(roadmap_id, topic_id, ctx),
             )
 
         result = self.gateway.run(LLMTask.TOPIC_GUIDE_DRAFTING, self._prompt(topic))
@@ -111,7 +125,7 @@ class TopicGuideService:
                     "The AI did not return a usable guide, so nothing was saved. "
                     "Try again, or write the sections yourself."
                 ),
-                guide=self.get_guide(roadmap_id, topic_id),
+                guide=self.get_guide(roadmap_id, topic_id, ctx),
             )
 
         generated_by = " · ".join(p for p in (result.provider_name, result.model) if p) or None
@@ -130,7 +144,7 @@ class TopicGuideService:
             status="drafted",
             message=f"Drafted {len(sections)} section{'' if len(sections) == 1 else 's'}. "
                     "Check them against what you know, and edit anything that is wrong.",
-            guide=self.get_guide(roadmap_id, topic_id),
+            guide=self.get_guide(roadmap_id, topic_id, ctx),
         )
 
     @staticmethod
@@ -208,12 +222,26 @@ Respond with JSON only, in exactly this shape:
 
     # ---- learner writes --------------------------------------------------
 
-    def add_section(self, roadmap_id: int, topic_id: int, req: TopicGuideSectionWrite) -> TopicGuideSectionResponse:
+    def add_section(
+        self, roadmap_id: int, topic_id: int, req: TopicGuideSectionCreate, ctx: Optional[ContextRef] = None,
+    ) -> TopicGuideSectionResponse:
+        """A new section. With `enrolment_id` -- which must be this roadmap's and this
+        context's -- the learner's section is private to that enrolment."""
         self._require_topic(roadmap_id, topic_id)
-        content = req.model_dump(exclude={"source"})
+        enrolment = None
+        if req.enrolment_id is not None:
+            from app.services.roadmap_service import RoadmapService
+
+            enrolment = RoadmapService(self.db).require_enrolment(roadmap_id, req.enrolment_id, ctx)
+            if (req.source or "learner") != "learner":
+                raise InvalidExamStateException(
+                    "Course material belongs to the roadmap, not to one preparation, so it can't be private."
+                )
+        content = req.model_dump(exclude={"source", "enrolment_id"})
         section = TopicGuideSection(
             topic_id=topic_id,
             order_index=self._next_order(topic_id),
+            enrolment_id=enrolment.id if enrolment else None,
             # The learner's own unless it is course material loaded as such.
             source=req.source or "learner",
             **content,
@@ -221,10 +249,11 @@ Respond with JSON only, in exactly this shape:
         self.db.add(section)
         self.db.commit()
         self.db.refresh(section)
-        return TopicGuideSectionResponse.model_validate(section)
+        return self._response(section, None)
 
     def update_section(
-        self, roadmap_id: int, topic_id: int, section_id: int, req: TopicGuideSectionWrite
+        self, roadmap_id: int, topic_id: int, section_id: int, req: TopicGuideSectionWrite,
+        ctx: Optional[ContextRef] = None,
     ) -> TopicGuideSectionResponse:
         """Edit a section.
 
@@ -237,8 +266,11 @@ Respond with JSON only, in exactly this shape:
         writing and a course lesson: confirming one section at a time is how a
         section that matches no lesson file word for word becomes a course lesson.
         An AI draft cannot be relabelled, and nothing becomes an AI draft here.
+
+        A private section relabelled as a course lesson is shared: course material
+        belongs to the roadmap, never to one preparation.
         """
-        section = self._require_section(roadmap_id, topic_id, section_id)
+        section = self._require_section(roadmap_id, topic_id, section_id, ctx)
         content = req.model_dump(exclude={"source"})
         changed = any(getattr(section, field) != value for field, value in content.items())
         if req.source is not None and req.source != section.source:
@@ -246,6 +278,8 @@ Respond with JSON only, in exactly this shape:
                 raise InvalidExamStateException(
                     "An AI draft stays an AI draft: it can be edited, not relabelled."
                 )
+            if req.source == "course":
+                section.enrolment_id = None
             section.source = req.source
         for field, value in content.items():
             setattr(section, field, value)
@@ -253,20 +287,58 @@ Respond with JSON only, in exactly this shape:
             section.edited_at = utc_now_naive()
         self.db.commit()
         self.db.refresh(section)
-        return TopicGuideSectionResponse.model_validate(section)
+        return self._response(section, self._read_at(roadmap_id, ctx, section.id))
 
-    def delete_section(self, roadmap_id: int, topic_id: int, section_id: int) -> None:
-        section = self._require_section(roadmap_id, topic_id, section_id)
+    def share_section(
+        self, roadmap_id: int, topic_id: int, section_id: int, ctx: Optional[ContextRef] = None,
+    ) -> TopicGuideSectionResponse:
+        """Share a private section with every context using the roadmap (Issue 2).
+        It keeps its "Written by you" label. Sharing a shared one changes nothing."""
+        section = self._require_section(roadmap_id, topic_id, section_id, ctx)
+        if section.enrolment_id is not None:
+            section.enrolment_id = None
+            self.db.commit()
+            self.db.refresh(section)
+        return self._response(section, self._read_at(roadmap_id, ctx, section.id))
+
+    def delete_section(self, roadmap_id: int, topic_id: int, section_id: int, ctx: Optional[ContextRef] = None) -> None:
+        section = self._require_section(roadmap_id, topic_id, section_id, ctx)
         self.db.delete(section)
         self.db.commit()
 
-    def set_read(self, roadmap_id: int, topic_id: int, section_id: int, read: bool) -> TopicGuideSectionResponse:
-        """Record that a section was read, or undo it. Not evidence of anything."""
-        section = self._require_section(roadmap_id, topic_id, section_id)
-        section.read_at = utc_now_naive() if read else None
-        self.db.commit()
-        self.db.refresh(section)
-        return TopicGuideSectionResponse.model_validate(section)
+    def set_read(
+        self, roadmap_id: int, enrolment_id: int, section_id: int, read: bool, ctx: Optional[ContextRef] = None,
+    ) -> TopicGuideSectionResponse:
+        """Record that this enrolment read a section, or undo it. Not evidence of
+        anything. A repeated or concurrent mark ends as one row."""
+        from app.services.roadmap_service import RoadmapService
+
+        enrolment = RoadmapService(self.db).require_enrolment(roadmap_id, enrolment_id, ctx)
+        section = (
+            self.db.query(TopicGuideSection)
+            .join(RoadmapTopic, RoadmapTopic.id == TopicGuideSection.topic_id)
+            .filter(TopicGuideSection.id == section_id, RoadmapTopic.roadmap_id == roadmap_id,
+                    self._visible_to(enrolment))
+            .first()
+        )
+        if section is None:
+            raise ResourceNotFoundException("TopicGuideSection", section_id)
+        existing = (
+            self.db.query(SectionRead)
+            .filter(SectionRead.enrolment_id == enrolment.id, SectionRead.section_id == section.id)
+            .first()
+        )
+        if read and existing is None:
+            self.db.add(SectionRead(enrolment_id=enrolment.id, section_id=section.id, read_at=utc_now_naive()))
+            try:
+                self.db.commit()
+            except IntegrityError:
+                self.db.rollback()  # marked by another request first: one row either way
+        elif not read and existing is not None:
+            self.db.delete(existing)
+            self.db.commit()
+        reads = self._reads(enrolment, [section.id])
+        return self._response(section, reads.get(section.id))
 
     # ---- course lessons ----------------------------------------------------
 
@@ -293,7 +365,8 @@ Respond with JSON only, in exactly this shape:
 
         Every requested section must still be one of this roadmap's "Written by you"
         sections and still match a lesson exactly; otherwise nothing is changed. Only
-        `source` is written: the content, `edited_at` and `read_at` are left alone.
+        `source` is written, and a private one is shared (course material belongs to
+        the roadmap): the content, `edited_at` and reads are left alone.
         """
         rows = {section.id: (section, topic) for section, topic in self._roadmap_sections(roadmap_id)}
         lessons = self._lesson_keys(req)
@@ -310,6 +383,7 @@ Respond with JSON only, in exactly this shape:
         relabelled = []
         for sid in wanted:
             section, topic = rows[sid]
+            section.enrolment_id = None
             section.source = "course"
             relabelled.append(self._match(section, topic))
         self.db.commit()
@@ -342,17 +416,70 @@ Respond with JSON only, in exactly this shape:
 
     # ---- helpers ---------------------------------------------------------
 
-    def _sections(self, topic_id: int) -> List[TopicGuideSection]:
+    @staticmethod
+    def _visible_to(enrolment: Optional[RoadmapEnrolment]):
+        """Shared sections, and this enrolment's private ones. With no enrolment,
+        shared ones only: a private section is never another context's to see."""
+        shared = TopicGuideSection.enrolment_id.is_(None)
+        if enrolment is None:
+            return shared
+        return or_(shared, TopicGuideSection.enrolment_id == enrolment.id)
+
+    def _enrolment(self, roadmap_id: int, ctx: Optional[ContextRef]) -> Optional[RoadmapEnrolment]:
+        from app.services.roadmap_service import RoadmapService
+
+        return RoadmapService(self.db).enrolment_for(roadmap_id, ctx)
+
+    def _sections(self, topic_id: int, enrolment: Optional[RoadmapEnrolment]) -> List[TopicGuideSection]:
         return (
             self.db.query(TopicGuideSection)
-            .filter(TopicGuideSection.topic_id == topic_id)
+            .filter(TopicGuideSection.topic_id == topic_id, self._visible_to(enrolment))
             .order_by(TopicGuideSection.order_index, TopicGuideSection.id)
             .all()
         )
 
+    def _reads(self, enrolment: Optional[RoadmapEnrolment], section_ids: List[int]) -> Dict[int, object]:
+        """section_id -> read_at, for this enrolment's reads of these sections."""
+        if enrolment is None or not section_ids:
+            return {}
+        rows = (
+            self.db.query(SectionRead.section_id, SectionRead.read_at)
+            .filter(SectionRead.enrolment_id == enrolment.id, SectionRead.section_id.in_(section_ids))
+            .all()
+        )
+        return {sid: at for sid, at in rows}
+
+    def _read_at(self, roadmap_id: int, ctx: Optional[ContextRef], section_id: int):
+        return self._reads(self._enrolment(roadmap_id, ctx), [section_id]).get(section_id)
+
+    @staticmethod
+    def _response(section: TopicGuideSection, read_at) -> TopicGuideSectionResponse:
+        """The section with the asking context's read -- never the legacy column."""
+        return TopicGuideSectionResponse(
+            id=section.id,
+            topic_id=section.topic_id,
+            enrolment_id=section.enrolment_id,
+            order_index=section.order_index,
+            title=section.title,
+            body=section.body,
+            example=section.example,
+            common_mistake=section.common_mistake,
+            check_question=section.check_question,
+            check_answer=section.check_answer,
+            source=section.source,
+            generated_by=section.generated_by,
+            edited_at=section.edited_at,
+            read_at=read_at,
+            created_at=section.created_at,
+            updated_at=section.updated_at,
+        )
+
     def _next_order(self, topic_id: int) -> int:
-        existing = self._sections(topic_id)
-        return (max(s.order_index for s in existing) + 1) if existing else 0
+        # Across every section of the topic, private ones included, so positions never collide.
+        existing = (
+            self.db.query(TopicGuideSection.order_index).filter(TopicGuideSection.topic_id == topic_id).all()
+        )
+        return (max(o for (o,) in existing) + 1) if existing else 0
 
     def _require_topic(self, roadmap_id: int, topic_id: int) -> RoadmapTopic:
         topic = (
@@ -364,11 +491,15 @@ Respond with JSON only, in exactly this shape:
             raise ResourceNotFoundException("RoadmapTopic", topic_id)
         return topic
 
-    def _require_section(self, roadmap_id: int, topic_id: int, section_id: int) -> TopicGuideSection:
+    def _require_section(
+        self, roadmap_id: int, topic_id: int, section_id: int, ctx: Optional[ContextRef] = None,
+    ) -> TopicGuideSection:
+        """The section, if this context may see it: shared, or private to its enrolment."""
         self._require_topic(roadmap_id, topic_id)
         section = (
             self.db.query(TopicGuideSection)
-            .filter(TopicGuideSection.id == section_id, TopicGuideSection.topic_id == topic_id)
+            .filter(TopicGuideSection.id == section_id, TopicGuideSection.topic_id == topic_id,
+                    self._visible_to(self._enrolment(roadmap_id, ctx)))
             .first()
         )
         if section is None:

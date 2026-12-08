@@ -165,12 +165,12 @@ test('the certification journey, from picking PSM I to an updated readiness, che
   await page.getByRole('button', { name: 'I have read this' }).click();
   await expect(page.getByText('1 of 1 sections read')).toBeVisible();
 
-  const guide = dbRows<{ title: string; read_at: string | null }>(
-    'SELECT title, read_at FROM topic_guide_sections WHERE topic_id = ?', topic.id,
+  // The read is PSM I's own: recorded against its enrolment on the roadmap.
+  const guide = dbRows<{ title: string; reads: number }>(
+    `SELECT s.title, (SELECT COUNT(*) FROM section_reads r WHERE r.section_id = s.id AND r.enrolment_id = ?) AS reads
+       FROM topic_guide_sections s WHERE s.topic_id = ?`, roadmap.enrolment_id, topic.id,
   );
-  expect(guide).toHaveLength(1);
-  expect(guide[0].title).toBe('The Retrospective ends the Sprint');
-  expect(guide[0].read_at).not.toBeNull();
+  expect(guide).toEqual([{ title: 'The Retrospective ends the Sprint', reads: 1 }]);
 
   // ---------------------------------------------------------------------------
   // 6. Studying the topic ends in demonstrating it, graded against its standard.
@@ -183,10 +183,13 @@ test('the certification journey, from picking PSM I to an updated readiness, che
   await expect(page).toHaveURL(new RegExp(`/roadmaps/${roadmap.id}/topics/${topic.id}`));
   await expect(page.getByRole('heading', { name: 'Completed', level: 2 })).toBeVisible();
 
-  await expect.poll(() => dbRow('SELECT status, progress_percentage FROM roadmap_topics WHERE id = ?', topic.id))
-    .toEqual({ status: expect.stringMatching(/^completed$/i), progress_percentage: 100 });
-  await expect.poll(() => dbRows('SELECT self_grade, response_text FROM topic_demonstrations WHERE topic_id = ?', topic.id))
-    .toEqual([{ self_grade: 'yes', response_text: explanation }]);
+  await expect.poll(() => dbRow(
+    'SELECT status, progress_percentage FROM topic_progress WHERE enrolment_id = ? AND topic_id = ?', roadmap.enrolment_id, topic.id,
+  )).toEqual({ status: expect.stringMatching(/^completed$/i), progress_percentage: 100 });
+  await expect.poll(() => dbRows(
+    'SELECT self_grade, response_text, criterion_text FROM topic_demonstrations WHERE enrolment_id = ? AND topic_id = ?',
+    roadmap.enrolment_id, topic.id,
+  )).toEqual([{ self_grade: 'yes', response_text: explanation, criterion_text: 'Name the five events, their order, and what each one is for.' }]);
 
   // ---------------------------------------------------------------------------
   // 7. Practise the topic's area: a five-question drill, started from the area.

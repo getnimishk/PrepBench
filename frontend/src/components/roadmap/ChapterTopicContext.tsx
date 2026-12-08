@@ -6,6 +6,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { Box, Button, Link } from '@mui/material';
 import { getRoadmap } from '../../services/api';
+import { usePreparation } from '../../context/PreparationContext';
 import { openTopicAfter } from '../../services/roadmapNext';
 import type { TopicContext } from '../../services/topicContext';
 import type { RoadmapDetail } from '../../types/roadmap';
@@ -33,14 +34,18 @@ export const ChapterTopicContext: React.FC<{
   packId, chapterId, context, sectionAnchors = [], onOpenSection,
 }) => {
   const { roadmapId, topicId } = context;
+  const { selectedId } = usePreparation();
   const [roadmap, setRoadmap] = useState<RoadmapDetail | null>(null);
 
   useEffect(() => {
     let live = true;
     setRoadmap(null);
-    getRoadmap(roadmapId).then((r) => { if (live) setRoadmap(r); }).catch(() => { if (live) setRoadmap(null); });
+    // As the chosen preparation sees it: its progress names the next open topic.
+    getRoadmap(roadmapId, selectedId)
+      .then((r) => { if (live) setRoadmap(r); })
+      .catch(() => { if (live) setRoadmap(null); });
     return () => { live = false; };
-  }, [roadmapId]);
+  }, [roadmapId, selectedId]);
 
   const found = useMemo(() => {
     if (!roadmap) return null;

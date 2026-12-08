@@ -19,8 +19,29 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
+from tests.roadmap_helpers import delete_subject, demonstrate, set_progress
 
 client = TestClient(app)
+
+# A demonstration belongs to an enrolment: the roadmap as started in one
+# preparation (Domains spec §4, M-3).
+SCOPE: dict = {}
+ENROLMENTS: dict = {}
+
+
+@pytest.fixture(scope="module", autouse=True)
+def preparation():
+    made = client.post("/api/v1/subjects", json={"name": f"Demo tests {uuid.uuid4().hex[:8]}", "kind": "skill"}).json()
+    SCOPE["subject_id"] = made["id"]
+    yield made
+    assert delete_subject(client, made["id"], made["name"]).status_code == 200
+
+
+def _new_roadmap(title: str) -> int:
+    made = client.post("/api/v1/roadmaps", json={"title": title, "subject_id": SCOPE["subject_id"]})
+    assert made.status_code == 201, made.text
+    ENROLMENTS[made.json()["id"]] = made.json()["enrolment_id"]
+    return made.json()["id"]
 
 GOOD_ANSWER = (
     "A partition is an append-only log, so ordering holds within a partition "
@@ -31,9 +52,7 @@ GOOD_ANSWER = (
 @pytest.fixture
 def topic():
     """A fresh roadmap with one topic that has an objective and a criterion."""
-    roadmap = client.post("/api/v1/roadmaps", json={"title": f"Demo roadmap {uuid.uuid4().hex[:6]}"})
-    assert roadmap.status_code == 201, roadmap.text
-    roadmap_id = roadmap.json()["id"]
+    roadmap_id = _new_roadmap(f"Demo roadmap {uuid.uuid4().hex[:6]}")
     phase = client.post(f"/api/v1/roadmaps/{roadmap_id}/phases", json={"name": "Phase 1"})
     created = client.post(
         f"/api/v1/roadmaps/{roadmap_id}/topics",
@@ -50,15 +69,19 @@ def topic():
     client.delete(f"/api/v1/roadmaps/{roadmap_id}")
 
 
-def _demonstrate(roadmap_id, topic_id, grade, text=GOOD_ANSWER):
-    return client.post(
-        f"/api/v1/roadmaps/{roadmap_id}/topics/{topic_id}/demonstrations",
-        json={"response_text": text, "self_grade": grade},
+def _demonstrate(roadmap_id, topic_id, grade, text=GOOD_ANSWER, enrolment_id=None):
+    return demonstrate(
+        client, roadmap_id, enrolment_id or ENROLMENTS[roadmap_id], topic_id, SCOPE["subject_id"],
+        response_text=text, self_grade=grade,
     )
 
 
+def _patch(roadmap_id, topic_id, **body):
+    return set_progress(client, roadmap_id, ENROLMENTS[roadmap_id], topic_id, SCOPE["subject_id"], **body)
+
+
 def _topic(roadmap_id, topic_id):
-    detail = client.get(f"/api/v1/roadmaps/{roadmap_id}").json()
+    detail = client.get(f"/api/v1/roadmaps/{roadmap_id}", params=SCOPE).json()
     return next(t for ph in detail["phases"] for t in ph["topics"] if t["id"] == topic_id)
 
 
@@ -68,9 +91,7 @@ def _topic(roadmap_id, topic_id):
 def test_patching_status_to_completed_is_refused(topic):
     roadmap_id, topic_id = topic
 
-    response = client.patch(
-        f"/api/v1/roadmaps/{roadmap_id}/topics/{topic_id}", json={"status": "completed"}
-    )
+    response = _patch(roadmap_id, topic_id, status="completed")
 
     assert response.status_code == 400, response.text
     assert "demonstrat" in response.json()["detail"].lower()
@@ -81,9 +102,7 @@ def test_patching_progress_to_100_is_refused_because_it_implies_completed(topic)
     """The second, quieter route to the same place."""
     roadmap_id, topic_id = topic
 
-    response = client.patch(
-        f"/api/v1/roadmaps/{roadmap_id}/topics/{topic_id}", json={"progress_percentage": 100}
-    )
+    response = _patch(roadmap_id, topic_id, progress_percentage=100)
 
     assert response.status_code == 400, response.text
     assert _topic(roadmap_id, topic_id)["status"] == "not_started"
@@ -97,9 +116,7 @@ def test_skipping_is_still_allowed_because_it_claims_nothing(topic):
     """
     roadmap_id, topic_id = topic
 
-    response = client.patch(
-        f"/api/v1/roadmaps/{roadmap_id}/topics/{topic_id}", json={"status": "skipped"}
-    )
+    response = _patch(roadmap_id, topic_id, status="skipped")
 
     assert response.status_code == 200, response.text
     assert response.json()["status"] == "skipped"
@@ -125,7 +142,7 @@ def test_a_yes_demonstration_completes_the_topic(topic):
 @pytest.mark.parametrize("grade", ["partial", "not_yet"])
 def test_a_partial_or_failed_demonstration_leaves_the_topic_in_progress(topic, grade):
     roadmap_id, topic_id = topic
-    client.patch(f"/api/v1/roadmaps/{roadmap_id}/topics/{topic_id}", json={"progress_percentage": 20})
+    _patch(roadmap_id, topic_id, progress_percentage=20)
 
     body = _demonstrate(roadmap_id, topic_id, grade).json()
 
@@ -140,7 +157,7 @@ def test_a_demonstration_does_not_invent_a_progress_percentage(topic):
     not-yet leave the learner's own figure exactly where it was.
     """
     roadmap_id, topic_id = topic
-    client.patch(f"/api/v1/roadmaps/{roadmap_id}/topics/{topic_id}", json={"progress_percentage": 20})
+    _patch(roadmap_id, topic_id, progress_percentage=20)
 
     body = _demonstrate(roadmap_id, topic_id, "partial").json()
 
@@ -212,7 +229,8 @@ def test_every_attempt_is_kept_newest_first(topic):
     _demonstrate(roadmap_id, topic_id, "yes")
 
     history = client.get(
-        f"/api/v1/roadmaps/{roadmap_id}/topics/{topic_id}/demonstrations"
+        f"/api/v1/roadmaps/{roadmap_id}/enrolments/{ENROLMENTS[roadmap_id]}/topics/{topic_id}/demonstrations",
+        params=SCOPE,
     ).json()
 
     assert [d["self_grade"] for d in history] == ["yes", "partial", "not_yet"]
@@ -239,9 +257,44 @@ def test_deleting_a_topic_removes_its_demonstrations(topic):
 
 def test_demonstrating_a_topic_on_another_roadmap_is_a_404(topic):
     roadmap_id, topic_id = topic
-    other = client.post("/api/v1/roadmaps", json={"title": f"Other {uuid.uuid4().hex[:6]}"}).json()["id"]
+    other = _new_roadmap(f"Other {uuid.uuid4().hex[:6]}")
     try:
         response = _demonstrate(other, topic_id, "yes")
         assert response.status_code == 404, response.text
+        # Nor through another roadmap's enrolment.
+        response = _demonstrate(roadmap_id, topic_id, "yes", enrolment_id=ENROLMENTS[other])
+        assert response.status_code == 404, response.text
     finally:
         client.delete(f"/api/v1/roadmaps/{other}")
+
+
+# ---- 5. the criterion it was judged against (Domains spec §4) -------------
+
+
+def test_a_demonstration_keeps_the_criterion_as_it_read_then(topic):
+    """Editing a criterion bumps its revision; earlier demonstrations keep the text
+    and revision they were judged against, so old evidence never changes meaning."""
+    roadmap_id, topic_id = topic
+    first = _demonstrate(roadmap_id, topic_id, "partial").json()["demonstration"]
+    assert first["criterion_text"] == "Explain partition ordering guarantees and how offsets work."
+    assert first["criterion_revision"] == 1
+
+    edited = client.patch(f"/api/v1/roadmaps/{roadmap_id}/topics/{topic_id}",
+                          json={"success_criteria": "Explain ordering, offsets and consumer lag."})
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["criterion_revision"] == 2
+    # A change that leaves the criterion as it was is not a new revision.
+    same = client.patch(f"/api/v1/roadmaps/{roadmap_id}/topics/{topic_id}",
+                        json={"title": "Topics, partitions and offsets"})
+    assert same.json()["criterion_revision"] == 2
+
+    second = _demonstrate(roadmap_id, topic_id, "yes").json()["demonstration"]
+    assert (second["criterion_text"], second["criterion_revision"]) == ("Explain ordering, offsets and consumer lag.", 2)
+    history = client.get(
+        f"/api/v1/roadmaps/{roadmap_id}/enrolments/{ENROLMENTS[roadmap_id]}/topics/{topic_id}/demonstrations",
+        params=SCOPE,
+    ).json()
+    assert [(d["criterion_revision"], d["criterion_text"]) for d in history] == [
+        (2, "Explain ordering, offsets and consumer lag."),
+        (1, "Explain partition ordering guarantees and how offsets work."),
+    ]

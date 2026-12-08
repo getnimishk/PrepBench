@@ -51,7 +51,7 @@ beforeEach(() => {
   api.getRoles.mockReset().mockResolvedValue([]);
   api.getRoadmaps.mockReset().mockResolvedValue([
     {
-      id: 4, title: 'PSM I syllabus', subject_id: 1, is_archived: false, updated_at: '2026-09-01T00:00:00',
+      id: 4, title: 'PSM I syllabus', associated_subject_ids: [1], status_here: 'active', enrolment_id: 71, updated_at: '2026-09-01T00:00:00',
       progress: { total_topics: 42, not_started_count: 5, in_progress_count: 6, completed_count: 31, skipped_count: 0, completion_percentage: 74, hours_percentage: null, total_estimated_hours: null, completed_estimated_hours: null },
     },
   ]);

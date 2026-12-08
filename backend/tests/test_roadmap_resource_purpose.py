@@ -24,8 +24,9 @@ from sqlalchemy import text
 from app.core import database as app_database
 from app.core.database import apply_lightweight_migrations
 from app.main import app
-from app.models.roadmap import Roadmap, RoadmapResource
+from app.models.roadmap import RoadmapResource
 from tests.conftest import TestingSessionLocal
+from tests.roadmap_helpers import delete_subject
 
 client = TestClient(app)
 
@@ -36,15 +37,10 @@ SYLLABUS = ["Phase", "#", "Topic", "Learning Objective", "Success Criteria", "Es
 def cleanup():
     roadmaps, subjects = [], []
     yield roadmaps, subjects
-    db = TestingSessionLocal()
-    try:
-        if roadmaps:
-            db.query(Roadmap).filter(Roadmap.id.in_(roadmaps)).delete(synchronize_session=False)
-            db.commit()
-    finally:
-        db.close()
+    for roadmap_id in roadmaps:
+        client.delete(f"/api/v1/roadmaps/{roadmap_id}")
     for name in subjects:
-        client.request("DELETE", f"/api/v1/subjects/{name[0]}", json={"confirm_name": name[1]})
+        delete_subject(client, name[0], name[1])
 
 
 def _subject(cleanup):
@@ -74,16 +70,16 @@ def _import(content: bytes, cleanup, subject_id=None):
                       files={"file": ("book.xlsx", content, "application/octet-stream")})
     assert res.status_code == 200, res.text
     preview = res.json()
+    # Imported in a preparation, the roadmap is associated with it and started there.
     confirm = client.post("/api/v1/roadmaps/import/confirm", json={
         "title": preview["title"], "topics": preview["topics"],
-        "resources": preview["resources"], "sheets": preview["sheets"],
+        "resources": preview["resources"], "sheets": preview["sheets"], "subject_id": subject_id,
     })
     assert confirm.status_code == 201, confirm.text
     rid = confirm.json()["roadmap_id"]
     cleanup[0].append(rid)
-    if subject_id is not None:
-        assert client.put(f"/api/v1/roadmaps/{rid}", json={"subject_id": subject_id}).status_code == 200
-    return preview, client.get(f"/api/v1/roadmaps/{rid}").json()
+    scope = {"subject_id": subject_id} if subject_id is not None else {}
+    return preview, client.get(f"/api/v1/roadmaps/{rid}", params=scope).json()
 
 
 def _purposes(detail):
@@ -186,7 +182,9 @@ def test_reference_sheets_lists_only_that_preparations_unarchived_reference_shee
     _import(_book(Theirs=[["Concept", "Meaning"], ["a", "b"]]), cleanup, subject_id=other)
     _import(_book(Loose=[["Concept", "Meaning"], ["a", "b"]]), cleanup)  # no preparation
     _, archived = _import(_book(Old=[["Concept", "Meaning"], ["a", "b"]]), cleanup, subject_id=mine)
-    assert client.put(f"/api/v1/roadmaps/{archived['id']}", json={"is_archived": True}).status_code == 200
+    # Archived in this preparation: its enrolment deactivated.
+    assert client.delete(f"/api/v1/roadmaps/{archived['id']}/enrolments/{archived['enrolment_id']}",
+                         params={"subject_id": mine}).status_code == 200
 
     res = client.get("/api/v1/roadmaps/reference-sheets", params={"subject_id": mine})
     assert res.status_code == 200, res.text
@@ -206,7 +204,8 @@ def test_reference_sheets_lists_only_that_preparations_unarchived_reference_shee
 
 def test_reference_sheets_needs_a_preparation(cleanup):
     assert client.get("/api/v1/roadmaps/reference-sheets").status_code == 422
-    assert client.get("/api/v1/roadmaps/reference-sheets", params={"subject_id": 987654}).json() == []
+    # An unknown preparation is the context rule's 404, as on every scoped read.
+    assert client.get("/api/v1/roadmaps/reference-sheets", params={"subject_id": 987654}).status_code == 404
 
 
 # ---------------------------------------------------------------- migration

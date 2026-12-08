@@ -182,8 +182,10 @@ def test_a_fresh_install_takes_no_backup_and_marks_the_step_with_zero_counts(tmp
     finally:
         engine.dispose()
     assert not (path.parent / "backups").exists()
-    assert _rows(path, "SELECT name, detail FROM schema_migrations") == [
-        ("domains_pins_v1", '{"pins_in": 0, "pins_out": 0}')
+    assert _rows(path, "SELECT name, detail FROM schema_migrations ORDER BY applied_at, rowid") == [
+        ("domains_pins_v1", '{"pins_in": 0, "pins_out": 0}'),
+        ("domains_m3_v1", '{"associations": 0, "enrolments": 0, "archived_enrolments": 0, "topic_progress": 0, '
+                          '"private_sections": 0, "section_reads": 0, "demonstrations": 0}'),
     ]
 
 
@@ -281,7 +283,7 @@ def test_every_pin_is_copied_exactly_with_its_marker(old_install):
         "FROM context_pack_pins ORDER BY id",
     )
     assert copied == [(sid, None, pack, version, "migrated", at) for sid, pack, version, at in PINS]
-    assert _rows(old_install, "SELECT name, detail FROM schema_migrations") == [
+    assert _rows(old_install, "SELECT name, detail FROM schema_migrations WHERE name = 'domains_pins_v1'") == [
         ("domains_pins_v1", '{"pins_in": 2, "pins_out": 2}')
     ]
     # The old table is kept, unread, for one release (§4.1).
@@ -338,6 +340,7 @@ def test_a_step_that_cannot_verify_rolls_back_and_a_retry_backs_up_again(old_ins
         _prepare()
     _dispose()
     assert _rows(old_install, "SELECT COUNT(*) FROM context_pack_pins") == [(0,)]
+    # Nor any later data step's: they run in order, so domains_m3_v1 waits for this one.
     assert _rows(old_install, "SELECT COUNT(*) FROM schema_migrations") == [(0,)]
     # Steps 1-3 stay (additive, idempotent); every old row is as it was.
     assert _rows(old_install, "SELECT COUNT(*) FROM subject_content_packs") == [(3,)]

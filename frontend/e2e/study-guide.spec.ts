@@ -4,7 +4,7 @@
 
 import { type APIRequestContext } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { tag } from './helpers';
+import { createCertification, pickPreparation, tag } from './helpers';
 
 /**
  * A topic's study guide, in a real browser.
@@ -16,8 +16,11 @@ import { tag } from './helpers';
  * backend suite against a faked transport.
  */
 
-async function roadmapTopic(request: APIRequestContext) {
-  const roadmap = await (await request.post('/api/v1/roadmaps', { data: { title: `Guide E2E ${tag()}` } })).json();
+/** A roadmap with one topic, made in `subjectId` when given (associated and started there). */
+async function roadmapTopic(request: APIRequestContext, subjectId: number | null = null) {
+  const roadmap = await (await request.post('/api/v1/roadmaps', {
+    data: { title: `Guide E2E ${tag()}`, ...(subjectId !== null ? { subject_id: subjectId } : {}) },
+  })).json();
   const phase = await (await request.post(`/api/v1/roadmaps/${roadmap.id}/phases`, { data: { name: 'Phase 1' } })).json();
   const topic = await (await request.post(`/api/v1/roadmaps/${roadmap.id}/topics`, {
     data: {
@@ -44,8 +47,13 @@ test('with no AI set up, the guide says so and nothing is invented', async ({ pa
 });
 
 test('a guide written by the learner is saved, read, and does not complete the topic', async ({ page, request }) => {
-  const { roadmapId, topicId } = await roadmapTopic(request);
+  // A read is recorded in a preparation's enrolment (Domains, phase B), so the roadmap is
+  // started in one and the page is opened with it picked.
+  const prep = await createCertification(request, 'Guide reader');
+  const { roadmapId, topicId } = await roadmapTopic(request, prep.id);
 
+  await page.goto('/');
+  await pickPreparation(page, prep.name);
   await page.goto(`/roadmaps/${roadmapId}/topics/${topicId}`);
   await page.getByRole('button', { name: 'Study guide' }).click();
 
@@ -75,7 +83,8 @@ test('a guide written by the learner is saved, read, and does not complete the t
   await expect(page.getByText('1 of 1 sections read')).toBeVisible();
 
   // Reading is not completion.
-  const detail = await (await request.get(`/api/v1/roadmaps/${roadmapId}`)).json();
+  const detail = await (await request.get(`/api/v1/roadmaps/${roadmapId}`, { params: { subject_id: prep.id } })).json();
+  expect(detail.status_here).toBe('active');
   const topic = detail.phases[0].topics.find((t: { id: number }) => t.id === topicId);
   expect(topic.status).not.toBe('completed');
 

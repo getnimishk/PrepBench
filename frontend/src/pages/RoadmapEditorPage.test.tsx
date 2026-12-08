@@ -28,10 +28,13 @@ const ROADMAP = {
   id: 3,
   title: 'Kafka plan',
   source_filename: 'Kafka.xlsx',
-  subject_id: 1,
+  // Started in the preparation the page is read in (no provider here: none chosen,
+  // but the server answered with the enrolment it holds).
+  associated_subject_ids: [1],
+  status_here: 'active',
+  enrolment_id: 7001,
   start_date: null,
   weekly_hours_budget: null,
-  is_archived: false,
   progress: { total_topics: 3 },
   resources: [],
   phases: [
@@ -95,7 +98,7 @@ describe('RoadmapEditorPage', () => {
     });
     await user.type(screen.getByLabelText('Weekly hours budget'), '7');
 
-    await waitFor(() => expect(api.getDraftRoadmapSchedule).toHaveBeenLastCalledWith(3, { start_date: null, weekly_hours_budget: 7 }));
+    await waitFor(() => expect(api.getDraftRoadmapSchedule).toHaveBeenLastCalledWith(3, 7001, null, { start_date: null, weekly_hours_budget: 7 }));
     expect(await screen.findByText(/^14h of estimated work left at 7h a week: about 2 weeks, finishing/)).toBeInTheDocument();
   });
 
@@ -123,6 +126,7 @@ describe('RoadmapEditorPage', () => {
 
     await waitFor(() => expect(api.saveRoadmapPlan).toHaveBeenCalledWith(3, {
       title: 'Kafka plan',
+      enrolment_id: 7001,
       start_date: null,
       weekly_hours_budget: null,
       phases: [
@@ -132,7 +136,7 @@ describe('RoadmapEditorPage', () => {
         { id: null, name: 'Operations' },
       ],
       removed_phases: [],
-    }));
+    }, null));
     expect(await screen.findByTestId('where')).toHaveTextContent('/roadmaps/3|Plan saved.');
   });
 
@@ -157,7 +161,7 @@ describe('RoadmapEditorPage', () => {
     await waitFor(() => expect(api.saveRoadmapPlan).toHaveBeenCalledWith(3, expect.objectContaining({
       phases: [{ id: 11, name: 'Streams' }],
       removed_phases: [{ id: 12, move_topics_to: null }, { id: 10, move_topics_to: 0 }],
-    })));
+    }), null));
   });
 
   it('puts a removed phase back with Keep', async () => {

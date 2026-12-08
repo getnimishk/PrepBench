@@ -5,6 +5,7 @@
 import '@testing-library/jest-dom/vitest';
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { startedIn } from '../test/fixtures/roadmapContext';
 import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { TopicDemonstratePage } from './TopicDemonstratePage';
@@ -37,10 +38,9 @@ const mockRoadmap: RoadmapDetail = {
   title: 'Apache Kafka Mastery',
   description: 'Enterprise event streaming curriculum',
   source_filename: 'kafka.xlsx',
-  subject_id: 1,
+  ...startedIn(1),
   start_date: '2026-01-01',
   weekly_hours_budget: 8,
-  is_archived: false,
   created_at: '2026-01-01T00:00:00',
   updated_at: '2026-01-01T00:00:00',
   phase_count: 1,

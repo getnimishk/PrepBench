@@ -4,6 +4,7 @@
 
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { startedIn } from '../../test/fixtures/roadmapContext';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RoadmapCurriculumTools } from './RoadmapCurriculumTools';
@@ -20,7 +21,7 @@ vi.mock('../../services/api', () => ({
 }));
 
 const roadmap = (titles: string[]): RoadmapDetail => ({
-  id: 6, title: 'ADF Master Roadmap', is_archived: false, phase_count: 1, resources: [], sheets: [],
+  id: 6, title: 'ADF Master Roadmap', ...startedIn(6), phase_count: 1, resources: [], sheets: [],
   progress: {
     total_topics: titles.length, not_started_count: titles.length, in_progress_count: 0, completed_count: 0, skipped_count: 0,
     completion_percentage: 0, hours_percentage: null, total_estimated_hours: null, completed_estimated_hours: null,

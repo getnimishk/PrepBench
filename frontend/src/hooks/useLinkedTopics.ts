@@ -42,9 +42,10 @@ export function useLinkedTopics(subjectId: number | null, packId: string | null,
       })();
     (async () => {
       try {
+        // Its own: associated with this preparation (a pack links only through one).
         const own = (await getScopedRoadmaps(subjectId))
-          .filter((r) => r.subject_id === subjectId && r.linked_pack_id === packId);
-        const details = await Promise.all(own.map((r) => getRoadmap(r.id)));
+          .filter((r) => (r.associated_subject_ids ?? []).includes(subjectId) && r.linked_pack_id === packId);
+        const details = await Promise.all(own.map((r) => getRoadmap(r.id, subjectId)));
         const found: LinkedTopic[] = [];
         for (const d of details) {
           for (const phase of d.phases) {

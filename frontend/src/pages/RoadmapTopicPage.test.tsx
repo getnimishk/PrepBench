@@ -17,16 +17,28 @@ const api = {
   getTopicGuide: vi.fn(),
   getContentPack: vi.fn(),
   getEvidence: vi.fn(),
-  updateRoadmapTopic: vi.fn(),
+  updateTopicProgress: vi.fn(),
+  getQuestions: vi.fn(),
 };
 
+// The preparation picked in the header. Every roadmap below is started there unless its
+// fixture says otherwise: progress, demonstrations and evidence are that preparation's.
+const ctx = { selectedId: 1 as number | null };
+vi.mock('../context/PreparationContext', () => ({
+  usePreparation: () => ({ selectedId: ctx.selectedId, preparations: [], select: vi.fn() }),
+}));
+const ENROLMENT = 99;
+
 vi.mock('../services/api', () => ({
-  getRoadmap: (...a: any[]) => api.getRoadmap(...a),
+  getRoadmap: (...a: any[]) => Promise.resolve(api.getRoadmap(...a)).then((r: any) => r && ({
+    associated_subject_ids: [ctx.selectedId], status_here: 'active', enrolment_id: ENROLMENT, ...r,
+  })),
   getTopicDemonstrations: (...a: any[]) => api.getTopicDemonstrations(...a),
   getTopicGuide: (...a: any[]) => api.getTopicGuide(...a),
   getContentPack: (...a: any[]) => api.getContentPack(...a),
   getEvidence: (...a: any[]) => api.getEvidence(...a),
-  updateRoadmapTopic: (...a: any[]) => api.updateRoadmapTopic(...a),
+  updateTopicProgress: (...a: any[]) => api.updateTopicProgress(...a),
+  getQuestions: (...a: any[]) => api.getQuestions(...a),
   demonstrateTopic: vi.fn(),
 }));
 
@@ -58,9 +70,12 @@ const renderAt = (path: string) => render(
 );
 
 beforeEach(() => {
+  ctx.selectedId = 1;
   Object.values(api).forEach((fn) => fn.mockReset());
   api.getRoadmap.mockResolvedValue(roadmap());
   api.getTopicDemonstrations.mockResolvedValue([]);
+  api.getEvidence.mockResolvedValue({ items: [] });
+  api.getQuestions.mockResolvedValue({ items: [] });
   api.getTopicGuide.mockResolvedValue({ topic_id: 7, sections: [], drafting_available: false, drafting_unavailable_reason: 'No AI provider.' });
 });
 
@@ -249,12 +264,17 @@ const item = (id: string, kind: string, ref: Record<string, string>, title: stri
 });
 
 const adfRoadmap = (subjectId: number | null) => ({
-  id: 6, title: 'ADF Master Roadmap', subject_id: subjectId, linked_pack_id: 'adf', linked_pack_version: 1,
+  id: 6, title: 'ADF Master Roadmap', linked_pack_id: 'adf', linked_pack_version: 1,
+  // Started in ADF, or (null) associated with no preparation and not started anywhere.
+  ...(subjectId != null
+    ? { associated_subject_ids: [subjectId], status_here: 'active', enrolment_id: ENROLMENT }
+    : { associated_subject_ids: [], status_here: 'unassociated', enrolment_id: null }),
   phases: [{ id: 1, name: '5. Incremental loads', topics: [topic({ id: 7, title: 'Watermark Patterns', mapped_chapters: [WATERMARK_CHAPTER] })] }],
 });
 
 describe('a topic\'s curriculum links and evidence', () => {
   beforeEach(() => {
+    ctx.selectedId = 6;
     api.getContentPack.mockResolvedValue(ADF_PACK);
     api.getEvidence.mockResolvedValue({
       items: [
@@ -299,7 +319,7 @@ describe('a topic\'s curriculum links and evidence', () => {
     expect(api.getEvidence).toHaveBeenCalledWith(6);
     expect(api.getEvidence).not.toHaveBeenCalledWith(null);
     // Evidence never moves the topic: the status is still the one it had.
-    expect(api.updateRoadmapTopic).not.toHaveBeenCalled();
+    expect(api.updateTopicProgress).not.toHaveBeenCalled();
     expect(screen.getByRole('heading', { level: 2, name: 'Not started' })).toBeInTheDocument();
   });
 
@@ -325,7 +345,7 @@ describe('a topic\'s curriculum links and evidence', () => {
     expect(within(hero).getByRole('button', { name: 'Demonstrate mastery' })).toBeInTheDocument();
     expect(within(hero).getByRole('link', { name: 'Re-read the chapter' })).toHaveAttribute('href', '/learn/guides/adf/incremental?roadmap=6&topic=7');
     // Practice recommends; it never moves the topic.
-    expect(api.updateRoadmapTopic).not.toHaveBeenCalled();
+    expect(api.updateTopicProgress).not.toHaveBeenCalled();
     expect(screen.getByRole('heading', { level: 2, name: 'Not started' })).toBeInTheDocument();
   });
 
@@ -345,7 +365,7 @@ describe('a topic\'s curriculum links and evidence', () => {
     renderAt('/roadmaps/6/topics/7');
 
     const section = await screen.findByRole('region', { name: 'Evidence for this topic' });
-    expect(within(section).getByText(/not linked to a preparation/)).toBeInTheDocument();
+    expect(within(section).getByText(/not linked to the preparation you picked/)).toBeInTheDocument();
     expect(api.getEvidence).not.toHaveBeenCalled();
   });
 

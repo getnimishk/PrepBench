@@ -16,30 +16,66 @@ one particular file.
 
 import io
 import json
+import uuid
 import openpyxl
 import pytest
 from datetime import date, datetime, timedelta
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.models.roadmap import Roadmap, RoadmapPhase, RoadmapTopic, RoadmapResource
+from app.models.roadmap import RoadmapPhase, RoadmapTopic, RoadmapResource, TopicProgress
 from tests.conftest import TestingSessionLocal
+from tests.roadmap_helpers import delete_subject, demonstrate, set_progress
 
 client = TestClient(app)
+
+# Progress and schedules belong to an enrolment: a roadmap started in a
+# preparation (Domains spec §4, M-3). These tests use one preparation of their own.
+SCOPE: dict = {}
+ENROLMENTS: dict = {}
+
+
+@pytest.fixture(scope="module", autouse=True)
+def preparation():
+    made = client.post("/api/v1/subjects", json={"name": f"Roadmap tests {uuid.uuid4().hex[:8]}", "kind": "skill"})
+    assert made.status_code == 201, made.text
+    body = made.json()
+    SCOPE["subject_id"] = body["id"]
+    yield body
+    assert delete_subject(client, body["id"], body["name"]).status_code == 200
 
 
 @pytest.fixture
 def roadmap_ids():
-    """Deletes roadmaps created by a test. Children go via ON DELETE CASCADE."""
+    """Deletes roadmaps created by a test, through the route (it removes every
+    context's progress, demonstrations and reads first)."""
     created = []
     yield created
-    db = TestingSessionLocal()
-    try:
-        if created:
-            db.query(Roadmap).filter(Roadmap.id.in_(created)).delete(synchronize_session=False)
-            db.commit()
-    finally:
-        db.close()
+    for roadmap_id in created:
+        client.delete(f"/api/v1/roadmaps/{roadmap_id}")
+
+
+def _detail(roadmap_id: int) -> dict:
+    """The roadmap as the test preparation sees it."""
+    res = client.get(f"/api/v1/roadmaps/{roadmap_id}", params=SCOPE)
+    assert res.status_code == 200, res.text
+    return res.json()
+
+
+def _enrolment(roadmap_id: int) -> int:
+    if roadmap_id not in ENROLMENTS:
+        ENROLMENTS[roadmap_id] = _detail(roadmap_id)["enrolment_id"]
+    return ENROLMENTS[roadmap_id]
+
+
+def _progress(roadmap_id: int, topic_id: int, **body):
+    return set_progress(client, roadmap_id, _enrolment(roadmap_id), topic_id, SCOPE["subject_id"], **body)
+
+
+def _schedule(roadmap_id: int) -> dict:
+    res = client.get(f"/api/v1/roadmaps/{roadmap_id}/enrolments/{_enrolment(roadmap_id)}/schedule", params=SCOPE)
+    assert res.status_code == 200, res.text
+    return res.json()
 
 
 def _make_workbook(sheets: dict) -> bytes:
@@ -79,13 +115,14 @@ def _import(content: bytes, filename: str, roadmap_ids, **overrides):
         "source_filename": preview["source_filename"],
         "topics": preview["topics"],
         "resources": preview["resources"],
+        "subject_id": SCOPE["subject_id"],
         **overrides,
     }
     confirm = client.post("/api/v1/roadmaps/import/confirm", json=body)
     assert confirm.status_code == 201, confirm.text
     roadmap_id = confirm.json()["roadmap_id"]
     roadmap_ids.append(roadmap_id)
-    return preview, client.get(f"/api/v1/roadmaps/{roadmap_id}").json()
+    return preview, _detail(roadmap_id)
 
 
 # ============================================================ import: excel
@@ -379,10 +416,12 @@ def test_importing_a_roadmap_with_no_topics_is_rejected():
 # ============================================================ progress math
 
 def _new_roadmap(roadmap_ids, **kwargs) -> int:
-    res = client.post("/api/v1/roadmaps", json={"title": "Manual Roadmap", **kwargs})
-    assert res.status_code == 201
+    """A roadmap created in the test preparation, so it is started there."""
+    res = client.post("/api/v1/roadmaps", json={"title": "Manual Roadmap", "subject_id": SCOPE["subject_id"], **kwargs})
+    assert res.status_code == 201, res.text
     roadmap_id = res.json()["id"]
     roadmap_ids.append(roadmap_id)
+    ENROLMENTS[roadmap_id] = res.json()["enrolment_id"]
     return roadmap_id
 
 
@@ -393,12 +432,9 @@ def _complete(roadmap_id: int, topic_id: int) -> dict:
     earned against the success criterion, not set). Tests that need a completed
     topic as a starting point get one here, by the real route.
     """
-    res = client.post(
-        f"/api/v1/roadmaps/{roadmap_id}/topics/{topic_id}/demonstrations",
-        json={
-            "response_text": "An explanation of the topic given unprompted, from memory.",
-            "self_grade": "yes",
-        },
+    res = demonstrate(
+        client, roadmap_id, _enrolment(roadmap_id), topic_id, SCOPE["subject_id"],
+        response_text="An explanation of the topic given unprompted, from memory.", self_grade="yes",
     )
     assert res.status_code == 201, res.text
     return res.json()["topic"]
@@ -423,7 +459,7 @@ def test_empty_roadmap_reports_null_progress_not_zero(roadmap_ids):
     an ungraded attempt.
     """
     roadmap_id = _new_roadmap(roadmap_ids)
-    progress = client.get(f"/api/v1/roadmaps/{roadmap_id}").json()["progress"]
+    progress = _detail(roadmap_id)["progress"]
 
     assert progress["total_topics"] == 0
     assert progress["completion_percentage"] is None
@@ -437,7 +473,7 @@ def test_hours_percentage_is_null_unless_every_topic_has_an_estimate(roadmap_ids
     roadmap_id = _new_roadmap(roadmap_ids)
     _add_topics(roadmap_id, [3, None, 5])
 
-    progress = client.get(f"/api/v1/roadmaps/{roadmap_id}").json()["progress"]
+    progress = _detail(roadmap_id)["progress"]
     assert progress["completion_percentage"] == 0.0   # countable, just none done
     assert progress["hours_percentage"] is None
     assert progress["total_estimated_hours"] is None
@@ -448,9 +484,9 @@ def test_skipped_topics_leave_the_denominator_entirely(roadmap_ids):
     _, topic_ids = _add_topics(roadmap_id, [2, 2, 2, 2])
 
     _complete(roadmap_id, topic_ids[0])
-    client.patch(f"/api/v1/roadmaps/{roadmap_id}/topics/{topic_ids[1]}", json={"status": "skipped"})
+    _progress(roadmap_id, topic_ids[1], **{"status": "skipped"})
 
-    progress = client.get(f"/api/v1/roadmaps/{roadmap_id}").json()["progress"]
+    progress = _detail(roadmap_id)["progress"]
     # 1 of 3 countable, not 1 of 4 -- material you already know must not pin
     # the roadmap below 100% forever.
     assert progress["completion_percentage"] == pytest.approx(33.3)
@@ -463,9 +499,9 @@ def test_a_fully_skipped_roadmap_reports_null_rather_than_zero(roadmap_ids):
     roadmap_id = _new_roadmap(roadmap_ids)
     _, topic_ids = _add_topics(roadmap_id, [1, 1])
     for topic_id in topic_ids:
-        client.patch(f"/api/v1/roadmaps/{roadmap_id}/topics/{topic_id}", json={"status": "skipped"})
+        _progress(roadmap_id, topic_id, **{"status": "skipped"})
 
-    progress = client.get(f"/api/v1/roadmaps/{roadmap_id}").json()["progress"]
+    progress = _detail(roadmap_id)["progress"]
     assert progress["completion_percentage"] is None
     assert progress["hours_percentage"] is None
 
@@ -488,21 +524,19 @@ def test_setting_progress_alone_infers_the_status(roadmap_ids):
     _, topic_ids = _add_topics(roadmap_id, [3])
     topic_id = topic_ids[0]
 
-    partial = client.patch(f"/api/v1/roadmaps/{roadmap_id}/topics/{topic_id}",
-                           json={"progress_percentage": 40}).json()
+    partial = _progress(roadmap_id, topic_id, **{"progress_percentage": 40}).json()
     assert partial["status"] == "in_progress"
     assert partial["started_at"] is not None
     assert partial["completed_at"] is None
 
     # 100% would imply completed, and completed is earned by demonstration, so
     # this route to it is refused -- and the topic is left exactly as it was.
-    refused = client.patch(f"/api/v1/roadmaps/{roadmap_id}/topics/{topic_id}",
-                           json={"progress_percentage": 100})
+    refused = _progress(roadmap_id, topic_id, **{"progress_percentage": 100})
     assert refused.status_code == 400, refused.text
     assert "demonstrat" in refused.json()["detail"].lower()
 
     after = next(
-        tp for ph in client.get(f"/api/v1/roadmaps/{roadmap_id}").json()["phases"]
+        tp for ph in _detail(roadmap_id)["phases"]
         for tp in ph["topics"] if tp["id"] == topic_id
     )
     assert after["status"] == "in_progress"
@@ -515,8 +549,7 @@ def test_in_progress_at_100_percent_is_clamped_rather_than_silently_completed(ro
     roadmap_id = _new_roadmap(roadmap_ids)
     _, topic_ids = _add_topics(roadmap_id, [3])
 
-    body = client.patch(f"/api/v1/roadmaps/{roadmap_id}/topics/{topic_ids[0]}",
-                        json={"status": "in_progress", "progress_percentage": 100}).json()
+    body = _progress(roadmap_id, topic_ids[0], **{"status": "in_progress", "progress_percentage": 100}).json()
     assert body["status"] == "in_progress"
     assert body["progress_percentage"] == 99
 
@@ -530,8 +563,7 @@ def test_reverting_to_not_started_clears_progress_and_dates(roadmap_ids):
     # now refused -- left as it was, this test would have gone on passing while
     # testing a topic that was never completed at all.
     assert _complete(roadmap_id, topic_id)["status"] == "completed"
-    body = client.patch(f"/api/v1/roadmaps/{roadmap_id}/topics/{topic_id}",
-                        json={"status": "not_started"}).json()
+    body = _progress(roadmap_id, topic_id, **{"status": "not_started"}).json()
 
     assert body["progress_percentage"] == 0
     assert body["started_at"] is None
@@ -544,10 +576,8 @@ def test_patching_status_leaves_other_fields_untouched(roadmap_ids):
     _, topic_ids = _add_topics(roadmap_id, [3])
     topic_id = topic_ids[0]
 
-    client.patch(f"/api/v1/roadmaps/{roadmap_id}/topics/{topic_id}",
-                 json={"evidence_notes": "Built a demo cluster"})
-    body = client.patch(f"/api/v1/roadmaps/{roadmap_id}/topics/{topic_id}",
-                        json={"status": "in_progress"}).json()
+    _progress(roadmap_id, topic_id, **{"evidence_notes": "Built a demo cluster"})
+    body = _progress(roadmap_id, topic_id, **{"status": "in_progress"}).json()
 
     assert body["evidence_notes"] == "Built a demo cluster"
 
@@ -557,15 +587,16 @@ def test_patching_status_leaves_other_fields_untouched(roadmap_ids):
 def test_schedule_reports_why_it_is_unavailable_rather_than_inventing_one(roadmap_ids):
     roadmap_id = _new_roadmap(roadmap_ids)
 
-    assert client.get(f"/api/v1/roadmaps/{roadmap_id}/schedule").json()["reason"] == "no_topics"
+    assert _schedule(roadmap_id)["reason"] == "no_topics"
 
     _add_topics(roadmap_id, [4, 4])
-    body = client.get(f"/api/v1/roadmaps/{roadmap_id}/schedule").json()
+    body = _schedule(roadmap_id)
     assert body["schedule_available"] is False
     assert body["reason"] == "no_start_date"
 
-    client.put(f"/api/v1/roadmaps/{roadmap_id}", json={"start_date": "2026-01-01"})
-    body = client.get(f"/api/v1/roadmaps/{roadmap_id}/schedule").json()
+    client.put(f"/api/v1/roadmaps/{roadmap_id}/enrolments/{_enrolment(roadmap_id)}/plan-dates",
+               params=SCOPE, json={"start_date": "2026-01-01"})
+    body = _schedule(roadmap_id)
     assert body["schedule_available"] is False
     assert body["reason"] == "no_weekly_budget"
 
@@ -574,7 +605,7 @@ def test_schedule_without_any_hours_reports_no_time_estimates(roadmap_ids):
     roadmap_id = _new_roadmap(roadmap_ids, start_date="2026-01-01", weekly_hours_budget=10)
     _add_topics(roadmap_id, [None, None])
 
-    body = client.get(f"/api/v1/roadmaps/{roadmap_id}/schedule").json()
+    body = _schedule(roadmap_id)
     assert body["schedule_available"] is False
     assert body["reason"] == "no_time_estimates"
 
@@ -583,7 +614,7 @@ def test_schedule_projects_sequential_bars_from_the_weekly_budget(roadmap_ids):
     roadmap_id = _new_roadmap(roadmap_ids, start_date="2026-01-01", weekly_hours_budget=7)
     _add_topics(roadmap_id, [7, 7])
 
-    body = client.get(f"/api/v1/roadmaps/{roadmap_id}/schedule").json()
+    body = _schedule(roadmap_id)
     assert body["schedule_available"] is True
 
     first, second = body["items"]
@@ -600,7 +631,7 @@ def test_a_topic_without_hours_is_marked_unschedulable_not_given_a_default(roadm
     roadmap_id = _new_roadmap(roadmap_ids, start_date="2026-01-01", weekly_hours_budget=7)
     _add_topics(roadmap_id, [7, None])
 
-    body = client.get(f"/api/v1/roadmaps/{roadmap_id}/schedule").json()
+    body = _schedule(roadmap_id)
     assert body["schedule_available"] is True
     assert body["unschedulable_topic_count"] == 1
 
@@ -614,7 +645,7 @@ def test_completed_topics_use_actual_dates_and_consume_no_future_budget(roadmap_
     _, topic_ids = _add_topics(roadmap_id, [7, 7])
     _complete(roadmap_id, topic_ids[0])
 
-    body = client.get(f"/api/v1/roadmaps/{roadmap_id}/schedule").json()
+    body = _schedule(roadmap_id)
     done, upcoming = body["items"]
 
     assert done["schedule_status"] == "actual"
@@ -666,7 +697,7 @@ def test_the_forecast_anchors_on_the_local_calendar_day(roadmap_ids, monkeypatch
     roadmap_id = _new_roadmap(roadmap_ids, start_date="2026-01-01", weekly_hours_budget=7)
     _add_topics(roadmap_id, [7])
 
-    body = client.get(f"/api/v1/roadmaps/{roadmap_id}/schedule").json()
+    body = _schedule(roadmap_id)
 
     assert body["schedule_available"] is True
     assert body["items"][0]["start"] == pinned.isoformat()
@@ -698,14 +729,16 @@ def test_an_actual_bar_is_dated_by_the_local_day_it_happened_on(roadmap_ids):
 
     db = TestingSessionLocal()
     try:
-        topic = db.query(RoadmapTopic).filter(RoadmapTopic.id == topic_ids[0]).one()
-        topic.started_at = stored_utc
-        topic.completed_at = stored_utc
+        progress = db.query(TopicProgress).filter(
+            TopicProgress.enrolment_id == _enrolment(roadmap_id), TopicProgress.topic_id == topic_ids[0],
+        ).one()
+        progress.started_at = stored_utc
+        progress.completed_at = stored_utc
         db.commit()
     finally:
         db.close()
 
-    done = client.get(f"/api/v1/roadmaps/{roadmap_id}/schedule").json()["items"][0]
+    done = _schedule(roadmap_id)["items"][0]
 
     assert done["schedule_status"] == "actual"
     assert done["end"] == to_local_date(stored_utc).isoformat()
@@ -716,9 +749,9 @@ def test_an_actual_bar_is_dated_by_the_local_day_it_happened_on(roadmap_ids):
 def test_skipped_topics_get_no_bar(roadmap_ids):
     roadmap_id = _new_roadmap(roadmap_ids, start_date="2026-01-01", weekly_hours_budget=7)
     _, topic_ids = _add_topics(roadmap_id, [7, 7])
-    client.patch(f"/api/v1/roadmaps/{roadmap_id}/topics/{topic_ids[0]}", json={"status": "skipped"})
+    _progress(roadmap_id, topic_ids[0], **{"status": "skipped"})
 
-    body = client.get(f"/api/v1/roadmaps/{roadmap_id}/schedule").json()
+    body = _schedule(roadmap_id)
     assert body["items"][0]["schedule_status"] == "skipped"
     assert body["items"][0]["start"] is None
 
@@ -729,15 +762,16 @@ def test_list_reports_progress_per_roadmap_and_hides_archived(roadmap_ids):
     visible = _new_roadmap(roadmap_ids)
     archived = _new_roadmap(roadmap_ids)
     _add_topics(visible, [1, 1])
-    client.put(f"/api/v1/roadmaps/{archived}", json={"is_archived": True})
+    # Archiving is per preparation now: its enrolment is deactivated.
+    assert client.delete(f"/api/v1/roadmaps/{archived}/enrolments/{_enrolment(archived)}", params=SCOPE).status_code == 200
 
-    listed = client.get("/api/v1/roadmaps").json()
+    listed = client.get("/api/v1/roadmaps", params=SCOPE).json()
     ids = [r["id"] for r in listed]
     assert visible in ids and archived not in ids
     assert next(r for r in listed if r["id"] == visible)["progress"]["total_topics"] == 2
 
-    with_archived = client.get("/api/v1/roadmaps", params={"include_archived": True}).json()
-    assert archived in [r["id"] for r in with_archived]
+    with_archived = client.get("/api/v1/roadmaps", params={**SCOPE, "include_archived": True}).json()
+    assert next(r for r in with_archived if r["id"] == archived)["status_here"] == "archived"
 
 
 def test_the_list_counts_each_roadmaps_phases_including_empty_ones(roadmap_ids):
@@ -748,44 +782,70 @@ def test_the_list_counts_each_roadmaps_phases_including_empty_ones(roadmap_ids):
     client.post(f"/api/v1/roadmaps/{with_topics}/phases", json={"name": "Not filled in yet"})
     empty = _new_roadmap(roadmap_ids)
 
-    by_id = {r["id"]: r for r in client.get("/api/v1/roadmaps").json()}
-    detail_phases = len(client.get(f"/api/v1/roadmaps/{with_topics}").json()["phases"])
+    by_id = {r["id"]: r for r in client.get("/api/v1/roadmaps", params=SCOPE).json()}
+    detail_phases = len(_detail(with_topics)["phases"])
     assert by_id[with_topics]["phase_count"] == detail_phases
     assert by_id[with_topics]["phase_count"] >= 2
     assert by_id[empty]["phase_count"] == 0
-    assert client.get(f"/api/v1/roadmaps/{with_topics}").json()["phase_count"] == detail_phases
+    assert _detail(with_topics)["phase_count"] == detail_phases
 
 
-def test_a_roadmap_says_which_preparation_it_belongs_to(roadmap_ids):
-    name = "Roadmap Owner"
+def test_a_roadmap_says_which_preparations_it_is_associated_with(roadmap_ids):
+    """A definition is associated with any number of preparations; each sees what
+    it is to them (`status_here`), never another's progress (Domains spec §6.3)."""
+    name = f"Roadmap Owner {uuid.uuid4().hex[:6]}"
     created_subject = client.post("/api/v1/subjects", json={"name": name, "kind": "skill"})
     assert created_subject.status_code == 201, created_subject.text
-    body = created_subject.json()
-    subject_id = body.get("id", body.get("subject_id"))
+    subject_id = created_subject.json()["id"]
     try:
         created = client.post("/api/v1/roadmaps", json={"title": "Owned", "subject_id": subject_id})
         assert created.status_code == 201
         owned = created.json()["id"]
         roadmap_ids.append(owned)
-        assert created.json()["subject_id"] == subject_id
-        assert client.get(f"/api/v1/roadmaps/{owned}").json()["subject_id"] == subject_id
+        assert created.json()["associated_subject_ids"] == [subject_id]
+        assert created.json()["status_here"] == "active"
 
-        unlinked = _new_roadmap(roadmap_ids)
-        by_id = {r["id"]: r for r in client.get("/api/v1/roadmaps").json()}
-        assert by_id[owned]["subject_id"] == subject_id
-        assert by_id[unlinked]["subject_id"] is None
+        unlinked = client.post("/api/v1/roadmaps", json={"title": "Loose"}).json()["id"]
+        roadmap_ids.append(unlinked)
+        by_id = {r["id"]: r for r in client.get("/api/v1/roadmaps", params={"subject_id": subject_id}).json()}
+        assert by_id[owned]["status_here"] == "active"
+        assert by_id[unlinked]["status_here"] == "unassociated" and by_id[unlinked]["associated_subject_ids"] == []
+        # Another preparation's own roadmap is not listed here...
+        assert owned not in {r["id"] for r in client.get("/api/v1/roadmaps", params=SCOPE).json()}
 
-        # Linking is visible in the list straight away.
-        client.put(f"/api/v1/roadmaps/{unlinked}", json={"subject_id": subject_id})
-        by_id = {r["id"]: r for r in client.get("/api/v1/roadmaps").json()}
-        assert by_id[unlinked]["subject_id"] == subject_id
+        # ...and associating is visible in the list straight away, as available.
+        assert client.post(f"/api/v1/roadmaps/{unlinked}/associations",
+                           params={"subject_id": subject_id}).status_code == 201
+        by_id = {r["id"]: r for r in client.get("/api/v1/roadmaps", params={"subject_id": subject_id}).json()}
+        assert by_id[unlinked]["status_here"] == "available"
+        assert by_id[unlinked]["associated_subject_ids"] == [subject_id]
     finally:
-        client.request("DELETE", f"/api/v1/subjects/{subject_id}", json={"confirm_name": name})
+        delete_subject(client, subject_id, name)
+
+
+def test_an_import_with_no_preparation_is_a_definition_and_refuses_progress(roadmap_ids):
+    """With no preparation the workbook's progress would have nowhere to go, so it is
+    refused rather than dropped; without progress, it imports as a definition."""
+    rows = {"Syllabus": _syllabus_rows(), "Progress": [
+        ["#", "Topic", "Phase", "Status", "Progress %", "Start Date", "Completion Date", "Evidence"],
+        [1, "Event Streaming Basics", "1. Foundations", "In Progress", 30, None, None, None],
+    ]}
+    res = client.post("/api/v1/roadmaps/import/validate",
+                      files={"file": ("roadmap.xlsx", _make_workbook(rows), "application/octet-stream")})
+    preview = res.json()
+    refused = client.post("/api/v1/roadmaps/import/confirm", json={
+        "title": preview["title"], "topics": preview["topics"], "resources": preview["resources"],
+    })
+    assert refused.status_code == 422, refused.text
+    assert "progress" in refused.json()["detail"]["message"]
+
+    _, detail = _import(_make_workbook({"Syllabus": _syllabus_rows()}), "plain.xlsx", roadmap_ids, subject_id=None)
+    assert detail["enrolment_id"] is None and detail["status_here"] == "unassociated"
 
 
 def test_unknown_roadmap_returns_404():
     assert client.get("/api/v1/roadmaps/999999").status_code == 404
-    assert client.get("/api/v1/roadmaps/999999/schedule").status_code == 404
+    assert client.get("/api/v1/roadmaps/999999/enrolments/1/schedule", params=SCOPE).status_code == 404
 
 
 def test_a_topic_cannot_be_moved_under_another_roadmaps_phase(roadmap_ids):

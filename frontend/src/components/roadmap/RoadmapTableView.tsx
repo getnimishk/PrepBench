@@ -25,6 +25,9 @@ interface Props {
   onStatusChange: (topic: RoadmapTopic, status: RoadmapTopicStatus) => void;
   onOpenNotes: (topic: RoadmapTopic) => void;
   busyTopicId?: number | null;
+  /** No enrolment in the chosen preparation: progress is shown, not edited (there is
+   *  nowhere to save it until the roadmap is started there). */
+  readOnly?: boolean;
   /** 'all', or the id of the one phase to show. */
   phaseFilter: 'all' | number;
   onPhaseFilterChange: (value: 'all' | number) => void;
@@ -62,7 +65,7 @@ export function phaseState(topics: RoadmapTopic[]): RoadmapTopicStatus {
  * place, except completion, which is earned on the topic's own page.
  */
 export const RoadmapTableView: React.FC<Props> = ({
-  roadmapId, phases, onStatusChange, onOpenNotes, busyTopicId,
+  roadmapId, phases, onStatusChange, onOpenNotes, busyTopicId, readOnly = false,
   phaseFilter, onPhaseFilterChange, statusFilter, onStatusFilterChange,
 }) => {
   if (phases.length === 0) {
@@ -197,7 +200,7 @@ export const RoadmapTableView: React.FC<Props> = ({
                             <Select
                               fullWidth
                               value={topic.status}
-                              disabled={busyTopicId === topic.id}
+                              disabled={readOnly || busyTopicId === topic.id}
                               onChange={(e) => onStatusChange(topic, e.target.value as RoadmapTopicStatus)}
                               inputProps={{ 'aria-label': `Status for ${topic.title}` }}
                               renderValue={(value) => (
@@ -226,15 +229,19 @@ export const RoadmapTableView: React.FC<Props> = ({
                             </Select>
                           </TableCell>
                           <TableCell sx={{ textAlign: 'center' }}>
-                            <Tooltip title={topic.evidence_notes ? 'Edit notes' : 'Add notes'}>
-                              <IconButton
-                                size="small"
-                                onClick={() => onOpenNotes(topic)}
-                                aria-label={`Notes for ${topic.title}`}
-                                color={topic.evidence_notes ? 'primary' : 'default'}
-                              >
-                                <FileText size={16} />
-                              </IconButton>
+                            <Tooltip title={readOnly ? 'Start this roadmap here to keep notes' : topic.evidence_notes ? 'Edit notes' : 'Add notes'}>
+                              {/* A span, so the tooltip still works on a disabled button. */}
+                              <span>
+                                <IconButton
+                                  size="small"
+                                  onClick={() => onOpenNotes(topic)}
+                                  disabled={readOnly}
+                                  aria-label={`Notes for ${topic.title}`}
+                                  color={topic.evidence_notes ? 'primary' : 'default'}
+                                >
+                                  <FileText size={16} />
+                                </IconButton>
+                              </span>
                             </Tooltip>
                           </TableCell>
                           <TableCell>

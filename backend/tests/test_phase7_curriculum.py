@@ -34,6 +34,7 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.models.roadmap import RoadmapTopic, RoadmapTopicStatus
 from tests.conftest import TestingSessionLocal
+from tests.roadmap_helpers import demonstrate, set_progress, start_here
 
 client = TestClient(app)
 
@@ -75,12 +76,16 @@ def _numbered_adf_roadmap(subject_id: int | None = None) -> dict:
     """ADF's roadmap as the old importer left it: every title the bare topic number."""
     topics = [{"title": number, "phase_name": phase} for phase, number, _ in _workbook_rows()]
     body = {"title": f"ADF Master Roadmap {uuid.uuid4().hex[:6]}", "topics": topics, "source_filename": "ADF_Master_Roadmap.xlsx"}
-    made = client.post("/api/v1/roadmaps/import/confirm", json=body)
+    # Imported in a preparation, it is associated with it and started there.
+    made = client.post("/api/v1/roadmaps/import/confirm", json={**body, "subject_id": subject_id})
     assert made.status_code == 201, made.text
     rid = made.json()["roadmap_id"]
-    if subject_id is not None:
-        assert client.put(f"/api/v1/roadmaps/{rid}", json={"subject_id": subject_id}).status_code == 200
-    return client.get(f"/api/v1/roadmaps/{rid}").json()
+    return _detail(rid, subject_id)
+
+
+def _detail(rid: int, subject_id: int | None = None) -> dict:
+    params = {"subject_id": subject_id} if subject_id is not None else {}
+    return client.get(f"/api/v1/roadmaps/{rid}", params=params).json()
 
 
 def _topics(detail: dict) -> list:
@@ -143,16 +148,16 @@ def test_two_title_columns_keep_the_first_as_before():
 # ================================================================== D1 -- title repair
 
 
-def _make_topic_one_in_progress(rid: int, topic_id: int) -> None:
+def _make_topic_one_in_progress(rid: int, topic_id: int, eid: int, sid: int) -> None:
     """The learner's real state on ADF topic 1: in progress, a note, and here also a
-    demonstration and a guide section, all of which the repair must leave alone."""
-    assert client.patch(f"/api/v1/roadmaps/{rid}/topics/{topic_id}",
-                        json={"status": "in_progress", "evidence_notes": "My own note on ADF."}).status_code == 200
-    demo = client.post(f"/api/v1/roadmaps/{rid}/topics/{topic_id}/demonstrations",
-                       json={"response_text": "ADF moves and orchestrates data across services.", "self_grade": "partial"})
+    demonstration and a private guide section, all of which the repair must leave alone."""
+    assert set_progress(client, rid, eid, topic_id, sid,
+                        status="in_progress", evidence_notes="My own note on ADF.").status_code == 200
+    demo = demonstrate(client, rid, eid, topic_id, sid,
+                       response_text="ADF moves and orchestrates data across services.", self_grade="partial")
     assert demo.status_code in (200, 201), demo.text
-    section = client.post(f"/api/v1/roadmaps/{rid}/topics/{topic_id}/guide/sections",
-                          json={"title": "My notes", "body": "ADF is an orchestrator."})
+    section = client.post(f"/api/v1/roadmaps/{rid}/topics/{topic_id}/guide/sections", params={"subject_id": sid},
+                          json={"title": "My notes", "body": "ADF is an orchestrator.", "enrolment_id": eid})
     assert section.status_code in (200, 201), section.text
 
 
@@ -162,10 +167,13 @@ def test_the_repair_previews_then_renames_only_titles_and_keeps_everything_else(
     rid = detail["id"]
     topics = _topics(detail)
     first = next(t for t in topics if t["title"] == "1")
-    _make_topic_one_in_progress(rid, first["id"])
-    before = {t["id"]: t for t in _topics(client.get(f"/api/v1/roadmaps/{rid}").json())}
-    demos_before = client.get(f"/api/v1/roadmaps/{rid}/topics/{first['id']}/demonstrations").json()
-    guide_before = client.get(f"/api/v1/roadmaps/{rid}/topics/{first['id']}/guide").json()["sections"]
+    eid, scope = detail["enrolment_id"], {"subject_id": sid}
+    demos_url = f"/api/v1/roadmaps/{rid}/enrolments/{eid}/topics/{first['id']}/demonstrations"
+    guide_url = f"/api/v1/roadmaps/{rid}/topics/{first['id']}/guide"
+    _make_topic_one_in_progress(rid, first["id"], eid, sid)
+    before = {t["id"]: t for t in _topics(_detail(rid, sid))}
+    demos_before = client.get(demos_url, params=scope).json()
+    guide_before = client.get(guide_url, params=scope).json()["sections"]
 
     preview = _repair(rid, "preview", ADF_WORKBOOK.read_bytes())
     assert preview.status_code == 200, preview.text
@@ -177,7 +185,7 @@ def test_the_repair_previews_then_renames_only_titles_and_keeps_everything_else(
         assert change["old_title"] == change["number"]
         assert change["new_title"] == names[(change["phase"], change["number"])]
     # The preview changed nothing.
-    assert {t["id"]: t["title"] for t in _topics(client.get(f"/api/v1/roadmaps/{rid}").json())} == \
+    assert {t["id"]: t["title"] for t in _topics(_detail(rid, sid))} == \
         {i: t["title"] for i, t in before.items()}
 
     ids = ",".join(str(c["topic_id"]) for c in plan["changes"])
@@ -185,23 +193,24 @@ def test_the_repair_previews_then_renames_only_titles_and_keeps_everything_else(
     assert applied.status_code == 200, applied.text
     assert len(applied.json()["repaired"]) == 60
 
-    after = {t["id"]: t for t in _topics(client.get(f"/api/v1/roadmaps/{rid}").json())}
+    after = {t["id"]: t for t in _topics(_detail(rid, sid))}
     assert set(after) == set(before)  # same ids: nothing created or deleted
     for tid, t in after.items():
         old = before[tid]
         assert t["title"] == names[(next(p["name"] for p in detail["phases"] if p["id"] == old["phase_id"]), old["title"])]
         for field in ("status", "progress_percentage", "started_at", "completed_at", "evidence_notes",
-                      "learning_objective", "success_criteria", "estimated_hours", "phase_id", "order_index"):
+                      "learning_objective", "success_criteria", "criterion_revision", "estimated_hours",
+                      "phase_id", "order_index"):
             assert t[field] == old[field], (tid, field)
     one = after[first["id"]]
     assert one["title"] == "What Azure Data Factory Is"
     assert one["status"] == "in_progress" and one["started_at"] is not None
     assert one["evidence_notes"] == "My own note on ADF."
-    assert client.get(f"/api/v1/roadmaps/{rid}/topics/{first['id']}/demonstrations").json() == demos_before
-    assert [s["id"] for s in client.get(f"/api/v1/roadmaps/{rid}/topics/{first['id']}/guide").json()["sections"]] == \
+    assert client.get(demos_url, params=scope).json() == demos_before
+    assert [s["id"] for s in client.get(guide_url, params=scope).json()["sections"]] == \
         [s["id"] for s in guide_before]
     # The chapters still map, now by name.
-    assert client.get(f"/api/v1/roadmaps/{rid}/topics/{first['id']}/guide").json()["mapped_chapters"]
+    assert client.get(guide_url, params=scope).json()["mapped_chapters"]
 
 
 def test_the_repair_is_idempotent():
@@ -257,23 +266,26 @@ def test_the_repair_refuses_a_workbook_missing_a_topic():
     assert _repair(rid, "apply", content, topic_ids=ids).status_code == 400
 
 
-def test_the_repair_refuses_a_name_that_would_change_another_field():
-    """An inconsistent row (in progress, never stamped as started) would be corrected by
-    the write path; the repair refuses rather than change anything but a title."""
-    rid = _numbered_adf_roadmap()["id"]
-    db = TestingSessionLocal()
-    try:
-        topic = db.query(RoadmapTopic).filter(RoadmapTopic.roadmap_id == rid, RoadmapTopic.title == "5").first()
-        topic.status = RoadmapTopicStatus.IN_PROGRESS
-        topic.started_at = None
-        db.commit()
-    finally:
-        db.close()
+def test_the_repair_renames_for_everyone_and_leaves_each_preparations_progress():
+    """A title is shared: every preparation using the roadmap sees the new name. Progress
+    is each enrolment's own, and the repair reads and writes none of it."""
+    a, b = _preparation(pack="adf"), _preparation(pack="adf")
+    detail = _numbered_adf_roadmap(a)
+    rid = detail["id"]
+    eid_b = start_here(client, rid, b)
+    five = next(t for t in _topics(detail) if t["title"] == "5")
+    assert set_progress(client, rid, detail["enrolment_id"], five["id"], a, progress_percentage=40).status_code == 200
+    assert set_progress(client, rid, eid_b, five["id"], b, status="skipped").status_code == 200
+
     plan = _repair(rid, "preview", ADF_WORKBOOK.read_bytes()).json()
     ids = ",".join(str(c["topic_id"]) for c in plan["changes"])
-    refused = _repair(rid, "apply", ADF_WORKBOOK.read_bytes(), topic_ids=ids)
-    assert refused.status_code == 400 and "started_at" in refused.json()["detail"]
-    assert all(t["title"].isdigit() for t in _topics(client.get(f"/api/v1/roadmaps/{rid}").json()))
+    assert _repair(rid, "apply", ADF_WORKBOOK.read_bytes(), topic_ids=ids).status_code == 200
+
+    seen_a = next(t for t in _topics(_detail(rid, a)) if t["id"] == five["id"])
+    seen_b = next(t for t in _topics(_detail(rid, b)) if t["id"] == five["id"])
+    assert seen_a["title"] == seen_b["title"] and not seen_a["title"].isdigit()
+    assert (seen_a["status"], seen_a["progress_percentage"]) == ("in_progress", 40)
+    assert (seen_b["status"], seen_b["progress_percentage"]) == ("skipped", 0)
 
 
 # ===================================================================== D2 -- provenance
@@ -389,9 +401,11 @@ def test_unassigned_lists_only_roadmaps_with_no_preparation():
     loose = client.post("/api/v1/roadmaps", json={"title": "Loose"}).json()["id"]
     unassigned = client.get("/api/v1/roadmaps", params={"unassigned": True}).json()
     assert loose in {r["id"] for r in unassigned} and owned not in {r["id"] for r in unassigned}
-    assert all(r["subject_id"] is None for r in unassigned)
-    mine = client.get("/api/v1/roadmaps", params={"subject_id": sid}).json()
-    assert {r["id"] for r in mine} == {owned}
+    assert all(r["associated_subject_ids"] == [] for r in unassigned)
+    # A preparation lists its own, and definitions no context holds as not linked.
+    mine = {r["id"]: r["status_here"] for r in client.get("/api/v1/roadmaps", params={"subject_id": sid}).json()}
+    assert {rid for rid, here in mine.items() if here != "unassociated"} == {owned}
+    assert mine[loose] == "unassociated"
     assert client.get("/api/v1/roadmaps", params={"subject_id": sid, "unassigned": True}).status_code == 400
 
 
@@ -399,8 +413,12 @@ def test_two_preparations_of_one_kind_see_only_their_own_roadmaps():
     a, b = _preparation(pack="adf"), _preparation(pack="adf")
     ra = client.post("/api/v1/roadmaps", json={"title": "A plan", "subject_id": a}).json()["id"]
     rb = client.post("/api/v1/roadmaps", json={"title": "B plan", "subject_id": b}).json()["id"]
-    assert {r["id"] for r in client.get("/api/v1/roadmaps", params={"subject_id": a}).json()} == {ra}
-    assert {r["id"] for r in client.get("/api/v1/roadmaps", params={"subject_id": b}).json()} == {rb}
+    def linked(sid):
+        return {r["id"] for r in client.get("/api/v1/roadmaps", params={"subject_id": sid}).json()
+                if r["status_here"] != "unassociated"}
+
+    assert linked(a) == {ra}
+    assert linked(b) == {rb}
 
 
 def _subject(sid: int) -> dict:
@@ -414,14 +432,16 @@ def test_the_roadmap_claim_follows_the_real_link():
     rid = client.post("/api/v1/roadmaps", json={"title": "Storage to Cloud", "subject_id": psm}).json()["id"]
     assert _subject(psm)["roadmap_count"] == 1 and _subject(databricks)["roadmap_count"] == 0
 
-    assert client.put(f"/api/v1/roadmaps/{rid}", json={"subject_id": None}).status_code == 200  # unlink
+    # Unlink: the association goes and the enrolment is archived, never deleted.
+    assert client.delete(f"/api/v1/roadmaps/{rid}/associations", params={"subject_id": psm}).status_code == 204
     assert _subject(psm)["roadmap_count"] == 0
     assert rid in {r["id"] for r in client.get("/api/v1/roadmaps", params={"unassigned": True}).json()}
 
-    assert client.put(f"/api/v1/roadmaps/{rid}", json={"subject_id": databricks}).status_code == 200  # link
+    eid = start_here(client, rid, databricks)  # link and start
     assert _subject(databricks)["roadmap_count"] == 1
 
-    assert client.put(f"/api/v1/roadmaps/{rid}", json={"is_archived": True}).status_code == 200  # archive
+    assert client.delete(f"/api/v1/roadmaps/{rid}/enrolments/{eid}",
+                         params={"subject_id": databricks}).status_code == 200  # archive
     assert _subject(databricks)["roadmap_count"] == 0
 
 
@@ -444,8 +464,9 @@ def test_a_guide_only_pack_maps_no_roadmap_chapters():
     rid = client.post("/api/v1/roadmaps", json={"title": "Plan", "subject_id": sid}).json()["id"]
     phase = client.post(f"/api/v1/roadmaps/{rid}/phases", json={"name": "P"}).json()["id"]
     tid = client.post(f"/api/v1/roadmaps/{rid}/topics", json={"phase_id": phase, "title": "Hierarchical Namespace"}).json()["id"]
-    assert client.get(f"/api/v1/roadmaps/{rid}/topics/{tid}/guide").json()["mapped_chapters"] == []
-    assert client.get(f"/api/v1/roadmaps/{rid}").json()["linked_pack_id"] is None
+    scope = {"subject_id": sid}
+    assert client.get(f"/api/v1/roadmaps/{rid}/topics/{tid}/guide", params=scope).json()["mapped_chapters"] == []
+    assert client.get(f"/api/v1/roadmaps/{rid}", params=scope).json()["linked_pack_id"] is None
 
 
 def test_a_linked_roadmap_names_the_pack_version_its_preparation_pins():
@@ -465,12 +486,17 @@ def test_a_linked_roadmap_names_the_pack_version_its_preparation_pins():
 
 
 def test_completion_is_still_only_a_demonstration():
-    rid = client.post("/api/v1/roadmaps", json={"title": f"D4 {uuid.uuid4().hex[:6]}"}).json()["id"]
+    sid = _preparation()
+    made = client.post("/api/v1/roadmaps", json={"title": f"D4 {uuid.uuid4().hex[:6]}", "subject_id": sid}).json()
+    rid, eid = made["id"], made["enrolment_id"]
     phase = client.post(f"/api/v1/roadmaps/{rid}/phases", json={"name": "P"}).json()["id"]
     tid = client.post(f"/api/v1/roadmaps/{rid}/topics", json={"phase_id": phase, "title": "T"}).json()["id"]
-    assert client.patch(f"/api/v1/roadmaps/{rid}/topics/{tid}", json={"status": "completed"}).status_code == 400
-    done = client.post(f"/api/v1/roadmaps/{rid}/topics/{tid}/demonstrations",
-                       json={"response_text": "I can explain this topic without notes, fully.", "self_grade": "yes"})
+    # Status is not a shared field: the topic route refuses it outright...
+    assert client.patch(f"/api/v1/roadmaps/{rid}/topics/{tid}", json={"status": "completed"}).status_code == 422
+    # ...and the enrolment's progress route refuses "completed".
+    assert set_progress(client, rid, eid, tid, sid, status="completed").status_code == 400
+    done = demonstrate(client, rid, eid, tid, sid,
+                       response_text="I can explain this topic without notes, fully.", self_grade="yes")
     assert done.status_code in (200, 201) and done.json()["topic"]["status"] == "completed"
 
 

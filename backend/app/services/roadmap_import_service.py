@@ -27,7 +27,9 @@ from sqlalchemy.orm import Session
 
 from app.core.exceptions import ImportValidationException
 from app.core.logging_config import logger
-from app.models.roadmap import Roadmap, RoadmapPhase, RoadmapTopic, RoadmapResource, RoadmapTopicStatus
+from app.models.roadmap import (
+    Roadmap, RoadmapPhase, RoadmapTopic, RoadmapResource, RoadmapTopicStatus, TopicProgress,
+)
 from app.schemas.roadmap import (
     RoadmapImportPreview, RoadmapImportTopic, RoadmapImportResource,
     RoadmapImportConfirm, RoadmapImportResult, RoadmapImportSheet,
@@ -753,6 +755,18 @@ class RoadmapImportService:
     # ------------------------------------------------------------ helpers
 
     @staticmethod
+    def _carries_progress(topic: RoadmapImportTopic) -> bool:
+        """Whether a row records anything beyond "not started": the progress a
+        context must hold."""
+        return (
+            topic.status != RoadmapTopicStatus.NOT_STARTED
+            or topic.progress_percentage != 0
+            or topic.started_at is not None
+            or topic.completed_at is not None
+            or bool((topic.evidence_notes or "").strip())
+        )
+
+    @staticmethod
     def _ordered_phase_names(topics: List[RoadmapImportTopic]) -> List[str]:
         """Unique phase names in first-appearance order -- that ordering is the
         curriculum's own sequence and must survive the round trip."""
@@ -769,20 +783,48 @@ class RoadmapImportService:
         Write the approved preview as one roadmap, in a single transaction --
         a failure part-way through rolls the whole thing back rather than
         leaving a half-built roadmap the user has to find and delete.
+
+        Imported in a preparation (`subject_id`), the roadmap is associated with it
+        and started there: the workbook's progress and the schedule typed in the
+        import dialog go onto that enrolment (Domains spec §6.3; phase B keeps
+        today's import, and "Start here" on the result arrives with Domains, phase
+        D). Imported with none, it is a definition only -- and then progress or a
+        schedule would have nowhere to go, so they are refused rather than dropped.
         """
         if not req.topics:
             raise ImportValidationException("Cannot import a roadmap with no topics.")
+
+        with_progress = [t for t in req.topics if self._carries_progress(t)]
+        ctx = None
+        if req.subject_id is not None:
+            from app.services.context_resolver import resolve
+
+            ctx = resolve(self.db, req.subject_id, None)
+        elif with_progress:
+            raise ImportValidationException(
+                f"This workbook records progress on {len(with_progress)} topic(s). Choose the preparation "
+                "it belongs to before importing, so the progress has somewhere to go."
+            )
+        elif req.start_date is not None or req.weekly_hours_budget is not None:
+            raise ImportValidationException(
+                "A start date and weekly budget belong to a preparation. Choose one before importing, "
+                "or leave them empty."
+            )
 
         try:
             roadmap = Roadmap(
                 title=req.title.strip() or "Imported Roadmap",
                 description=req.description,
                 source_filename=req.source_filename,
-                start_date=req.start_date,
-                weekly_hours_budget=req.weekly_hours_budget,
             )
             self.db.add(roadmap)
             self.db.flush()
+            enrolment = (
+                RoadmapService(self.db).associate_and_enrol(
+                    roadmap.id, ctx, req.start_date, req.weekly_hours_budget,
+                )
+                if ctx is not None else None
+            )
 
             phases: Dict[str, RoadmapPhase] = {}
             topic_counters: Dict[str, int] = {}
@@ -810,18 +852,25 @@ class RoadmapImportService:
                     learning_objective=item.learning_objective,
                     success_criteria=item.success_criteria,
                     estimated_hours=item.estimated_hours,
-                    status=item.status,
-                    progress_percentage=item.progress_percentage,
-                    started_at=item.started_at,
-                    completed_at=item.completed_at,
-                    evidence_notes=item.evidence_notes,
                 )
-                # Coherence only. _stamp_transition_times is deliberately not
-                # called: an imported "Completed" row with no date in the file
-                # must not be stamped with today's date.
-                RoadmapService._reconcile_topic_state(topic)
                 self.db.add(topic)
                 topic_counters[phase_name] += 1
+                if enrolment is not None and self._carries_progress(item):
+                    self.db.flush()
+                    progress = TopicProgress(
+                        enrolment_id=enrolment.id,
+                        topic_id=topic.id,
+                        status=item.status,
+                        progress_percentage=item.progress_percentage,
+                        started_at=item.started_at,
+                        completed_at=item.completed_at,
+                        evidence_notes=item.evidence_notes,
+                    )
+                    # Coherence only. _stamp_transition_times is deliberately not
+                    # called: an imported "Completed" row with no date in the file
+                    # must not be stamped with today's date.
+                    RoadmapService._reconcile_topic_state(progress)
+                    self.db.add(progress)
 
             resource_ids: Dict[str, int] = {}
             for index, resource in enumerate(req.resources):
@@ -855,6 +904,7 @@ class RoadmapImportService:
 
             return RoadmapImportResult(
                 roadmap_id=roadmap.id,
+                enrolment_id=enrolment.id if enrolment is not None else None,
                 title=roadmap.title,
                 phase_count=len(phases),
                 topic_count=len(req.topics),

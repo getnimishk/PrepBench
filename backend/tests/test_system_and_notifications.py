@@ -29,7 +29,7 @@ from app.models.exam_answer import ConfidenceLevel, ExamAnswer
 from app.models.exam_session import ExamMode, ExamSession, ExamStatus
 from app.models.llm_config import LLMProviderConfig
 from app.models.question import Question
-from app.models.roadmap import Roadmap, RoadmapPhase, RoadmapTopic
+from app.models.roadmap import Roadmap, RoadmapAssociation, RoadmapEnrolment, RoadmapPhase, RoadmapTopic
 from app.models.spaced_repetition import SpacedRepetition
 from app.models.subject import Subject, SubjectKind
 from app.services.notification_service import NotificationService
@@ -322,9 +322,12 @@ def test_recent_imports_left_unreviewed_are_mentioned_only_when_turned_on(db, cl
 def test_a_roadmap_projected_past_the_exam_date_is_a_warning(db):
     exam = date.today() + timedelta(days=10)
     psm = _subject(db, "PSM", target_exam_date=exam)
-    roadmap = Roadmap(title="PSM plan", subject_id=psm.id, start_date=date.today(), weekly_hours_budget=7.0)
+    # The schedule is the preparation's enrolment's (Domains spec, decision 18).
+    roadmap = Roadmap(title="PSM plan")
     db.add(roadmap)
     db.flush()
+    db.add(RoadmapAssociation(roadmap_id=roadmap.id, subject_id=psm.id))
+    db.add(RoadmapEnrolment(roadmap_id=roadmap.id, subject_id=psm.id, start_date=date.today(), weekly_hours_budget=7.0))
     phase = RoadmapPhase(roadmap_id=roadmap.id, name="All of it", order_index=0)
     db.add(phase)
     db.flush()
@@ -335,6 +338,7 @@ def test_a_roadmap_projected_past_the_exam_date_is_a_warning(db):
     slipping = next(n for n in NotificationService(db).list().items if n.trigger == "roadmap_slipping")
     # To the plan editor, where the budget that decides the finish is changed.
     assert (slipping.action_label, slipping.action_path) == ("Edit plan", f"/roadmaps/{roadmap.id}/edit")
+    assert slipping.id == f"roadmap_slipping:{roadmap.id}:{psm.id}"
     assert "after your PSM" in slipping.detail
 
     psm.target_exam_date = date.today() + timedelta(days=120)

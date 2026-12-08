@@ -171,7 +171,11 @@ test('a roadmap file is previewed, Cancel saves nothing, and an import lands in 
     '',
   ].join('\n');
   const file = { name: `plan-${t}.md`, mimeType: 'text/markdown', buffer: Buffer.from(markdown, 'utf-8') };
-  const saved = () => dbRows<{ id: number; subject_id: number | null }>('SELECT id, subject_id FROM roadmaps WHERE title = ?', title);
+  // Linked to the preparation it was imported in: its association (Domains, phase B).
+  const saved = () => dbRows<{ id: number; subject_id: number | null }>(
+    `SELECT r.id, (SELECT a.subject_id FROM roadmap_associations a WHERE a.roadmap_id = r.id) AS subject_id
+       FROM roadmaps r WHERE r.title = ?`, title,
+  );
 
   await page.goto('/roadmaps');
   await pickPreparation(page, prep.name);
@@ -241,7 +245,9 @@ test('a JSON roadmap with nested phases imports, and a CSV with no topic column 
   await page.getByRole('dialog').getByRole('button', { name: 'Import Roadmap' }).click();
   await expect(page).toHaveURL(/\/roadmaps\/\d+$/);
 
-  await expect.poll(() => dbRow<{ subject_id: number }>('SELECT subject_id FROM roadmaps WHERE title = ?', title)?.subject_id).toBe(prep.id);
+  await expect.poll(() => dbRow<{ subject_id: number }>(
+    'SELECT a.subject_id FROM roadmaps r JOIN roadmap_associations a ON a.roadmap_id = r.id WHERE r.title = ?', title,
+  )?.subject_id).toBe(prep.id);
   const roadmap = dbRow<{ id: number }>('SELECT id FROM roadmaps WHERE title = ?', title)!;
   expect(dbRows('SELECT name FROM roadmap_phases WHERE roadmap_id = ? ORDER BY order_index', roadmap.id))
     .toEqual([{ name: 'Basics' }, { name: 'Events' }]);

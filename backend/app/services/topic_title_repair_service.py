@@ -21,9 +21,10 @@ was imported with the number column as the title, so a roadmap's topics read "1"
     whole repair;
   * it is idempotent: a topic that already has a name is left alone.
 
-Titles are written through RoadmapService's topic write path; a title that would
-also move any other field (an inconsistent row the reconcile step would correct)
-refuses the repair instead, so a title repair can never change anything but titles.
+A title is a shared field: every context using the roadmap sees the new name.
+Progress is per enrolment (Domains spec §4, M-3) and is never read or written
+here. Every other curriculum field is checked to be exactly as it was, so a title
+repair can never change anything but titles.
 """
 import re
 from typing import Dict, List, Optional, Tuple
@@ -33,20 +34,18 @@ from sqlalchemy.orm import Session
 from app.core.exceptions import InvalidExamStateException, ResourceNotFoundException
 from app.models.roadmap import Roadmap, RoadmapPhase, RoadmapTopic
 from app.schemas.roadmap import (
-    RoadmapTopicUpdate,
     TopicTitleRepairChange,
     TopicTitleRepairPreview,
     TopicTitleRepairResult,
 )
 from app.services.roadmap_import_service import RoadmapImportService
-from app.services.roadmap_service import RoadmapService
 
 BARE_NUMBER = re.compile(r"^\d+$")
 
 # Every field a title repair must leave exactly as it was.
 PRESERVED = (
-    "status", "progress_percentage", "started_at", "completed_at", "evidence_notes",
-    "learning_objective", "success_criteria", "estimated_hours", "phase_id", "order_index", "roadmap_id",
+    "learning_objective", "success_criteria", "criterion_revision", "estimated_hours", "phase_id",
+    "order_index", "roadmap_id",
 )
 
 
@@ -88,13 +87,12 @@ class TopicTitleRepairService:
             for change in changes:
                 topic = topics[change.topic_id]
                 before = {field: getattr(topic, field) for field in PRESERVED}
-                RoadmapService._apply_topic_update(topic, RoadmapTopicUpdate(title=change.new_title))
+                topic.title = change.new_title
                 moved = [field for field in PRESERVED if getattr(topic, field) != before[field]]
                 if moved:
                     raise InvalidExamStateException(
-                        f"Topic {change.number} ({change.phase}) has inconsistent progress fields that saving "
-                        f"it would also correct ({', '.join(moved)}). Nothing was changed; fix that topic "
-                        "first, then repair the titles."
+                        f"Topic {change.number} ({change.phase}) would also change {', '.join(moved)}. "
+                        "Nothing was changed."
                     )
             self.db.commit()
         except Exception:

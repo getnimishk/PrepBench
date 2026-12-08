@@ -29,7 +29,7 @@ vi.mock('../services/api', () => ({
   getOtherPreparation: (...a: unknown[]) => mockGetOtherPreparation(...a),
   getFocusTopics: (...a: unknown[]) => mockGetFocusTopics(...a),
   getDailyGoals: (...a: unknown[]) => mockGetDailyGoals(...a),
-  getRoadmaps: (...a: unknown[]) => mockGetRoadmaps(...a),
+  getScopedRoadmaps: (...a: unknown[]) => mockGetRoadmaps(...a),
   getRoles: (...a: unknown[]) => mockGetRoles(...a),
   getRole: (...a: unknown[]) => mockGetRole(...a),
   getEvidence: (...a: unknown[]) => mockGetEvidence(...a),
@@ -605,7 +605,7 @@ describe('Phase 3 — Unified Home & Certification Readiness Integration', () =>
 
 describe('Home for a skill track is led by its roadmap, never by mocks (rule 12)', () => {
   const ADF_ROADMAP = {
-    id: 6, title: 'ADF Master Roadmap', subject_id: 6, is_archived: false, phase_count: 2,
+    id: 6, title: 'ADF Master Roadmap', associated_subject_ids: [6], status_here: 'active', enrolment_id: 60, phase_count: 2,
     updated_at: '2026-10-01T00:00:00', source_filename: null,
     progress: { total_topics: 3, completed_count: 1, in_progress_count: 1, not_started_count: 1, total_estimated_hours: 6 },
   };
@@ -648,7 +648,9 @@ describe('Home for a skill track is led by its roadmap, never by mocks (rule 12)
     const next = await screen.findByRole('region', { name: '3. What should I learn next?' });
     expect(await within(next).findByRole('heading', { name: 'Watermark Patterns', level: 3 })).toBeInTheDocument();
     expect(within(next).getByRole('link', { name: 'Resume learning' })).toHaveAttribute('href', '/roadmaps/6/topics/313');
-    expect(mockGetRoadmap).toHaveBeenCalledWith(6);
+    // Read as ADF sees it: its own progress (Domains, phase B).
+    expect(mockGetRoadmap).toHaveBeenCalledWith(6, 6);
+    expect(mockGetRoadmaps).toHaveBeenCalledWith(6);
 
     expect(screen.getByRole('heading', { name: 'Skill track', level: 1 })).toBeInTheDocument();
     expect(await screen.findByRole('region', { name: /Interview practice/ })).toBeInTheDocument();

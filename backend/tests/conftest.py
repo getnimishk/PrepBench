@@ -293,6 +293,10 @@ def setup_test_database():
     lifespan leaks; this catches anything that happens later.
     """
     Base.metadata.create_all(bind=test_engine)
+    # The data steps, once, on the empty database, as a start does: their markers
+    # are written now, so a test that re-runs the migrations later (several do)
+    # finds them done instead of migrating rows other tests wrote in the new shape.
+    app_database.apply_lightweight_migrations()
     yield
 
     # Dispose first: an open pool keeps the file mapped and the unlink fails.

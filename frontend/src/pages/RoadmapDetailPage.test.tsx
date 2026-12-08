@@ -4,6 +4,7 @@
 
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { startedIn } from '../test/fixtures/roadmapContext';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
@@ -19,8 +20,8 @@ const mockUpdateRoadmapResource = vi.fn();
 vi.mock('../services/api', () => ({
   getRoadmap: (...args: any[]) => mockGetRoadmap(...args),
   getRoadmapSchedule: (...args: any[]) => mockGetRoadmapSchedule(...args),
-  updateRoadmapTopic: (...args: any[]) => mockUpdateRoadmapTopic(...args),
-  updateRoadmap: (...args: any[]) => mockUpdateRoadmap(...args),
+  updateTopicProgress: (...args: any[]) => mockUpdateRoadmapTopic(...args),
+  setRoadmapPlanDates: (...args: any[]) => mockUpdateRoadmap(...args),
   updateRoadmapResource: (...args: any[]) => mockUpdateRoadmapResource(...args),
 }));
 
@@ -51,7 +52,7 @@ function makeDetail(overrides: Partial<RoadmapDetail> = {}): RoadmapDetail {
     source_filename: 'kafka.xlsx',
     start_date: '2026-01-01',
     weekly_hours_budget: 10,
-    is_archived: false,
+    ...startedIn(1),
     created_at: '2026-01-01T00:00:00',
     updated_at: '2026-01-01T00:00:00',
     progress: {
@@ -211,7 +212,7 @@ describe('RoadmapDetailPage', () => {
     await user.click(await screen.findByRole('option', { name: 'In progress' }));
 
     await waitFor(() => {
-      expect(mockUpdateRoadmapTopic).toHaveBeenCalledWith(1, 2, { status: 'in_progress' });
+      expect(mockUpdateRoadmapTopic).toHaveBeenCalledWith(1, 7001, 2, { status: 'in_progress' }, null);
     });
     await waitFor(() => expect(screen.getByText(/1 in progress/)).toBeInTheDocument());
   });
@@ -268,6 +269,23 @@ describe('RoadmapDetailPage', () => {
     );
     // Offers the fix rather than leaving the user to guess what is missing.
     expect(screen.getByRole('button', { name: /set schedule/i })).toBeInTheDocument();
+  });
+
+  it('shows a roadmap not started here read-only, with no schedule to read', async () => {
+    const user = userEvent.setup();
+    mockGetRoadmap.mockResolvedValue(makeDetail({ status_here: 'available', enrolment_id: null, associated_subject_ids: [1] }));
+    renderPage();
+    await waitFor(() => expect(screen.getAllByText('Topic 2').length).toBeGreaterThan(0));
+
+    // Progress belongs to an enrolment: with none here, nothing can be recorded.
+    expect(screen.getByRole('combobox', { name: 'Status for Topic 2' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', { name: 'Notes for Topic 2' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /set budget|change budget/i })).not.toBeInTheDocument();
+    expect(mockGetRoadmapSchedule).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('tab', { name: /schedule/i }));
+    expect(screen.getByText(/A schedule belongs to a preparation/)).toBeInTheDocument();
+    expect(mockUpdateRoadmapTopic).not.toHaveBeenCalled();
   });
 
   it('places the today marker when today falls inside the charted range', async () => {
@@ -348,7 +366,7 @@ describe('RoadmapDetailPage', () => {
     await user.click(within(dialog).getByRole('button', { name: /save/i }));
 
     await waitFor(() => {
-      expect(mockUpdateRoadmapTopic).toHaveBeenCalledWith(1, 2, { evidence_notes: 'Built a cluster' });
+      expect(mockUpdateRoadmapTopic).toHaveBeenCalledWith(1, 7001, 2, { evidence_notes: 'Built a cluster' }, null);
     });
   });
 
@@ -367,7 +385,7 @@ describe('RoadmapDetailPage', () => {
     await user.click(within(dialog).getByRole('button', { name: /save/i }));
 
     await waitFor(() => {
-      expect(mockUpdateRoadmap).toHaveBeenCalledWith(1, expect.objectContaining({ weekly_hours_budget: 12 }));
+      expect(mockUpdateRoadmap).toHaveBeenCalledWith(1, 7001, expect.objectContaining({ weekly_hours_budget: 12 }), null);
     });
   });
 

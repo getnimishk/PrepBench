@@ -15,6 +15,7 @@ import pytest
 from sqlalchemy import create_engine, text
 
 from app.core.database import Base, register_sqlite_pragmas
+from tests.roadmap_helpers import delete_subject
 
 REF_RECON = "adf@1/diagnostic/reconciliation"   # 6 points
 REF_COST = "adf@1/diagnostic/cost"              # 5 points
@@ -143,7 +144,7 @@ def test_a_requirement_links_only_to_an_existing_skill(client):
 def test_deleting_a_linked_skill_turns_the_requirement_back_into_a_gap(client):
     skill = _skill(client)
     role = _role(client, requirements=[{"text": "ADF", "subject_id": skill["id"]}])
-    res = client.request("DELETE", f"/api/v1/subjects/{skill['id']}", json={"confirm_name": skill["name"]})
+    res = delete_subject(client, skill["id"], skill["name"])
     assert res.status_code == 200, res.text
     req = client.get(f"/api/v1/roles/{role['id']}").json()["requirements"][0]
     assert req["text"] == "ADF" and req["subject_id"] is None

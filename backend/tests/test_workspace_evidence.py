@@ -28,10 +28,14 @@ from app.models.design_review import DesignReview, DesignReviewAttempt
 from app.models.exam_session import ExamMode, ExamSession, ExamStatus
 from app.models.interview_question import InterviewQuestion, InterviewRoundType
 from app.models.practice_recording import PracticeRecording
-from app.models.roadmap import Roadmap, RoadmapPhase, RoadmapTopic, TopicDemonstration, TopicGuideSection
+from app.models.roadmap import (
+    Roadmap, RoadmapAssociation, RoadmapEnrolment, RoadmapPhase, RoadmapTopic, TopicDemonstration,
+    TopicGuideSection, TopicProgress,
+)
 from app.models.system_design_attempt import SystemDesignAttempt
 from app.models.system_design_prompt import SystemDesignPrompt
 from tests.conftest import TestingSessionLocal
+from tests.roadmap_helpers import delete_subject
 
 client = TestClient(app)
 
@@ -105,21 +109,37 @@ def _scenario(sid: int) -> None:
 
 
 def _roadmap_work(db, sid: int | None, tag: str) -> dict:
-    roadmap = Roadmap(title=f"Roadmap {tag}", subject_id=sid)
+    """A roadmap with one topic. In a preparation it is associated and started there,
+    and the topic carries that enrolment's notes, a private section written by the
+    learner and a demonstration; a shared AI draft goes on the topic either way. With
+    no preparation there is no enrolment, so the learner's section is a shared one
+    and there are no notes or demonstrations (each belongs to a context)."""
+    roadmap = Roadmap(title=f"Roadmap {tag}")
     db.add(roadmap)
     db.flush()
     phase = RoadmapPhase(roadmap_id=roadmap.id, name="Phase 1")
     db.add(phase)
     db.flush()
     topic = RoadmapTopic(roadmap_id=roadmap.id, phase_id=phase.id, title=f"Topic {tag}",
-                         evidence_notes=f"My notes on {tag}")
+                         success_criteria=f"Explain {tag}.")
     db.add(topic)
     db.flush()
+    enrolment = None
+    if sid is not None:
+        db.add(RoadmapAssociation(roadmap_id=roadmap.id, subject_id=sid))
+        enrolment = RoadmapEnrolment(roadmap_id=roadmap.id, subject_id=sid)
+        db.add(enrolment)
+        db.flush()
+        db.add_all([
+            TopicProgress(enrolment_id=enrolment.id, topic_id=topic.id, evidence_notes=f"My notes on {tag}"),
+            TopicDemonstration(enrolment_id=enrolment.id, topic_id=topic.id, response_text=f"Demonstration {tag}",
+                               self_grade="yes", criterion_text=f"Explain {tag}.", criterion_revision=1,
+                               next_recheck_at=datetime(2026, 11, 1)),
+        ])
     db.add_all([
-        TopicGuideSection(topic_id=topic.id, title=f"Guide {tag}", body="Body", source="learner"),
+        TopicGuideSection(topic_id=topic.id, title=f"Guide {tag}", body="Body", source="learner",
+                          enrolment_id=enrolment.id if enrolment is not None else None),
         TopicGuideSection(topic_id=topic.id, title=f"AI draft {tag}", body="Body", source="ai"),
-        TopicDemonstration(topic_id=topic.id, response_text=f"Demonstration {tag}", self_grade="yes",
-                           next_recheck_at=datetime(2026, 11, 1)),
     ])
     db.commit()
     return {"roadmap": roadmap.id, "topic": topic.id}
@@ -435,8 +455,9 @@ def test_no_preparation_means_work_with_no_owner_never_every_preparation(db):
     none_workspace = _workspace(None)
     assert none_workspace["subject_id"] is None
     kinds = {i["kind"] for i in none_workspace["items"]}
+    # No topic notes here: notes are progress, and progress always belongs to a context.
     assert {"system_design_answer", "design_review_call", "sandbox_run", "interview_answer", "recording",
-            "topic_guide", "topic_note"} <= kinds
+            "topic_guide"} <= kinds
     # The owned ADF run is not here. (Checked by its own id: other tests may leave runs
     # that belong to no preparation, and those rightly are.)
     assert not any(i["id"].startswith(f"lab_run:{owned}:") for i in none_workspace["items"])
@@ -467,8 +488,7 @@ def test_a_deleted_preparations_work_does_not_follow_its_id(db):
     old = _preparation("Deleted later", pack="adf")
     _adf_run(old["id"])
     _roadmap_work(db, old["id"], "gone")
-    assert client.request("DELETE", f"/api/v1/subjects/{old['id']}",
-                          json={"confirm_name": old["name"]}).status_code == 200
+    assert delete_subject(client, old["id"], old["name"]).status_code == 200
 
     newer = _preparation("Created after", pack="adf")["id"]
     assert _workspace(newer)["items"] == []

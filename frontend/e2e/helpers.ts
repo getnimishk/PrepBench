@@ -59,7 +59,7 @@ export interface SheetRoadmap {
 
 /**
  * A three-sheet roadmap -- a syllabus, a reference sheet and a plan sheet --
- * imported the way the modal does, then linked to a preparation.
+ * imported the way the modal does, in a preparation.
  */
 export async function createSheetRoadmap(
   request: APIRequestContext,
@@ -73,6 +73,8 @@ export async function createSheetRoadmap(
   const confirm = await request.post('/api/v1/roadmaps/import/confirm', {
     data: {
       title,
+      // Imported in the preparation: associated with it and started there (Domains, phase B).
+      subject_id: prepId,
       topics: [{ title: `${stem} topic`, phase_name: 'Phase 1', estimated_hours: 2 }],
       resources: [
         { title: referenceName, columns: ['Term', 'Meaning'], rows: [['Alpha', 'First letter']], purpose: 'reference' },
@@ -87,8 +89,6 @@ export async function createSheetRoadmap(
   });
   expect(confirm.status(), await confirm.text()).toBe(201);
   const roadmapId = (await confirm.json()).roadmap_id as number;
-  const linked = await request.put(`/api/v1/roadmaps/${roadmapId}`, { data: { subject_id: prepId } });
-  expect(linked.status(), await linked.text()).toBe(200);
   const detail = await (await request.get(`/api/v1/roadmaps/${roadmapId}`)).json();
   const idOf = (name: string) => detail.resources.find((r: { title: string }) => r.title === name).id as number;
   return { roadmapId, referenceId: idOf(referenceName), planId: idOf(planName), referenceName, planName, title };

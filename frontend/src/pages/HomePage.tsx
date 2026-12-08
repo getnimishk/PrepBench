@@ -13,7 +13,7 @@ import {
   PlayCircle, ShieldCheck, Workflow,
 } from 'lucide-react';
 import {
-  getSubjects, getHomeSummary, getOtherPreparation, getFocusTopics, getDailyGoals, getRoadmaps,
+  getSubjects, getHomeSummary, getOtherPreparation, getFocusTopics, getDailyGoals, getScopedRoadmaps,
   getEvidence, getRoles, getRole, getRoadmap,
 } from '../services/api';
 import type { EvidenceResponse } from '../types/portfolio';
@@ -693,9 +693,8 @@ export const HomePage: React.FC = () => {
       getSubjects(),
       getHomeSummary(),
       getOtherPreparation().catch(() => []),
-      getRoadmaps().catch(() => []),
     ])
-      .then(([s, h, o, r]) => { setSubjects(s); setSummary(h); setOther(o); setRoadmaps(r); })
+      .then(([s, h, o]) => { setSubjects(s); setSummary(h); setOther(o); })
       .catch(() => setError('Could not reach PrepBench’s backend, so this page has nothing '
         + 'to show yet. Nothing has been lost — your history is in the database on this machine.'))
       .finally(() => setLoading(false));
@@ -771,6 +770,18 @@ export const HomePage: React.FC = () => {
     return () => { cancelled = true; };
   }, [primaryId]);
 
+  // The roadmaps as this preparation sees them: its progress lives on its enrolments,
+  // so they are read for it, never once for all preparations.
+  useEffect(() => {
+    setRoadmaps([]);
+    if (primaryId == null) return undefined;
+    let cancelled = false;
+    getScopedRoadmaps(primaryId)
+      .then((r) => { if (!cancelled) setRoadmaps(r); })
+      .catch(() => { if (!cancelled) setRoadmaps([]); });
+    return () => { cancelled = true; };
+  }, [primaryId]);
+
   useEffect(() => {
     if (primaryId == null) return undefined;
     let cancelled = false;
@@ -792,11 +803,11 @@ export const HomePage: React.FC = () => {
     setSkillRoadmap(null);
     if (skillRoadmapId == null) return undefined;
     let cancelled = false;
-    getRoadmap(skillRoadmapId)
+    getRoadmap(skillRoadmapId, primaryId)
       .then((d) => { if (!cancelled) setSkillRoadmap(d); })
       .catch(() => { if (!cancelled) setSkillRoadmap('failed'); });
     return () => { cancelled = true; };
-  }, [skillRoadmapId]);
+  }, [skillRoadmapId, primaryId]);
 
   if (loading || waitingForProvider) {
     return <LoadingState label="Loading your progress…" />;
@@ -857,7 +868,7 @@ export const HomePage: React.FC = () => {
   const unreviewed = counts?.unreviewed ?? 0;
   const resumable = counts?.resumable ?? null;
 
-  const own = roadmaps.filter((m) => !m.is_archived && m.subject_id === primary.id);
+  const own = roadmaps.filter((m) => m.status_here === 'active');
   const topicsProgressed = own.length > 0
     ? own.reduce((n, m) => n + m.progress.completed_count + m.progress.in_progress_count, 0)
     : null;

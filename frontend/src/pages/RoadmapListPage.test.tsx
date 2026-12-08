@@ -9,11 +9,15 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { RoadmapListPage } from './RoadmapListPage';
 import { RoadmapProgress, RoadmapSummary } from '../types/roadmap';
+import { startedIn, stoppedIn, unassociated } from '../test/fixtures/roadmapContext';
 
 const mockGetRoadmaps = vi.fn();
 const mockCreateRoadmap = vi.fn();
 const mockDeleteRoadmap = vi.fn();
-const mockUpdateRoadmap = vi.fn();
+const mockStartRoadmap = vi.fn();
+const mockStopRoadmap = vi.fn();
+const mockAssociate = vi.fn();
+const mockUnassociate = vi.fn();
 const mockPreparation = vi.fn();
 const mockRefresh = vi.fn();
 
@@ -21,7 +25,10 @@ vi.mock('../services/api', () => ({
   getScopedRoadmaps: (...args: any[]) => mockGetRoadmaps(...args),
   createRoadmap: (...args: any[]) => mockCreateRoadmap(...args),
   deleteRoadmap: (...args: any[]) => mockDeleteRoadmap(...args),
-  updateRoadmap: (...args: any[]) => mockUpdateRoadmap(...args),
+  startRoadmap: (...args: any[]) => mockStartRoadmap(...args),
+  stopRoadmap: (...args: any[]) => mockStopRoadmap(...args),
+  associateRoadmap: (...args: any[]) => mockAssociate(...args),
+  unassociateRoadmap: (...args: any[]) => mockUnassociate(...args),
 }));
 
 vi.mock('../context/PreparationContext', () => ({
@@ -29,10 +36,11 @@ vi.mock('../context/PreparationContext', () => ({
 }));
 
 vi.mock('../components/roadmap/RoadmapImportModal', () => ({
-  RoadmapImportModal: ({ open, onImported }: any) =>
+  RoadmapImportModal: ({ open, onImported, subjectId }: any) =>
     open ? (
       <div>
         <div>Import Modal Open</div>
+        <div>Import scope: {subjectId === null ? 'no preparation' : subjectId}</div>
         <button onClick={() => onImported(77)}>Simulate Imported</button>
       </div>
     ) : null,
@@ -61,7 +69,7 @@ function makeRoadmap(overrides: Partial<RoadmapSummary> = {}): RoadmapSummary {
     source_filename: 'kafka.xlsx',
     start_date: null,
     weekly_hours_budget: null,
-    is_archived: false,
+    ...unassociated('unassociated'),
     created_at: '2026-01-01T00:00:00',
     updated_at: '2026-01-01T00:00:00',
     progress: makeProgress(),
@@ -195,7 +203,7 @@ describe('RoadmapListPage', () => {
   });
 
   it('with no preparation chosen, asks only for roadmaps that belong to none', async () => {
-    mockGetRoadmaps.mockResolvedValue([makeRoadmap({ subject_id: null })]);
+    mockGetRoadmaps.mockResolvedValue([makeRoadmap(unassociated('unassociated'))]);
     renderPage();
     await waitFor(() => expect(screen.getByText('Apache Kafka Mastery')).toBeInTheDocument());
     expect(mockGetRoadmaps).toHaveBeenCalledWith(null);
@@ -205,19 +213,20 @@ describe('RoadmapListPage', () => {
   it('asks for the chosen preparation\'s roadmaps, and unlinks one only after confirming', async () => {
     const user = userEvent.setup();
     mockPreparation.mockReturnValue({ selected: DATABRICKS, refresh: mockRefresh });
-    mockGetRoadmaps.mockResolvedValue([makeRoadmap({ id: 3, title: 'Storage FileSystems', subject_id: 2 })]);
-    mockUpdateRoadmap.mockResolvedValue({});
+    mockGetRoadmaps.mockResolvedValue([makeRoadmap({ id: 3, title: 'Storage FileSystems', ...startedIn(2) })]);
+    mockUnassociate.mockResolvedValue(undefined);
     renderPage();
 
     await waitFor(() => expect(screen.getByText('Storage FileSystems')).toBeInTheDocument());
     expect(mockGetRoadmaps).toHaveBeenCalledWith(2);
     await user.click(screen.getByRole('button', { name: /unlink storage filesystems/i }));
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText(/will no longer belong to Databricks/i)).toBeInTheDocument();
-    expect(mockUpdateRoadmap).not.toHaveBeenCalled();
+    // Its progress in Databricks is kept: unlinking stops it there, never deletes.
+    expect(within(dialog).getByText(/will no longer be Databricks/i)).toHaveTextContent(/progress in Databricks is kept/);
+    expect(mockUnassociate).not.toHaveBeenCalled();
 
     await user.click(within(dialog).getByRole('button', { name: /^unlink$/i }));
-    await waitFor(() => expect(mockUpdateRoadmap).toHaveBeenCalledWith(3, { subject_id: null }));
+    await waitFor(() => expect(mockUnassociate).toHaveBeenCalledWith(3, 2));
     // The preparation's roadmap capability is re-read from the server, never assumed.
     await waitFor(() => expect(mockRefresh).toHaveBeenCalled());
   });
@@ -225,7 +234,7 @@ describe('RoadmapListPage', () => {
   it('cancelling the unlink changes nothing', async () => {
     const user = userEvent.setup();
     mockPreparation.mockReturnValue({ selected: DATABRICKS, refresh: mockRefresh });
-    mockGetRoadmaps.mockResolvedValue([makeRoadmap({ id: 3, title: 'Storage FileSystems', subject_id: 2 })]);
+    mockGetRoadmaps.mockResolvedValue([makeRoadmap({ id: 3, title: 'Storage FileSystems', ...startedIn(2) })]);
     renderPage();
 
     await waitFor(() => expect(screen.getByText('Storage FileSystems')).toBeInTheDocument());
@@ -233,14 +242,14 @@ describe('RoadmapListPage', () => {
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: /cancel/i }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(mockUpdateRoadmap).not.toHaveBeenCalled();
+    expect(mockUnassociate).not.toHaveBeenCalled();
   });
 
   it('shows the latest preparation\'s roadmaps when an earlier answer arrives late', async () => {
     let releaseFirst: (v: RoadmapSummary[]) => void = () => {};
     mockGetRoadmaps
       .mockImplementationOnce(() => new Promise((r) => { releaseFirst = r; }))
-      .mockResolvedValueOnce([makeRoadmap({ id: 9, title: 'PSM plan', subject_id: 1 })]);
+      .mockResolvedValueOnce([makeRoadmap({ id: 9, title: 'PSM plan', ...startedIn(1) })]);
     mockPreparation.mockReturnValue({ selected: DATABRICKS, refresh: mockRefresh });
     const view = renderPage();
     mockPreparation.mockReturnValue({ selected: PSM, refresh: mockRefresh });
@@ -252,23 +261,79 @@ describe('RoadmapListPage', () => {
       </MemoryRouter>,
     );
     await waitFor(() => expect(screen.getByText('PSM plan')).toBeInTheDocument());
-    releaseFirst([makeRoadmap({ id: 3, title: 'Storage FileSystems', subject_id: 2 })]);
+    releaseFirst([makeRoadmap({ id: 3, title: 'Storage FileSystems', ...startedIn(2) })]);
     await new Promise((r) => setTimeout(r, 20));
     expect(screen.queryByText('Storage FileSystems')).not.toBeInTheDocument();
     expect(screen.getByText('PSM plan')).toBeInTheDocument();
   });
+
+  it('archiving stops the roadmap in this preparation only, through its enrolment', async () => {
+    const user = userEvent.setup();
+    mockPreparation.mockReturnValue({ selected: DATABRICKS, refresh: mockRefresh });
+    mockGetRoadmaps.mockResolvedValue([makeRoadmap({ id: 3, title: 'Storage FileSystems', ...startedIn(2, 41) })]);
+    mockStopRoadmap.mockResolvedValue({});
+    renderPage();
+
+    await user.click(await screen.findByRole('button', { name: 'Archive Storage FileSystems' }));
+    await waitFor(() => expect(mockStopRoadmap).toHaveBeenCalledWith(3, 41, 2));
+    expect(mockUnassociate).not.toHaveBeenCalled();
+    expect(mockDeleteRoadmap).not.toHaveBeenCalled();
+    await waitFor(() => expect(mockRefresh).toHaveBeenCalled());
+  });
+
+  it('offers no archive for a roadmap not started here', async () => {
+    mockPreparation.mockReturnValue({ selected: DATABRICKS, refresh: mockRefresh });
+    mockGetRoadmaps.mockResolvedValue([
+      makeRoadmap({ id: 3, title: 'Storage FileSystems', ...unassociated('available'), associated_subject_ids: [2] }),
+    ]);
+    renderPage();
+    await screen.findByText('Storage FileSystems');
+    expect(screen.queryByRole('button', { name: 'Archive Storage FileSystems' })).not.toBeInTheDocument();
+  });
+
+  it('linking a loose roadmap associates it and starts it here, after confirming', async () => {
+    const user = userEvent.setup();
+    mockPreparation.mockReturnValue({ selected: DATABRICKS, refresh: mockRefresh });
+    mockGetRoadmaps.mockResolvedValue([makeRoadmap({ id: 1, title: 'Apache Kafka Mastery', ...unassociated('unassociated') })]);
+    mockAssociate.mockResolvedValue({});
+    mockStartRoadmap.mockResolvedValue({});
+    renderPage();
+
+    await user.click(await screen.findByRole('button', { name: 'Link Apache Kafka Mastery to Databricks' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(mockAssociate).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: /^link$/i }));
+    await waitFor(() => expect(mockStartRoadmap).toHaveBeenCalledWith(1, 2));
+    expect(mockAssociate).toHaveBeenCalledWith(1, 2);
+    expect(mockAssociate.mock.invocationCallOrder[0]).toBeLessThan(mockStartRoadmap.mock.invocationCallOrder[0]);
+  });
+
+  it('imports into the chosen preparation, or into none', async () => {
+    const user = userEvent.setup();
+    mockGetRoadmaps.mockResolvedValue([]);
+    mockPreparation.mockReturnValue({ selected: DATABRICKS, refresh: mockRefresh });
+    const view = renderPage();
+    await user.click(await screen.findByRole('button', { name: /import roadmap/i }));
+    expect(screen.getByText('Import scope: 2')).toBeInTheDocument();
+    view.unmount();
+
+    mockPreparation.mockReturnValue({ selected: null, refresh: mockRefresh });
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: /import roadmap/i }));
+    expect(screen.getByText('Import scope: no preparation')).toBeInTheDocument();
+  });
 });
 
 describe('RoadmapListPage: archived roadmaps can be restored', () => {
-  const archivedFor = (subjectId: number | null) => makeRoadmap({ id: 4, title: 'Old plan', subject_id: subjectId, is_archived: true });
+  const archivedFor = (subjectId: number) => makeRoadmap({ id: 4, title: 'Old plan', ...stoppedIn(subjectId) });
 
   it('reads archived roadmaps only when asked, in the same scope, and restores one', async () => {
     const user = userEvent.setup();
     mockPreparation.mockReturnValue({ selected: DATABRICKS, refresh: mockRefresh });
     mockGetRoadmaps.mockImplementation((_sid: number | null, includeArchived?: boolean) => Promise.resolve(
-      includeArchived ? [makeRoadmap({ id: 3, title: 'Live plan', subject_id: 2 }), archivedFor(2)] : [makeRoadmap({ id: 3, title: 'Live plan', subject_id: 2 })],
+      includeArchived ? [makeRoadmap({ id: 3, title: 'Live plan', ...startedIn(2) }), archivedFor(2)] : [makeRoadmap({ id: 3, title: 'Live plan', ...startedIn(2) })],
     ));
-    mockUpdateRoadmap.mockResolvedValue({});
+    mockStartRoadmap.mockResolvedValue({});
     renderPage();
 
     await waitFor(() => expect(screen.getByText('Live plan')).toBeInTheDocument());
@@ -283,7 +348,9 @@ describe('RoadmapListPage: archived roadmaps can be restored', () => {
     expect(mockGetRoadmaps).toHaveBeenCalledWith(2, true);
 
     await user.click(within(section).getByRole('button', { name: 'Restore Old plan' }));
-    await waitFor(() => expect(mockUpdateRoadmap).toHaveBeenCalledWith(4, { is_archived: false }));
+    // Start here restores the stopped enrolment, with its progress; still linked, so no association call.
+    await waitFor(() => expect(mockStartRoadmap).toHaveBeenCalledWith(4, 2));
+    expect(mockAssociate).not.toHaveBeenCalled();
     // The preparation's roadmap claim follows the restore.
     await waitFor(() => expect(mockRefresh).toHaveBeenCalled());
   });
@@ -299,8 +366,9 @@ describe('RoadmapListPage: archived roadmaps can be restored', () => {
 
   it('says a restore that failed changed nothing', async () => {
     const user = userEvent.setup();
-    mockGetRoadmaps.mockImplementation((_sid: number | null, includeArchived?: boolean) => Promise.resolve(includeArchived ? [archivedFor(null)] : []));
-    mockUpdateRoadmap.mockRejectedValue(new Error('offline'));
+    mockPreparation.mockReturnValue({ selected: DATABRICKS, refresh: mockRefresh });
+    mockGetRoadmaps.mockImplementation((_sid: number | null, includeArchived?: boolean) => Promise.resolve(includeArchived ? [archivedFor(2)] : []));
+    mockStartRoadmap.mockRejectedValue(new Error('offline'));
     renderPage();
     await user.click(await screen.findByRole('button', { name: 'Show archived roadmaps' }));
     await user.click(await screen.findByRole('button', { name: 'Restore Old plan' }));

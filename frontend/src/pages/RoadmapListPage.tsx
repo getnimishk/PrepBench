@@ -8,7 +8,9 @@ import {
   Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, TextField, Tooltip, Typography,
 } from '@mui/material';
 import { Archive, Link2, Trash2, Unlink } from 'lucide-react';
-import { getScopedRoadmaps, createRoadmap, deleteRoadmap, updateRoadmap } from '../services/api';
+import {
+  associateRoadmap, createRoadmap, deleteRoadmap, getScopedRoadmaps, startRoadmap, stopRoadmap, unassociateRoadmap,
+} from '../services/api';
 import { RoadmapSummary } from '../types/roadmap';
 import { RoadmapImportModal } from '../components/roadmap/RoadmapImportModal';
 import { formatPercentage } from '../components/roadmap/progressDisplay';
@@ -18,7 +20,7 @@ import { LoadingState } from '../components/common/States';
 import {
   Bar, Detail, Eyebrow, Grid, Metric, MetricRow, Note, PageHead, Panel, PanelHead, Row, Section,
 } from '../components/ui/primitives';
-import { chooseRoadmap } from '../services/roadmapChoice';
+import { chooseRoadmap, isUnassociated } from '../services/roadmapChoice';
 
 const hours = (h: number) => (Number.isInteger(h) ? `${h}h` : `${h.toFixed(1)}h`);
 
@@ -90,7 +92,7 @@ export const RoadmapListPage: React.FC = () => {
     setArchivedLoading(true);
     setArchivedError(null);
     getScopedRoadmaps(preparationId, true)
-      .then((list) => { if (mine === archivedSeq.current) setArchived(list.filter((r) => r.is_archived)); })
+      .then((list) => { if (mine === archivedSeq.current) setArchived(list.filter((r) => r.status_here === 'archived')); })
       .catch((err) => {
         if (mine === archivedSeq.current) setArchivedError(loadFailed('Could not load your archived roadmaps', err));
       })
@@ -141,10 +143,12 @@ export const RoadmapListPage: React.FC = () => {
     }
   };
 
+  /** Stop the roadmap in this preparation: its enrolment is archived, nothing on it deleted. */
   const handleArchive = async (roadmap: RoadmapSummary) => {
+    if (roadmap.enrolment_id == null) return;
     setActionError(null);
     try {
-      await updateRoadmap(roadmap.id, { is_archived: true });
+      await stopRoadmap(roadmap.id, roadmap.enrolment_id, preparationId);
       fetchRoadmaps();
       if (archived !== null) loadArchived();
       await refreshPreparations();
@@ -153,12 +157,16 @@ export const RoadmapListPage: React.FC = () => {
     }
   };
 
-  /** Undo an archive. The roadmap comes back exactly as it was: same owner, topics and
-   *  progress -- and, if it belongs to this preparation, its roadmap claim with it. */
+  /** Undo an archive: Start here restores this preparation's enrolment with everything
+   *  it had -- progress, notes, demonstrations. Unlinked since, it is linked again first. */
   const handleRestore = async (roadmap: RoadmapSummary) => {
+    if (preparationId == null) return;
     setActionError(null);
     try {
-      await updateRoadmap(roadmap.id, { is_archived: false });
+      if (!(roadmap.associated_subject_ids ?? []).includes(preparationId)) {
+        await associateRoadmap(roadmap.id, preparationId);
+      }
+      await startRoadmap(roadmap.id, preparationId);
       fetchRoadmaps();
       loadArchived();
       await refreshPreparations();
@@ -167,15 +175,21 @@ export const RoadmapListPage: React.FC = () => {
     }
   };
 
-  /** Link or unlink, after the learner has seen what changes. Only the roadmap's
-   *  owner changes: its topics, progress, notes, demonstrations and guides stay. */
+  /** Link or unlink, after the learner has seen what changes. Linking makes the roadmap
+   *  this preparation's and starts it here; unlinking takes it out of the list and
+   *  stops it here -- this preparation's progress on it is kept, and linking again
+   *  brings it back. Other preparations' progress is never touched. */
   const confirmLinkChange = async () => {
-    if (!linkChange) return;
+    if (!linkChange || !preparation) return;
     const { roadmap, to } = linkChange;
-    if (to === 'link' && !preparation) return;
     setActionError(null);
     try {
-      await updateRoadmap(roadmap.id, { subject_id: to === 'link' ? preparation!.id : null });
+      if (to === 'link') {
+        await associateRoadmap(roadmap.id, preparation.id);
+        await startRoadmap(roadmap.id, preparation.id);
+      } else {
+        await unassociateRoadmap(roadmap.id, preparation.id);
+      }
       setLinkChange(null);
       fetchRoadmaps();
       // The preparation's roadmap claim (its capabilities) follows the link.
@@ -185,8 +199,8 @@ export const RoadmapListPage: React.FC = () => {
     }
   };
 
-  const mine = preparation ? roadmaps.filter((r) => r.subject_id === preparation.id) : [];
-  const unlinked = roadmaps.filter((r) => r.subject_id == null);
+  const mine = preparation ? roadmaps.filter((r) => (r.associated_subject_ids ?? []).includes(preparation.id)) : [];
+  const unlinked = roadmaps.filter(isUnassociated);
   const visible = [...mine, ...unlinked];
   const active = chooseRoadmap(roadmaps, preparation?.id ?? null);
 
@@ -255,11 +269,13 @@ export const RoadmapListPage: React.FC = () => {
                 </IconButton>
               </Tooltip>
             )}
-            <Tooltip title="Archive">
-              <IconButton size="small" onClick={() => handleArchive(roadmap)} aria-label={`Archive ${roadmap.title}`}>
-                <Archive size={16} />
-              </IconButton>
-            </Tooltip>
+            {roadmap.status_here === 'active' && roadmap.enrolment_id != null && (
+              <Tooltip title="Archive">
+                <IconButton size="small" onClick={() => handleArchive(roadmap)} aria-label={`Archive ${roadmap.title}`}>
+                  <Archive size={16} />
+                </IconButton>
+              </Tooltip>
+            )}
             <Tooltip title="Delete">
               <IconButton size="small" color="error" onClick={() => setDeleteTarget(roadmap)} aria-label={`Delete ${roadmap.title}`}>
                 <Trash2 size={16} />
@@ -391,7 +407,7 @@ export const RoadmapListPage: React.FC = () => {
               <Row
                 key={r.id}
                 title={r.title}
-                detail={`${r.subject_id == null ? 'Not linked to a preparation' : `Belongs to ${preparation?.name ?? 'this preparation'}`}`
+                detail={`${isUnassociated(r) ? 'Not linked to a preparation' : `Belongs to ${preparation?.name ?? 'this preparation'}`}`
                   + ` · ${r.progress.total_topics} topic${r.progress.total_topics === 1 ? '' : 's'}`
                   + (r.progress.completed_count + r.progress.in_progress_count > 0
                     ? ` · ${r.progress.completed_count} complete, ${r.progress.in_progress_count} in progress`
@@ -440,24 +456,11 @@ export const RoadmapListPage: React.FC = () => {
       <RoadmapImportModal
         open={importOpen}
         onClose={() => setImportOpen(false)}
-        onImported={async (roadmapId) => {
+        // Imported in the chosen preparation, it is linked and started there in the
+        // same request, with the workbook's progress (Domains spec §6.3).
+        subjectId={preparationId}
+        onImported={(roadmapId) => {
           setImportOpen(false);
-          // The import endpoint has no preparation field, so the link is made
-          // here with the ordinary update. If it fails the roadmap still exists
-          // -- it simply appears in the "not linked" group, one click from fixed
-          // -- so the failure is reported rather than blocking the navigation.
-          if (preparation) {
-            try {
-              await updateRoadmap(roadmapId, { subject_id: preparation.id });
-            } catch (err) {
-              setActionError(apiErrorMessage(
-                err,
-                `Imported, but could not link it to ${preparation.name}. Link it from the list.`,
-              ));
-              fetchRoadmaps();
-              return;
-            }
-          }
           navigate(`/roadmaps/${roadmapId}`);
         }}
       />
@@ -487,8 +490,8 @@ export const RoadmapListPage: React.FC = () => {
         <DialogContent>
           <Typography variant="body1">
             {linkChange?.to === 'unlink'
-              ? <><strong>{linkChange?.roadmap.title}</strong> will no longer belong to {preparation?.name}. It moves to “Not linked to a preparation”, where it can be linked to another one.</>
-              : <><strong>{linkChange?.roadmap.title}</strong> will belong to {preparation?.name}, and count as its roadmap.</>}
+              ? <><strong>{linkChange?.roadmap.title}</strong> will no longer be {preparation?.name}’s, and is stopped there. Its progress in {preparation?.name} is kept: restore it from the archived roadmaps to bring it back.</>
+              : <><strong>{linkChange?.roadmap.title}</strong> will belong to {preparation?.name} and start there, counting as its roadmap.</>}
           </Typography>
           <Detail sx={{ mt: '10px' }}>
             Only its owner changes. Its topics, progress, notes, demonstrations and guides are kept as they are.

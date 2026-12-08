@@ -5,7 +5,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link as RouterLink, useNavigate, useParams } from 'react-router-dom';
 import { Alert, Box, Button, Link, TextField, Typography } from '@mui/material';
-import { getContentPack, getEvidence, getRoadmap, getTopicDemonstrations, updateRoadmapTopic } from '../services/api';
+import { getContentPack, getEvidence, getRoadmap, getTopicDemonstrations, updateTopicProgress } from '../services/api';
+import { usePreparation } from '../context/PreparationContext';
 import { apiErrorMessage, loadFailed } from '../services/apiError';
 import { evidenceForTopic, topicLinks } from '../services/curriculumLinks';
 import { guideChapterPath } from '../services/topicContext';
@@ -54,6 +55,9 @@ export const RoadmapTopicPage: React.FC = () => {
   const rid = Number(roadmapId);
   const tid = Number(topicId);
   const navigate = useNavigate();
+  // The topic as the picked preparation sees it: its status, notes and demonstrations
+  // are that preparation's enrolment (Domains, phase B).
+  const { selectedId } = usePreparation();
 
   const [roadmap, setRoadmap] = useState<RoadmapDetail | null>(null);
   const [history, setHistory] = useState<TopicDemonstration[]>([]);
@@ -70,14 +74,18 @@ export const RoadmapTopicPage: React.FC = () => {
 
   const load = useCallback(async () => {
     try {
-      const [detail, demos] = await Promise.all([getRoadmap(rid), getTopicDemonstrations(rid, tid)]);
+      const detail = await getRoadmap(rid, selectedId);
+      // No enrolment here: nothing demonstrated here either.
+      const demos = detail.enrolment_id != null
+        ? await getTopicDemonstrations(rid, detail.enrolment_id, tid, selectedId)
+        : [];
       setRoadmap(detail);
       setHistory(demos);
       setLoadError(null);
     } catch (err) {
       setLoadError(loadFailed('Could not load this topic', err));
     }
-  }, [rid, tid]);
+  }, [rid, tid, selectedId]);
 
   useEffect(() => {
     void load();
@@ -103,10 +111,15 @@ export const RoadmapTopicPage: React.FC = () => {
     return () => { live = false; };
   }, [packId, packVersion]);
 
-  // Evidence is read for the roadmap's own preparation only -- never another's, and none
-  // for a roadmap linked to no preparation. Read-only: it never changes the topic's status.
+  // Evidence is read for the picked preparation, and only when the roadmap is its own
+  // (associated with it) -- never another's, and none with no preparation. Read-only: it
+  // never changes the topic's status.
   const links = useMemo(() => topicLinks(topic?.mapped_chapters, pack), [topic?.mapped_chapters, pack]);
-  const ownerId = roadmap ? (roadmap.subject_id ?? null) : undefined;
+  const ownerId = roadmap
+    ? (selectedId != null && (roadmap.associated_subject_ids ?? []).includes(selectedId) ? selectedId : null)
+    : undefined;
+  // Progress is written only to the picked preparation's active enrolment.
+  const enrolmentId = roadmap?.status_here === 'active' ? roadmap.enrolment_id ?? null : null;
   const linkedPack = links.packId;
   useEffect(() => {
     let live = true;
@@ -130,11 +143,11 @@ export const RoadmapTopicPage: React.FC = () => {
   }, [topic?.id]);
 
   const setStatus = async (status: RoadmapTopicStatus) => {
-    if (!topic) return;
+    if (!topic || enrolmentId == null) return;
     setBusyStatus(true);
     setActionError(null);
     try {
-      await updateRoadmapTopic(rid, topic.id, { status });
+      await updateTopicProgress(rid, enrolmentId, topic.id, { status }, selectedId);
       await load();
     } catch (err) {
       setActionError(apiErrorMessage(err, 'Could not change the status. Nothing was changed.'));
@@ -144,12 +157,12 @@ export const RoadmapTopicPage: React.FC = () => {
   };
 
   const saveNotes = async () => {
-    if (!topic) return;
+    if (!topic || enrolmentId == null) return;
     setSavingNotes(true);
     setNotesSaved(false);
     setActionError(null);
     try {
-      await updateRoadmapTopic(rid, topic.id, { evidence_notes: notes.trim() || null });
+      await updateTopicProgress(rid, enrolmentId, topic.id, { evidence_notes: notes.trim() || null }, selectedId);
       await load();
       setNotesSaved(true);
     } catch (err) {
@@ -271,7 +284,7 @@ export const RoadmapTopicPage: React.FC = () => {
         </Detail>
       </Actions>
 
-      <RoadmapOwnerNotice ownerId={roadmap.subject_id} />
+      <RoadmapOwnerNotice roadmap={roadmap} onChanged={() => void load()} />
 
       {actionError && <Alert severity="error" sx={{ mt: 2 }}>{actionError}</Alert>}
 
@@ -467,7 +480,7 @@ export const RoadmapTopicPage: React.FC = () => {
                     variant={topic.status === s ? 'contained' : 'outlined'}
                     color={topic.status === s ? 'ink' : 'primary'}
                     aria-pressed={topic.status === s}
-                    disabled={busyStatus || topic.status === s}
+                    disabled={enrolmentId == null || busyStatus || topic.status === s}
                     onClick={() => { if (topic.status !== s) void setStatus(s); }}
                   >
                     {STATUS_LABEL[s]}
@@ -508,7 +521,7 @@ export const RoadmapTopicPage: React.FC = () => {
                 <Button
                   variant="outlined"
                   onClick={() => void saveNotes()}
-                  disabled={savingNotes || notes === (topic.evidence_notes ?? '')}
+                  disabled={enrolmentId == null || savingNotes || notes === (topic.evidence_notes ?? '')}
                 >
                   {savingNotes ? 'Saving…' : 'Save evidence'}
                 </Button>
@@ -566,8 +579,8 @@ export const RoadmapTopicPage: React.FC = () => {
               Your work in the scenarios and lab experiments linked above, as the Evidence page records it. It does not
               change this topic&apos;s status — only a demonstration completes a topic.
             </Sub>
-            {roadmap.subject_id == null ? (
-              <Detail>This roadmap is not linked to a preparation, so no scenario or lab work belongs to it.</Detail>
+            {ownerId == null ? (
+              <Detail>This roadmap is not linked to the preparation you picked, so no scenario or lab work here belongs to it.</Detail>
             ) : evidence === 'failed' ? (
               <Alert severity="warning">Evidence could not be read. Nothing is shown rather than a guess.</Alert>
             ) : evidence === null ? (

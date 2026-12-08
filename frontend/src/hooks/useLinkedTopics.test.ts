@@ -25,8 +25,8 @@ beforeEach(() => {
   api.getScopedRoadmaps.mockReset();
   api.getRoadmap.mockReset();
   api.getScopedRoadmaps.mockResolvedValue([
-    { id: 6, subject_id: 6, linked_pack_id: 'adf' },
-    { id: 9, subject_id: null, linked_pack_id: null }, // unassigned: never read for links
+    { id: 6, associated_subject_ids: [6], status_here: 'active', linked_pack_id: 'adf' },
+    { id: 9, associated_subject_ids: [], status_here: 'available', linked_pack_id: null }, // unassigned: never read for links
   ]);
   api.getRoadmap.mockImplementation((id: number) => Promise.resolve(detail(id, 6, [
     { id: 300, title: 'Watermark Patterns', mapped_chapters: [ch('incremental', 32)] },
@@ -42,6 +42,7 @@ describe('useLinkedTopics', () => {
     expect(result.current[0]).toMatchObject({ roadmapId: 6, topicId: 300, title: 'Watermark Patterns' });
     expect(api.getScopedRoadmaps).toHaveBeenCalledWith(6);
     expect(api.getRoadmap).toHaveBeenCalledTimes(1);
+    expect(api.getRoadmap).toHaveBeenCalledWith(6, 6);
     expect(api.getRoadmap).not.toHaveBeenCalledWith(9);
   });
 

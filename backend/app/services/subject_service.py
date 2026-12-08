@@ -17,6 +17,8 @@ to answer:
     certification string
   * deleting destroys questions and evidence; archiving destroys nothing
 """
+import hashlib
+import json
 import re
 from typing import Optional, Tuple
 
@@ -33,13 +35,18 @@ from app.models.exam_session import ExamSession
 from app.models.interview_question import InterviewQuestion
 from app.models.learning_attempt import LearningAttempt
 from app.models.role import RoleRequirement
+from app.models.context_pack_pin import ContextPackPin
 from app.models.question import Question
-from app.models.roadmap import Roadmap
+from app.models.roadmap import (
+    RoadmapEnrolment, RoadmapTopicStatus, SectionRead, TopicDemonstration, TopicGuideSection, TopicProgress,
+)
 from app.models.subject import Subject
 from app.repositories.subject_repository import SubjectRepository
 from app.schemas.subject import (
     SubjectCreate,
     SubjectCreateResult,
+    SubjectDeleteCounts,
+    SubjectDeletePreview,
     SubjectDeleteResult,
     SubjectUpdate,
 )
@@ -229,18 +236,79 @@ class SubjectService:
 
     # ---- delete ---------------------------------------------------------
 
-    def delete(self, subject_id: int, confirm_name: str) -> SubjectDeleteResult:
+    def _enrolment_ids(self, subject: Subject) -> list:
+        return [
+            eid for (eid,) in self.db.query(RoadmapEnrolment.id).filter(RoadmapEnrolment.subject_id == subject.id)
+        ]
+
+    def _delete_counts(self, subject: Subject) -> SubjectDeleteCounts:
+        """What deleting this Track would remove and unlink, counted now (decision 22)."""
+        enrolments = self._enrolment_ids(subject)
+
+        def on_enrolments(model, *criteria) -> int:
+            if not enrolments:
+                return 0
+            return self.db.query(model).filter(model.enrolment_id.in_(enrolments), *criteria).count()
+
+        return SubjectDeleteCounts(
+            questions=self.db.query(Question).filter(Question.subject_id == subject.id).count(),
+            exam_sessions=self.db.query(ExamSession).filter(ExamSession.subject_id == subject.id).count(),
+            enrolments_active=self.db.query(RoadmapEnrolment).filter(
+                RoadmapEnrolment.subject_id == subject.id, RoadmapEnrolment.archived_at.is_(None)
+            ).count(),
+            enrolments_archived=self.db.query(RoadmapEnrolment).filter(
+                RoadmapEnrolment.subject_id == subject.id, RoadmapEnrolment.archived_at.isnot(None)
+            ).count(),
+            topics_in_progress=on_enrolments(TopicProgress, TopicProgress.status == RoadmapTopicStatus.IN_PROGRESS),
+            topics_completed=on_enrolments(TopicProgress, TopicProgress.status == RoadmapTopicStatus.COMPLETED),
+            demonstrations=on_enrolments(TopicDemonstration),
+            section_reads=on_enrolments(SectionRead),
+            private_sections=on_enrolments(TopicGuideSection),
+            pins=self.db.query(ContextPackPin).filter(ContextPackPin.subject_id == subject.id).count(),
+            learning_attempts_unlinked=self.db.query(LearningAttempt).filter(
+                LearningAttempt.subject_id == subject.id
+            ).count(),
+            interview_questions_unlinked=self.db.query(InterviewQuestion).filter(
+                InterviewQuestion.subject_id == subject.id
+            ).count(),
+        )
+
+    @staticmethod
+    def _preview_token(subject_id: int, counts: SubjectDeleteCounts) -> str:
+        """A hash of the counts: the delete goes ahead only if nothing changed since
+        the learner read them."""
+        payload = json.dumps({"subject_id": subject_id, **counts.model_dump()}, sort_keys=True)
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:32]
+
+    def delete_preview(self, subject_id: int) -> SubjectDeletePreview:
+        """The counts the typed-name confirmation lists, and the token that pins them."""
+        subject = self._require(subject_id)
+        counts = self._delete_counts(subject)
+        return SubjectDeletePreview(
+            **counts.model_dump(),
+            subject_id=subject.id,
+            subject_name=subject.name,
+            preview_token=self._preview_token(subject.id, counts),
+        )
+
+    def delete(self, subject_id: int, confirm_name: str, preview_token: str) -> SubjectDeleteResult:
         """Destroy a preparation, its questions and its evidence.
 
-        Irreversible, and there is no backup mechanism in this application, so
-        the name must be typed exactly -- as the prototype's danger zone
-        specifies. Archiving is the reversible option and is a separate action.
+        Irreversible, so the name must be typed exactly -- as the prototype's danger
+        zone specifies -- and the counts the learner was shown must still hold
+        (`preview_token`). Archiving is the reversible option and keeps everything.
 
-        The cascade is explicit rather than left to `ondelete`. Every subject_id
-        in this schema is SET NULL, which is right for accidental unlinking and
-        wrong for this: the learner asked for the questions to go. Doing it here
-        also means the counts can be returned, so the surface reports what
-        happened instead of a rehearsed sentence.
+        The cascade is explicit rather than left to `ondelete`, and in one
+        transaction, in this order (Domains spec §6.6, decision 22):
+          1. its questions and mocks;
+          2. its private sections, demonstrations, then its roadmap enrolments,
+             active and archived (their progress and reads go with them) --
+             `roadmap_enrolments.subject_id` is RESTRICT, so a delete that skipped
+             this would fail rather than lose progress silently;
+          3. its learning attempts, role requirements and Say-it answers unlinked;
+          4. the preparation (its pins and roadmap associations go with it).
+        Roadmap definitions, shared sections and reference sheets are never
+        deleted, and other contexts' enrolments are untouched.
         """
         subject = self._require(subject_id)
 
@@ -250,70 +318,72 @@ class SubjectService:
                 f"{subject.name!r} exactly to confirm."
             )
 
+        counts = self._delete_counts(subject)
+        if preview_token != self._preview_token(subject.id, counts):
+            raise ConflictException(
+                f"What deleting {subject.name!r} would remove changed after the list was shown, so "
+                "nothing was deleted. Check the new list and confirm again."
+            )
+
         name = subject.name
+        try:
+            # Questions first: their options, exam answers and spaced-repetition
+            # rows come with them through relationship cascades, and review_checks
+            # hang off the answers.
+            for question in self.db.query(Question).filter(Question.subject_id == subject.id).all():
+                self.db.delete(question)
+            for session in self.db.query(ExamSession).filter(ExamSession.subject_id == subject.id).all():
+                self.db.delete(session)
 
-        # Questions first: their options, exam answers and spaced-repetition
-        # rows come with them through relationship cascades, and review_checks
-        # hang off the answers.
-        owned = self.db.query(Question).filter(Question.subject_id == subject.id).all()
-        questions_deleted = len(owned)
-        for question in owned:
-            self.db.delete(question)
+            enrolments = self._enrolment_ids(subject)
+            if enrolments:
+                self.db.query(TopicGuideSection).filter(TopicGuideSection.enrolment_id.in_(enrolments)).delete(
+                    synchronize_session=False
+                )
+                self.db.query(TopicDemonstration).filter(TopicDemonstration.enrolment_id.in_(enrolments)).delete(
+                    synchronize_session=False
+                )
+                # topic_progress and section_reads go with their enrolment (CASCADE).
+                self.db.query(RoadmapEnrolment).filter(RoadmapEnrolment.id.in_(enrolments)).delete(
+                    synchronize_session=False
+                )
 
-        sessions = (
-            self.db.query(ExamSession).filter(ExamSession.subject_id == subject.id).all()
-        )
-        exam_sessions_deleted = len(sessions)
-        for session in sessions:
-            self.db.delete(session)
+            self.db.query(LearningAttempt).filter(LearningAttempt.subject_id == subject.id).update(
+                {LearningAttempt.subject_id: None}, synchronize_session=False
+            )
+            # A role's requirement linked to this Skill becomes a gap again; the
+            # role and the requirement stay.
+            role_requirements_unlinked = (
+                self.db.query(RoleRequirement)
+                .filter(RoleRequirement.subject_id == subject.id)
+                .update({RoleRequirement.subject_id: None}, synchronize_session=False)
+            )
+            # Interview questions saved from this preparation's scenarios stay in
+            # the learner's library; only the link goes.
+            self.db.query(InterviewQuestion).filter(InterviewQuestion.subject_id == subject.id).update(
+                {InterviewQuestion.subject_id: None}, synchronize_session=False
+            )
 
-        # Unlinked, NOT deleted. The prototype's delete copy names questions,
-        # mocks and review state -- it makes no claim on roadmaps, and a roadmap
-        # is separately imported content. It reappears in the "not linked to a
-        # preparation" group rather than vanishing.
-        roadmaps_unlinked = (
-            self.db.query(Roadmap)
-            .filter(Roadmap.subject_id == subject.id)
-            .update({Roadmap.subject_id: None}, synchronize_session=False)
-        )
-        learning_attempts_unlinked = (
-            self.db.query(LearningAttempt)
-            .filter(LearningAttempt.subject_id == subject.id)
-            .update({LearningAttempt.subject_id: None}, synchronize_session=False)
-        )
-        # A role's requirement linked to this Skill becomes a gap again; the
-        # role and the requirement stay.
-        role_requirements_unlinked = (
-            self.db.query(RoleRequirement)
-            .filter(RoleRequirement.subject_id == subject.id)
-            .update({RoleRequirement.subject_id: None}, synchronize_session=False)
-        )
-        # Interview questions saved from this preparation's scenarios stay in
-        # the learner's library; only the link goes.
-        interview_questions_unlinked = (
-            self.db.query(InterviewQuestion)
-            .filter(InterviewQuestion.subject_id == subject.id)
-            .update({InterviewQuestion.subject_id: None}, synchronize_session=False)
-        )
-
-        self.db.flush()
-        self.repo.delete(subject)
+            self.db.flush()
+            self.db.delete(subject)
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
 
         logger.info(
-            f"Deleted preparation {name!r}: {questions_deleted} question(s), "
-            f"{exam_sessions_deleted} exam session(s). Unlinked "
-            f"{roadmaps_unlinked} roadmap(s), {learning_attempts_unlinked} "
-            f"learning attempt(s), {interview_questions_unlinked} interview question(s) and "
+            f"Deleted preparation {name!r}: {counts.questions} question(s), {counts.exam_sessions} exam "
+            f"session(s), {counts.enrolments_active + counts.enrolments_archived} roadmap enrolment(s) with "
+            f"{counts.demonstrations} demonstration(s) and {counts.private_sections} private section(s), "
+            f"{counts.pins} pin(s). Unlinked {counts.learning_attempts_unlinked} learning attempt(s), "
+            f"{counts.interview_questions_unlinked} interview question(s) and "
             f"{role_requirements_unlinked} role requirement(s)."
         )
 
         return SubjectDeleteResult(
+            **counts.model_dump(),
             deleted_subject_id=subject_id,
             deleted_subject_name=name,
-            questions_deleted=questions_deleted,
-            exam_sessions_deleted=exam_sessions_deleted,
-            roadmaps_unlinked=roadmaps_unlinked,
-            learning_attempts_unlinked=learning_attempts_unlinked,
         )
 
     def _require(self, subject_id: int) -> Subject:

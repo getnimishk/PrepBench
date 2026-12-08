@@ -53,6 +53,7 @@ import {
   SubjectCreate,
   SubjectUpdate,
   SubjectDeleteResult,
+  SubjectDeletePreview,
   SubjectContentPack,
   DailyGoals,
   HomeSummary,
@@ -88,6 +89,10 @@ import {
   RoadmapPlanRequest,
   RoadmapTopic,
   RoadmapTopicUpdateRequest,
+  TopicProgressUpdateRequest,
+  RoadmapEnrolment,
+  RoadmapAssociation,
+  RoadmapPlanDates,
   RoadmapResource,
   RoadmapResourcePurpose,
   ReferenceSheet,
@@ -810,11 +815,20 @@ export const getRoadmaps = async (includeArchived = false) => {
  * the unassigned ones -- never another preparation's.
  */
 export const getScopedRoadmaps = async (subjectId: number | null, includeArchived = false) => {
-  const get = async (params: Record<string, unknown>) =>
-    (await api.get<RoadmapSummary[]>('/roadmaps', { params: { include_archived: includeArchived, ...params } })).data;
-  const unassigned = await get({ unassigned: true });
-  return subjectId === null ? unassigned : [...(await get({ subject_id: subjectId })), ...unassigned];
+  // With a preparation the server already answers with its own and those associated
+  // with no preparation, each with `status_here` (Domains spec §6.2).
+  const params = subjectId === null ? { unassigned: true } : { subject_id: subjectId };
+  return (await api.get<RoadmapSummary[]>('/roadmaps', { params: { include_archived: includeArchived, ...params } })).data;
 };
+
+/**
+ * The scope a roadmap request is asked in. Progress, schedules, reads, private
+ * sections and demonstrations belong to one preparation's enrolment, so every
+ * function that touches them takes the preparation as a required argument: null
+ * means "no preparation" (a definition only), never "any".
+ */
+const scope = (subjectId: number | null): Record<string, number> =>
+  (subjectId === null ? {} : { subject_id: subjectId });
 
 // ---- learner-triggered curriculum repairs (Phase 7): preview first, apply only on confirmation ----
 
@@ -857,8 +871,9 @@ export const applyCourseLessons = async (roadmapId: number, lessons: CourseLesso
   return res.data;
 };
 
-export const getRoadmap = async (roadmapId: number) => {
-  const res = await api.get<RoadmapDetail>(`/roadmaps/${roadmapId}`);
+/** The roadmap as one preparation sees it: its progress, schedule and `status_here`. */
+export const getRoadmap = async (roadmapId: number, subjectId: number | null) => {
+  const res = await api.get<RoadmapDetail>(`/roadmaps/${roadmapId}`, { params: scope(subjectId) });
   return res.data;
 };
 
@@ -884,8 +899,9 @@ export const createRoadmap = async (data: RoadmapCreateRequest) => {
   return res.data;
 };
 
-export const updateRoadmap = async (roadmapId: number, data: RoadmapUpdateRequest) => {
-  const res = await api.put<RoadmapDetail>(`/roadmaps/${roadmapId}`, data);
+/** The definition's title and description, for everyone using it. */
+export const updateRoadmap = async (roadmapId: number, data: RoadmapUpdateRequest, subjectId: number | null) => {
+  const res = await api.put<RoadmapDetail>(`/roadmaps/${roadmapId}`, data, { params: scope(subjectId) });
   return res.data;
 };
 
@@ -893,8 +909,42 @@ export const deleteRoadmap = async (roadmapId: number) => {
   await api.delete(`/roadmaps/${roadmapId}`);
 };
 
-export const getRoadmapSchedule = async (roadmapId: number) => {
-  const res = await api.get<RoadmapSchedule>(`/roadmaps/${roadmapId}/schedule`);
+// ---- associations and enrolments (Domains, phase B) ----
+
+/** Make the roadmap available in a preparation. */
+export const associateRoadmap = async (roadmapId: number, subjectId: number) =>
+  (await api.post<RoadmapAssociation>(`/roadmaps/${roadmapId}/associations`, undefined, {
+    params: scope(subjectId),
+  })).data;
+
+/** Take it out of a preparation's list. Refused while the preparation has an enrolment on it. */
+export const unassociateRoadmap = async (roadmapId: number, subjectId: number) => {
+  await api.delete(`/roadmaps/${roadmapId}/associations`, { params: scope(subjectId) });
+};
+
+/** Start here: a new enrolment, or the archived one restored with everything it had. */
+export const startRoadmap = async (roadmapId: number, subjectId: number) =>
+  (await api.post<RoadmapEnrolment>(`/roadmaps/${roadmapId}/enrolments`, undefined, {
+    params: scope(subjectId),
+  })).data;
+
+/** Stop (archive) a preparation's enrolment. Nothing on it is deleted. */
+export const stopRoadmap = async (roadmapId: number, enrolmentId: number, subjectId: number | null) =>
+  (await api.delete<RoadmapEnrolment>(`/roadmaps/${roadmapId}/enrolments/${enrolmentId}`, {
+    params: scope(subjectId),
+  })).data;
+
+export const setRoadmapPlanDates = async (
+  roadmapId: number, enrolmentId: number, dates: RoadmapPlanDates, subjectId: number | null,
+) => (await api.put<RoadmapEnrolment>(`/roadmaps/${roadmapId}/enrolments/${enrolmentId}/plan-dates`, dates, {
+  params: scope(subjectId),
+})).data;
+
+/** One enrolment's schedule. */
+export const getRoadmapSchedule = async (roadmapId: number, enrolmentId: number, subjectId: number | null) => {
+  const res = await api.get<RoadmapSchedule>(`/roadmaps/${roadmapId}/enrolments/${enrolmentId}/schedule`, {
+    params: scope(subjectId),
+  });
   return res.data;
 };
 
@@ -907,32 +957,37 @@ export const getRoadmapSchedule = async (roadmapId: number) => {
  */
 export const getDraftRoadmapSchedule = async (
   roadmapId: number,
+  enrolmentId: number,
+  subjectId: number | null,
   draft: { start_date: string | null; weekly_hours_budget: number | null },
 ) => {
-  const params: Record<string, string | number | boolean> = { draft: true };
+  const params: Record<string, string | number | boolean> = { draft: true, ...scope(subjectId) };
   if (draft.start_date) params.start_date = draft.start_date;
   if (draft.weekly_hours_budget != null) params.weekly_hours_budget = draft.weekly_hours_budget;
-  const res = await api.get<RoadmapSchedule>(`/roadmaps/${roadmapId}/schedule`, { params });
+  const res = await api.get<RoadmapSchedule>(`/roadmaps/${roadmapId}/enrolments/${enrolmentId}/schedule`, { params });
   return res.data;
 };
 
-/** Title, budget, start date and phases in one write, or none of it. */
-export const saveRoadmapPlan = async (roadmapId: number, plan: RoadmapPlanRequest) => {
-  const res = await api.put<RoadmapDetail>(`/roadmaps/${roadmapId}/plan`, plan);
+/** Title and phases (the definition), and on `plan.enrolment_id` the start date and
+ *  budget, in one write, or none of it. */
+export const saveRoadmapPlan = async (roadmapId: number, plan: RoadmapPlanRequest, subjectId: number | null) => {
+  const res = await api.put<RoadmapDetail>(`/roadmaps/${roadmapId}/plan`, plan, { params: scope(subjectId) });
   return res.data;
 };
 
 
 
 
-// PATCH, not PUT -- callers send one field (usually just `status`), and a
-// full-representation contract would make them round-trip the whole topic and
-// risk clobbering evidence_notes.
-/** Every demonstration of a topic, newest first. */
-export const getTopicDemonstrations = async (roadmapId: number, topicId: number) => {
-  const res = await api.get<TopicDemonstration[]>(
-    `/roadmaps/${roadmapId}/topics/${topicId}/demonstrations`,
-  );
+const enrolmentTopic = (roadmapId: number, enrolmentId: number, topicId: number) =>
+  `/roadmaps/${roadmapId}/enrolments/${enrolmentId}/topics/${topicId}`;
+
+/** Every demonstration of a topic in this enrolment, newest first. */
+export const getTopicDemonstrations = async (
+  roadmapId: number, enrolmentId: number, topicId: number, subjectId: number | null,
+) => {
+  const res = await api.get<TopicDemonstration[]>(`${enrolmentTopic(roadmapId, enrolmentId, topicId)}/demonstrations`, {
+    params: scope(subjectId),
+  });
   return res.data;
 };
 
@@ -943,52 +998,88 @@ export const getTopicDemonstrations = async (roadmapId: number, topicId: number)
  */
 export const demonstrateTopic = async (
   roadmapId: number,
+  enrolmentId: number,
   topicId: number,
   responseText: string,
   selfGrade: DemonstrationGrade,
+  subjectId: number | null,
 ) => {
   const res = await api.post<TopicDemonstrationResult>(
-    `/roadmaps/${roadmapId}/topics/${topicId}/demonstrations`,
+    `${enrolmentTopic(roadmapId, enrolmentId, topicId)}/demonstrations`,
     { response_text: responseText, self_grade: selfGrade },
+    { params: scope(subjectId) },
   );
   return res.data;
 };
 
+// PATCH, not PUT -- callers send one field (usually just `status`), and a
+// full-representation contract would make them round-trip the whole topic and
+// risk clobbering evidence_notes.
+/** One enrolment's progress on a topic. Completion comes only from a demonstration. */
+export const updateTopicProgress = async (
+  roadmapId: number, enrolmentId: number, topicId: number, data: TopicProgressUpdateRequest, subjectId: number | null,
+) => (await api.patch<RoadmapTopic>(enrolmentTopic(roadmapId, enrolmentId, topicId), data, {
+  params: scope(subjectId),
+})).data;
+
 const guideBase = (roadmapId: number, topicId: number) =>
   `/roadmaps/${roadmapId}/topics/${topicId}/guide`;
 
-export const getTopicGuide = async (roadmapId: number, topicId: number) =>
-  (await api.get<TopicGuide>(guideBase(roadmapId, topicId))).data;
+/** The topic's guide as one preparation sees it: shared sections, its private ones, its reads. */
+export const getTopicGuide = async (roadmapId: number, topicId: number, subjectId: number | null) =>
+  (await api.get<TopicGuide>(guideBase(roadmapId, topicId), { params: scope(subjectId) })).data;
 
 /** Ask the configured AI to draft sections. Never throws for "no AI" or an
  *  unusable answer -- those come back as a status, with nothing saved. The AI
  *  call can take a while, so the timeout is generous. */
-export const draftTopicGuide = async (roadmapId: number, topicId: number) =>
-  (await api.post<TopicGuideDraftResult>(`${guideBase(roadmapId, topicId)}/draft`, undefined, { timeout: 120000 })).data;
+export const draftTopicGuide = async (roadmapId: number, topicId: number, subjectId: number | null) =>
+  (await api.post<TopicGuideDraftResult>(`${guideBase(roadmapId, topicId)}/draft`, undefined, {
+    timeout: 120000, params: scope(subjectId),
+  })).data;
 
-export const addTopicGuideSection = async (roadmapId: number, topicId: number, data: TopicGuideSectionWrite) =>
-  (await api.post<TopicGuideSection>(`${guideBase(roadmapId, topicId)}/sections`, data)).data;
+export const addTopicGuideSection = async (
+  roadmapId: number, topicId: number, data: TopicGuideSectionWrite, subjectId: number | null,
+) => (await api.post<TopicGuideSection>(`${guideBase(roadmapId, topicId)}/sections`, data, {
+  params: scope(subjectId),
+})).data;
 
 export const updateTopicGuideSection = async (
-  roadmapId: number, topicId: number, sectionId: number, data: TopicGuideSectionWrite,
-) => (await api.put<TopicGuideSection>(`${guideBase(roadmapId, topicId)}/sections/${sectionId}`, data)).data;
+  roadmapId: number, topicId: number, sectionId: number, data: TopicGuideSectionWrite, subjectId: number | null,
+) => (await api.put<TopicGuideSection>(`${guideBase(roadmapId, topicId)}/sections/${sectionId}`, data, {
+  params: scope(subjectId),
+})).data;
 
-export const deleteTopicGuideSection = async (roadmapId: number, topicId: number, sectionId: number) => {
-  await api.delete(`${guideBase(roadmapId, topicId)}/sections/${sectionId}`);
+export const deleteTopicGuideSection = async (
+  roadmapId: number, topicId: number, sectionId: number, subjectId: number | null,
+) => {
+  await api.delete(`${guideBase(roadmapId, topicId)}/sections/${sectionId}`, { params: scope(subjectId) });
 };
 
+/** Share a private section: it becomes the definition's, seen by every preparation. */
+export const shareTopicGuideSection = async (
+  roadmapId: number, topicId: number, sectionId: number, subjectId: number | null,
+) => (await api.post<TopicGuideSection>(`${guideBase(roadmapId, topicId)}/sections/${sectionId}/share`, undefined, {
+  params: scope(subjectId),
+})).data;
+
+/** Mark a section read (or not) in one enrolment. */
 export const setTopicGuideSectionRead = async (
-  roadmapId: number, topicId: number, sectionId: number, read: boolean,
+  roadmapId: number, enrolmentId: number, sectionId: number, read: boolean, subjectId: number | null,
 ) => (await api.put<TopicGuideSection>(
-  `${guideBase(roadmapId, topicId)}/sections/${sectionId}/read`, undefined, { params: { read } },
+  `/roadmaps/${roadmapId}/enrolments/${enrolmentId}/sections/${sectionId}/read`, undefined,
+  { params: { read, ...scope(subjectId) } },
 )).data;
 
+/** The topic's shared fields; the response carries the asking preparation's progress. */
 export const updateRoadmapTopic = async (
   roadmapId: number,
   topicId: number,
-  data: RoadmapTopicUpdateRequest
+  data: RoadmapTopicUpdateRequest,
+  subjectId: number | null,
 ) => {
-  const res = await api.patch<RoadmapTopic>(`/roadmaps/${roadmapId}/topics/${topicId}`, data);
+  const res = await api.patch<RoadmapTopic>(`/roadmaps/${roadmapId}/topics/${topicId}`, data, {
+    params: scope(subjectId),
+  });
   return res.data;
 };
 
@@ -1107,15 +1198,23 @@ export const archiveSubject = async (subjectId: number, archived: boolean) =>
  * nothing and throws. Irreversible, and the app has no backup mechanism, so the
  * caller must have collected the typed name before calling this.
  *
+ * `previewToken` is the token from `getSubjectDeletePreview`: if what the delete
+ * would remove changed since the learner read the list, it is refused with a 409
+ * and nothing is deleted -- fetch the preview again and show the new list.
+ *
  * The result reports what was destroyed and what was merely unlinked, so the
  * surface can state the outcome rather than repeat the warning.
  */
-export const deleteSubject = async (subjectId: number, confirmName: string) => {
+export const deleteSubject = async (subjectId: number, confirmName: string, previewToken: string) => {
   const res = await api.delete<SubjectDeleteResult>(`/subjects/${subjectId}`, {
-    data: { confirm_name: confirmName },
+    data: { confirm_name: confirmName, preview_token: previewToken },
   });
   return res.data;
 };
+
+/** What deleting the preparation would remove and unlink, and the token that pins it. Changes nothing. */
+export const getSubjectDeletePreview = async (subjectId: number) =>
+  (await api.get<SubjectDeletePreview>(`/subjects/${subjectId}/delete-preview`)).data;
 
 // ==================== Content packs ====================
 

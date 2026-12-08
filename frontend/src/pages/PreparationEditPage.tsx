@@ -9,11 +9,12 @@ import {
 } from '@mui/material';
 import {
   archiveSubject, attachContentPack, deleteSubject, detachContentPack, getContentPacks, getSubject,
-  updateSubject, upgradeContentPack,
+  getSubjectDeletePreview, updateSubject, upgradeContentPack,
 } from '../services/api';
 import { loadFailed } from '../services/apiError';
+import { deleteSummary } from '../services/subjectDelete';
 import { usePreparation } from '../context/PreparationContext';
-import type { Subject, SubjectUpdate } from '../types/subject';
+import type { Subject, SubjectDeletePreview, SubjectUpdate } from '../types/subject';
 import type { ContentPackSummary } from '../types/contentPack';
 import { LoadingState } from '../components/common/States';
 import { Eyebrow, Grid, Note, PageHead, Panel, Row, Section } from '../components/ui/primitives';
@@ -30,7 +31,9 @@ import { Eyebrow, Grid, Note, PageHead, Panel, Row, Section } from '../component
  *
  * The danger zone holds two genuinely different actions. Archive hides and keeps.
  * Delete destroys, needs the name typed, and says exactly what it will destroy
- * using counts the server actually reports.
+ * using the server's delete preview. The delete sends the preview's token back:
+ * if anything changed since the list was read (a topic started in another tab),
+ * the server refuses (409), deletes nothing, and the dialog reads the new list.
  */
 
 export const PreparationEditPage: React.FC = () => {
@@ -58,6 +61,10 @@ export const PreparationEditPage: React.FC = () => {
   const [typedName, setTypedName] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  // The server's list of what the delete removes, and the token that pins it.
+  const [deletePreview, setDeletePreview] = useState<SubjectDeletePreview | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [listChanged, setListChanged] = useState(false);
 
   // Content packs: a Skill preparation's pinned built-in guides (D3-D5).
   const [availablePacks, setAvailablePacks] = useState<ContentPackSummary[]>([]);
@@ -147,12 +154,37 @@ export const PreparationEditPage: React.FC = () => {
     }
   };
 
-  const confirmDelete = async () => {
+  const readDeletePreview = async (subject: Subject) => {
+    setDeletePreview(null);
+    setPreviewError(null);
+    try {
+      setDeletePreview(await getSubjectDeletePreview(subject.id));
+    } catch (e: unknown) {
+      setPreviewError(serverDetail(e) ?? 'Could not read what deleting would remove, so nothing can be deleted yet.');
+    }
+  };
+
+  const openDelete = () => {
     if (!prep) return;
+    setTypedName('');
+    setDeleteError(null);
+    setListChanged(false);
+    setConfirmOpen(true);
+    void readDeletePreview(prep);
+  };
+
+  const archiveInstead = async () => {
+    setConfirmOpen(false);
+    await toggleArchive();
+  };
+
+  const confirmDelete = async () => {
+    if (!prep || !deletePreview) return;
     setDeleting(true);
     setDeleteError(null);
+    setListChanged(false);
     try {
-      await deleteSubject(prep.id, typedName);
+      await deleteSubject(prep.id, typedName, deletePreview.preview_token);
       // refresh() re-resolves the selection on its own: a stored id that is no
       // longer in the list falls back to the first preparation that is. Nothing
       // else is needed here, and an earlier version that also cleared the
@@ -161,7 +193,14 @@ export const PreparationEditPage: React.FC = () => {
       await refresh();
       navigate('/preparations');
     } catch (e: unknown) {
-      setDeleteError(serverDetail(e) ?? 'Could not delete. Nothing was removed.');
+      if ((e as { response?: { status?: number } })?.response?.status === 409) {
+        // Something changed since the list was read: nothing was deleted. Show the
+        // new list; the typed name stays, so confirming again is one click.
+        setListChanged(true);
+        await readDeletePreview(prep);
+      } else {
+        setDeleteError(serverDetail(e) ?? 'Could not delete. Nothing was removed.');
+      }
     } finally {
       setDeleting(false);
     }
@@ -405,15 +444,12 @@ export const PreparationEditPage: React.FC = () => {
           />
           <Row
             title="Delete preparation"
-            // Real counts, from the same columns the delete will act on.
-            detail={`Permanently removes ${prep.question_count} question${prep.question_count === 1 ? '' : 's'}, `
-              + `${prep.readiness.mock_count} mock${prep.readiness.mock_count === 1 ? '' : 's'} and all review state. `
-              + 'Roadmaps are unlinked, not deleted. This cannot be undone.'}
+            detail="Permanently removes its questions, mocks and roadmap progress. Roadmaps themselves are kept. You see exactly what goes before anything does."
             action={(
               <Button
                 color="error"
                 variant="outlined"
-                onClick={() => { setTypedName(''); setDeleteError(null); setConfirmOpen(true); }}
+                onClick={openDelete}
               >
                 Delete
               </Button>
@@ -425,12 +461,40 @@ export const PreparationEditPage: React.FC = () => {
       <Dialog open={confirmOpen} onClose={() => setConfirmOpen(false)} fullWidth maxWidth="sm">
         <DialogTitle sx={{ fontWeight: 780 }}>Delete {prep.name}?</DialogTitle>
         <DialogContent>
-          <Typography variant="body1" color="text.secondary" sx={{ mb: 2 }}>
-            This removes {prep.question_count} question
-            {prep.question_count === 1 ? '' : 's'} and {prep.readiness.mock_count} mock
-            {prep.readiness.mock_count === 1 ? '' : 's'} along with their review
-            state. There is no undo and no backup. Type the name to confirm.
-          </Typography>
+          {listChanged && (
+            <Alert severity="warning" sx={{ mb: 2 }}>
+              What deleting would remove changed after the list was shown, so nothing was deleted. Check the
+              new list below and confirm again.
+            </Alert>
+          )}
+          {previewError && <Alert severity="error" sx={{ mb: 2 }}>{previewError}</Alert>}
+          {!deletePreview && !previewError && (
+            <Typography variant="body1" color="text.secondary" sx={{ mb: 2 }}>Reading what would be removed…</Typography>
+          )}
+          {deletePreview && (() => {
+            const summary = deleteSummary(deletePreview);
+            return (
+              <Box sx={{ mb: 2 }}>
+                <Typography variant="body1" color="text.secondary">
+                  {summary.removed.length > 0 ? 'This permanently removes:' : 'There is nothing of its own to remove.'}
+                </Typography>
+                {summary.removed.length > 0 && (
+                  <Box component="ul" aria-label="What is removed" sx={{ mt: 0.5, mb: 1, pl: 3 }}>
+                    {summary.removed.map((line) => <li key={line}><Typography variant="body1">{line}</Typography></li>)}
+                  </Box>
+                )}
+                {summary.unlinked.length > 0 && (
+                  <Typography variant="body1" color="text.secondary" sx={{ mb: 1 }}>
+                    Kept but no longer linked to it: {summary.unlinked.join(', ')}.
+                  </Typography>
+                )}
+                <Typography variant="body1" color="text.secondary" sx={{ mb: 1 }}>{summary.kept}</Typography>
+                <Typography variant="body1" color="text.secondary">
+                  There is no undo. Archive keeps everything and only hides it. Type the name to delete.
+                </Typography>
+              </Box>
+            );
+          })()}
           <TextField
             label="Preparation name"
             value={typedName}
@@ -445,14 +509,19 @@ export const PreparationEditPage: React.FC = () => {
           <Button variant="outlined" onClick={() => setConfirmOpen(false)}>
             Cancel
           </Button>
+          {!prep.is_archived && (
+            <Button variant="outlined" onClick={() => void archiveInstead()} disabled={saving || deleting}>
+              Archive instead
+            </Button>
+          )}
           <Button
             color="error"
             variant="contained"
             onClick={() => void confirmDelete()}
             // Matched here too, so the button is not offered for a name that the
             // server will refuse. The server checks it regardless -- this is a
-            // courtesy, not the guard.
-            disabled={deleting || typedName.trim() !== prep.name}
+            // courtesy, not the guard. No preview read, no delete: the token is required.
+            disabled={deleting || !deletePreview || typedName.trim() !== prep.name}
           >
             {deleting ? 'Deleting…' : 'Delete permanently'}
           </Button>

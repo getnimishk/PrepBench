@@ -41,7 +41,7 @@ from app.models.system_design_attempt import SystemDesignAttempt
 from app.repositories.learning_attempt_repository import LearningAttemptRepository
 from app.repositories.subject_repository import LEARNER, MOCK, session_belongs_to
 from app.schemas.evidence import EvidenceCounts, EvidenceItem, EvidenceResponse
-from app.services.portfolio_sources import AttemptKind, classify, latest, question_owned_by, roadmap_owned_by
+from app.services.portfolio_sources import AttemptKind, classify, enrolments_owned_by, latest, question_owned_by
 
 # What each ADF lab stage checks, in the lab's own terms.
 _ADF_STAGE = {
@@ -164,12 +164,15 @@ class EvidenceService:
     # ---- roadmap: topic demonstrations ---------------------------------------------------------
 
     def _demonstrations(self, subject_id: Optional[int]) -> List[EvidenceItem]:
-        rows = roadmap_owned_by(
+        # A demonstration belongs to the context of its enrolment (§4, M-3).
+        enrolment_ids = enrolments_owned_by(self.db, subject_id)
+        rows = (
             self.db.query(TopicDemonstration, RoadmapTopic, Roadmap)
             .join(RoadmapTopic, TopicDemonstration.topic_id == RoadmapTopic.id)
-            .join(Roadmap, RoadmapTopic.roadmap_id == Roadmap.id),
-            subject_id,
-        ).all()
+            .join(Roadmap, RoadmapTopic.roadmap_id == Roadmap.id)
+            .filter(TopicDemonstration.enrolment_id.in_(enrolment_ids))
+            .all()
+        ) if enrolment_ids else []
         return [
             EvidenceItem(
                 id=f"topic_demonstration:{d.id}", source="roadmap", kind="topic_demonstration",

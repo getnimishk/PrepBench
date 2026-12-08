@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.exceptions import ResourceNotFoundException
 from app.models.interview_question import InterviewQuestion
-from app.models.roadmap import Roadmap
+from app.models.roadmap import RoadmapEnrolment
 from app.schemas.exam import MockHistoryItem
 from app.models.subject import SubjectKind
 from app.repositories.question_repository import QuestionRepository
@@ -20,6 +20,7 @@ from app.repositories.subject_repository import SubjectRepository
 from app.schemas.content_pack import SubjectContentPackResponse
 from app.schemas.subject import (
     SubjectCreate,
+    SubjectDeletePreview,
     SubjectDeleteRequest,
     SubjectDeleteResult,
     SubjectUpdate,
@@ -208,9 +209,10 @@ def _with_readiness(db: Session, repo: SubjectRepository, subject) -> "SubjectWi
 
 
 def _roadmap_count(db: Session, subject) -> int:
+    """How many roadmaps this Track is working through: its active enrolments."""
     return (
-        db.query(func.count(Roadmap.id))
-        .filter(Roadmap.subject_id == subject.id, Roadmap.is_archived.is_(False))
+        db.query(func.count(RoadmapEnrolment.id))
+        .filter(RoadmapEnrolment.subject_id == subject.id, RoadmapEnrolment.archived_at.is_(None))
         .scalar()
     ) or 0
 
@@ -283,15 +285,23 @@ def update_subject(subject_id: int, req: SubjectUpdate, db: Session = Depends(ge
     return _with_readiness(db, service.repo, subject)
 
 
+@router.get("/{subject_id}/delete-preview", response_model=SubjectDeletePreview)
+def preview_subject_delete(subject_id: int, db: Session = Depends(get_db)):
+    """What deleting this preparation would remove and unlink, with counts, and the
+    `preview_token` the delete must send back (decision 22). Changes nothing."""
+    return SubjectService(db).delete_preview(subject_id)
+
+
 @router.delete("/{subject_id}", response_model=SubjectDeleteResult)
 def delete_subject(
     subject_id: int, req: SubjectDeleteRequest, db: Session = Depends(get_db)
 ):
-    """Destroy a preparation, its questions and its exam evidence.
+    """Destroy a preparation, its questions, its exam evidence and its roadmap
+    enrolments (with their progress, demonstrations, reads and private sections).
 
-    Irreversible, and this application has no backup mechanism, so `confirm_name`
-    must equal the preparation's name exactly. A mismatch deletes nothing and
-    returns 400.
+    Irreversible, so `confirm_name` must equal the preparation's name exactly (a
+    mismatch deletes nothing: 400), and `preview_token` must match what deleting
+    would remove now (if anything changed since the preview: 409, nothing deleted).
 
     Archiving (`PUT` with `is_archived: true`) is the reversible option and keeps
     everything.
@@ -299,7 +309,7 @@ def delete_subject(
     The response reports every count -- deleted and merely unlinked -- so the
     surface can say what actually happened rather than repeating what it promised.
     """
-    return SubjectService(db).delete(subject_id, req.confirm_name)
+    return SubjectService(db).delete(subject_id, req.confirm_name, req.preview_token)
 
 
 @router.get("/{subject_id}/mocks", response_model=List[MockHistoryItem])

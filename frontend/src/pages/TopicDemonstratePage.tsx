@@ -82,7 +82,7 @@ export const TopicDemonstratePage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const fromStudyLibrary = (location.state as { from?: string } | null)?.from === '/learn'
     || searchParams.get('from') === 'learn';
-  const { preparations } = usePreparation();
+  const { preparations, selectedId } = usePreparation();
 
   const [roadmap, setRoadmap] = useState<RoadmapDetail | null>(null);
   const [history, setHistory] = useState<TopicDemonstration[]>([]);
@@ -97,10 +97,17 @@ export const TopicDemonstratePage: React.FC = () => {
 
   useEffect(() => {
     setLoadError(null);
-    Promise.all([getRoadmap(rid), getTopicDemonstrations(rid, tid).catch(() => [] as TopicDemonstration[])])
-      .then(([detail, demos]) => { setRoadmap(detail); setHistory(demos); })
+    // As the picked preparation sees it: a demonstration is recorded in its enrolment.
+    getRoadmap(rid, selectedId)
+      .then(async (detail) => {
+        const demos = detail.enrolment_id != null
+          ? await getTopicDemonstrations(rid, detail.enrolment_id, tid, selectedId).catch(() => [] as TopicDemonstration[])
+          : [];
+        setRoadmap(detail);
+        setHistory(demos);
+      })
       .catch((err) => setLoadError(loadFailed('Could not load this topic', err)));
-  }, [rid, tid, loadAttempt]);
+  }, [rid, tid, selectedId, loadAttempt]);
 
   const found = useMemo(() => {
     if (!roadmap) return null;
@@ -111,9 +118,14 @@ export const TopicDemonstratePage: React.FC = () => {
     return null;
   }, [roadmap, tid]);
 
-  // Questions are looked for only in the roadmap's own preparation, by the
-  // topic's most specific word, then held to the two-word rule above.
-  const subjectId = roadmap?.subject_id ?? null;
+  // Questions are looked for only in the picked preparation, and only when the roadmap
+  // is its own (associated with it), by the topic's most specific word, then held to the
+  // two-word rule above.
+  const subjectId = roadmap && selectedId != null && (roadmap.associated_subject_ids ?? []).includes(selectedId)
+    ? selectedId
+    : null;
+  // Recorded only in the picked preparation's active enrolment.
+  const enrolmentId = roadmap?.status_here === 'active' ? roadmap.enrolment_id ?? null : null;
   const title = found?.topic.title ?? null;
   useEffect(() => {
     setRelated(null);
@@ -130,10 +142,11 @@ export const TopicDemonstratePage: React.FC = () => {
   }, [subjectId, title]);
 
   const grade = async (selfGrade: DemonstrationGrade) => {
+    if (enrolmentId == null) return;
     setSaving(selfGrade);
     setSaveError(null);
     try {
-      await demonstrateTopic(rid, tid, answer, selfGrade);
+      await demonstrateTopic(rid, enrolmentId, tid, answer, selfGrade, selectedId);
       navigate(`/roadmaps/${rid}/topics/${tid}`);
     } catch (err) {
       setSaveError(apiErrorMessage(err, 'Could not save the demonstration. Nothing was recorded.'));
@@ -235,7 +248,7 @@ export const TopicDemonstratePage: React.FC = () => {
         )}
       />
 
-      <RoadmapOwnerNotice ownerId={roadmap.subject_id} />
+      <RoadmapOwnerNotice roadmap={roadmap} onChanged={() => setLoadAttempt((n) => n + 1)} />
 
       <Section>
         <Grid template="minmax(0,1.4fr) minmax(0,1fr)" sx={{ alignItems: 'start' }}>
@@ -290,13 +303,13 @@ export const TopicDemonstratePage: React.FC = () => {
                 <Eyebrow sx={{ mt: '18px' }}>Can you meet the criterion unprompted?</Eyebrow>
                 {saveError && <Alert severity="error" sx={{ mt: 1.5 }}>{saveError}</Alert>}
                 <Actions sx={{ mt: '10px' }}>
-                  <Button variant="outlined" disabled={saving !== null} onClick={() => void grade('not_yet')}>
+                  <Button variant="outlined" disabled={enrolmentId == null || saving !== null} onClick={() => void grade('not_yet')}>
                     {saving === 'not_yet' ? 'Saving…' : 'Not yet — back tomorrow'}
                   </Button>
-                  <Button variant="contained" disabled={saving !== null} onClick={() => void grade('partial')}>
+                  <Button variant="contained" disabled={enrolmentId == null || saving !== null} onClick={() => void grade('partial')}>
                     {saving === 'partial' ? 'Saving…' : 'Partially — recheck soon'}
                   </Button>
-                  <Button variant="contained" color="ink" disabled={saving !== null} onClick={() => void grade('yes')}>
+                  <Button variant="contained" color="ink" disabled={enrolmentId == null || saving !== null} onClick={() => void grade('yes')}>
                     {saving === 'yes' ? 'Saving…' : 'Yes, unprompted — complete it'}
                   </Button>
                 </Actions>

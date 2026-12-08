@@ -41,7 +41,7 @@ vi.mock('../services/api', () => ({
   getOtherPreparation: (...a: any[]) => mockGetOther(...a),
   getFocusTopics: (...a: any[]) => mockGetFocus(...a),
   getReviewCounts: (...a: any[]) => mockReviewCounts(...a),
-  getRoadmaps: () => Promise.resolve([]),
+  getScopedRoadmaps: () => Promise.resolve([]),
   // This suite renders Home to compare it with Practice; the goals are not what
   // it is comparing, so they are simply unavailable here.
   getDailyGoals: () => Promise.reject(new Error('not under test')),

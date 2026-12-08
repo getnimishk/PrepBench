@@ -21,6 +21,8 @@ async function adfRoadmap(request: APIRequestContext, sid: number | null): Promi
   const made = await request.post('/api/v1/roadmaps/import/confirm', {
     data: {
       title, source_filename: 'ADF_Master_Roadmap.xlsx',
+      // Imported in the preparation: associated with it and started there (Domains, phase B).
+      ...(sid !== null ? { subject_id: sid } : {}),
       topics: [
         { title: 'Watermark Patterns', phase_name: '4. Incremental loads', success_criteria: 'Explain a watermark unprompted.' },
         { title: 'A topic no chapter covers', phase_name: '4. Incremental loads' },
@@ -29,7 +31,6 @@ async function adfRoadmap(request: APIRequestContext, sid: number | null): Promi
   });
   expect(made.status(), await made.text()).toBe(201);
   const rid = (await made.json()).roadmap_id as number;
-  if (sid !== null) expect((await request.put(`/api/v1/roadmaps/${rid}`, { data: { subject_id: sid } })).status()).toBe(200);
   const detail = await (await request.get(`/api/v1/roadmaps/${rid}`)).json();
   const tid = detail.phases[0].topics.find((t: { title: string }) => t.title === 'Watermark Patterns').id as number;
   return { rid, tid, title };
@@ -75,7 +76,7 @@ test('a topic links to its chapters, scenarios and experiments, shows its own ev
   const evidence = page.getByRole('region', { name: 'Evidence for this topic' });
   await expect(evidence.getByRole('link', { name: /Watermark & Transient Failure/ })).toHaveCount(1);
   await expect(page.getByRole('heading', { level: 2, name: 'Not started' })).toBeVisible();
-  const topic = await (await request.get(`/api/v1/roadmaps/${rid}`)).json();
+  const topic = await (await request.get(`/api/v1/roadmaps/${rid}`, { params: { subject_id: mine.id } })).json();
   expect(topic.phases[0].topics.find((t: { id: number }) => t.id === tid).status).toBe('not_started');
 
   // A refresh keeps it; a topic no chapter covers links nothing, never by its position.
@@ -130,10 +131,14 @@ test('a roadmap belongs to a preparation only by a confirmed link, and unlinking
 
   await page.getByRole('button', { name: `Unlink ${title} from ${prep.name}` }).click();
   await page.getByRole('dialog', { name: 'Unlink this roadmap?' }).getByRole('button', { name: 'Unlink' }).click();
-  const unlinked = page.getByRole('region', { name: 'Not linked to a preparation' });
-  await expect(unlinked.getByRole('link', { name: title, exact: true })).toBeVisible();
-  expect(await count()).toBe(0);
   await expect(page.getByText(`${prep.name} has no roadmap yet`, { exact: false })).toBeVisible();
+  expect(await count()).toBe(0);
+  // Its progress here is kept, stopped: it waits under the archived roadmaps, to restore.
+  const archived = page.getByRole('region', { name: 'Archived roadmaps' });
+  await archived.getByRole('button', { name: 'Show archived roadmaps' }).click();
+  await archived.getByRole('button', { name: `Restore ${title}` }).click();
+  await expect(page.getByRole('link', { name: title, exact: true })).toBeVisible();
+  expect(await count()).toBe(1);
 });
 
 test('the topic page and roadmap list pass axe in both themes and fit a 390px phone', async ({ page, request }) => {
@@ -188,7 +193,8 @@ test('an archived roadmap can be restored from the Roadmaps page, with its prepa
   await expect(page.getByRole('link', { name: title, exact: true })).toBeVisible();
   await expect(archived.getByText(title)).toHaveCount(0);
   expect(await count()).toBe(1);
-  const detail = await (await request.get(`/api/v1/roadmaps/${rid}`)).json();
-  expect(detail.is_archived).toBe(false);
-  expect(detail.subject_id).toBe(prep.id);
+  // Restored with its own progress: started again in this preparation, still linked to it.
+  const detail = await (await request.get(`/api/v1/roadmaps/${rid}`, { params: { subject_id: prep.id } })).json();
+  expect(detail.status_here).toBe('active');
+  expect(detail.associated_subject_ids).toEqual([prep.id]);
 });

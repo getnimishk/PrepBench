@@ -34,6 +34,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
+from tests.roadmap_helpers import delete_subject
 
 client = TestClient(app)
 
@@ -298,7 +299,7 @@ def test_a_deleted_preparations_reused_id_does_not_inherit_its_attempts():
     assert _open(uid, old, "adf.lab.watermark").status_code == 201
     assert _patch(uid, old, {"prediction": "secret-prediction"}).status_code == 200
     name = client.get(f"/api/v1/subjects/{old}").json()["name"]
-    deleted = client.request("DELETE", f"/api/v1/subjects/{old}", json={"confirm_name": name})
+    deleted = delete_subject(client, old, name)
     assert deleted.status_code == 200, deleted.text
 
     orphan = _get(uid, None).json()

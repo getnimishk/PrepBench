@@ -125,7 +125,7 @@ test('three preparations keep their own evidence on every screen, and the first 
   expect((await request.post(`/api/v1/exams/${drillId}/finish`)).status()).toBe(200);
 
   // A roadmap each; only alpha's topic is demonstrated.
-  const roadmaps: Record<number, { id: number; title: string; topicId: number }> = {};
+  const roadmaps: Record<number, { id: number; enrolmentId: number; title: string; topicId: number }> = {};
   for (const p of [alpha, beta, skill]) {
     const title = `${p.name} roadmap`;
     const roadmap = await (await request.post('/api/v1/roadmaps', { data: { title, subject_id: p.id } })).json();
@@ -133,11 +133,11 @@ test('three preparations keep their own evidence on every screen, and the first 
     const topic = await (await request.post(`/api/v1/roadmaps/${roadmap.id}/topics`, {
       data: { phase_id: phase.id, title: `${p.name} topic`, success_criteria: 'Explain it.' },
     })).json();
-    roadmaps[p.id] = { id: roadmap.id, title, topicId: topic.id };
+    roadmaps[p.id] = { id: roadmap.id, enrolmentId: roadmap.enrolment_id, title, topicId: topic.id };
   }
   const demonstrated = await request.post(
-    `/api/v1/roadmaps/${roadmaps[alpha.id].id}/topics/${roadmaps[alpha.id].topicId}/demonstrations`,
-    { data: { response_text: 'Explained, unprompted.', self_grade: 'yes' } },
+    `/api/v1/roadmaps/${roadmaps[alpha.id].id}/enrolments/${roadmaps[alpha.id].enrolmentId}/topics/${roadmaps[alpha.id].topicId}/demonstrations`,
+    { params: { subject_id: alpha.id }, data: { response_text: 'Explained, unprompted.', self_grade: 'yes' } },
   );
   expect(demonstrated.status(), await demonstrated.text()).toBeLessThan(300);
 
@@ -145,7 +145,8 @@ test('three preparations keep their own evidence on every screen, and the first 
   const owned = (sql: string, id: number) => (dbRow<{ n: number }>(sql, id)?.n ?? 0);
   for (const p of [alpha, beta, skill]) {
     expect(owned('SELECT COUNT(*) AS n FROM questions WHERE subject_id = ?', p.id)).toBe(3);
-    expect(owned('SELECT COUNT(*) AS n FROM roadmaps WHERE subject_id = ?', p.id)).toBe(1);
+    expect(owned('SELECT COUNT(*) AS n FROM roadmap_associations WHERE subject_id = ?', p.id)).toBe(1);
+    expect(owned('SELECT COUNT(*) AS n FROM roadmap_enrolments WHERE subject_id = ? AND archived_at IS NULL', p.id)).toBe(1);
     expect(owned(`SELECT COUNT(*) AS n FROM exam_sessions WHERE subject_id = ? AND UPPER(status) = 'COMPLETED'`, p.id)).toBe(1);
     // Every answer in a preparation's sessions is to that preparation's own questions.
     expect(owned(
@@ -157,8 +158,8 @@ test('three preparations keep their own evidence on every screen, and the first 
   // Evidence: the one demonstration belongs to alpha's topic, and no one else's.
   for (const p of [alpha, beta, skill]) {
     expect(owned(
-      `SELECT COUNT(*) AS n FROM topic_demonstrations d JOIN roadmap_topics tp ON tp.id = d.topic_id
-         JOIN roadmaps r ON r.id = tp.roadmap_id WHERE r.subject_id = ?`, p.id,
+      `SELECT COUNT(*) AS n FROM topic_demonstrations d JOIN roadmap_enrolments e ON e.id = d.enrolment_id
+         WHERE e.subject_id = ?`, p.id,
     )).toBe(p.id === alpha.id ? 1 : 0);
   }
 

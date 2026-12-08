@@ -116,28 +116,56 @@ class SubjectDeleteRequest(BaseModel):
     """Typing the name is the confirmation, as the prototype specifies.
 
     A destructive, irreversible action reached by one click is a destructive
-    action that happens by accident.
+    action that happens by accident. `preview_token` is the token from
+    `GET /subjects/{id}/delete-preview`: the delete goes ahead only if what it
+    would remove is still exactly what the learner was shown (decision 22).
     """
 
     confirm_name: str = Field(min_length=1)
+    preview_token: str = Field(min_length=1)
 
 
-class SubjectDeleteResult(BaseModel):
+class SubjectDeleteCounts(BaseModel):
+    """What deleting a Track removes and unlinks (Domains spec §6.6, decision 22).
+
+    Deleted: its questions and mocks; every roadmap enrolment it has, active or
+    archived, with the progress, demonstrations, section reads and private
+    sections on them; its pinned guides. Unlinked, and kept: its learning attempts
+    and Say-it answers. Roadmap definitions, shared sections and reference sheets
+    are never deleted, and other contexts' enrolments are untouched.
+    """
+
+    questions: int
+    exam_sessions: int
+    enrolments_active: int
+    enrolments_archived: int
+    topics_in_progress: int
+    topics_completed: int
+    demonstrations: int
+    section_reads: int
+    private_sections: int
+    pins: int
+    learning_attempts_unlinked: int
+    interview_questions_unlinked: int
+
+
+class SubjectDeletePreview(SubjectDeleteCounts):
+    """The counts the delete confirmation lists, and the token that pins them."""
+
+    subject_id: int
+    subject_name: str
+    preview_token: str
+
+
+class SubjectDeleteResult(SubjectDeleteCounts):
     """What was actually destroyed, and what was only unlinked.
 
-    Returned so a surface can report the truth rather than a rehearsed sentence.
-    The prototype's danger zone promises "permanently removes N questions, M
-    mocks and all review state"; these are those numbers, after the fact.
+    Returned so a surface can report the truth rather than a rehearsed sentence:
+    the same counts the preview listed, after the fact.
     """
 
     deleted_subject_id: int
     deleted_subject_name: str
-    questions_deleted: int
-    exam_sessions_deleted: int
-    roadmaps_unlinked: int
-    learning_attempts_unlinked: int
-
-    model_config = ConfigDict(from_attributes=True)
 
 
 class SubjectCreateResult(BaseModel):

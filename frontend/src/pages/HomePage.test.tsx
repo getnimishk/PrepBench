@@ -23,7 +23,7 @@ vi.mock('../services/api', () => ({
   getOtherPreparation: (...a: any[]) => mockGetOther(...a),
   getFocusTopics: (...a: any[]) => mockGetFocus(...a),
   getDailyGoals: (...a: any[]) => mockGetGoals(...a),
-  getRoadmaps: (...a: any[]) => mockGetRoadmaps(...a),
+  getScopedRoadmaps: (...a: any[]) => mockGetRoadmaps(...a),
 }));
 
 /**

@@ -45,7 +45,9 @@ from app.models.option import QuestionOption  # noqa: E402
 from app.models.exam_session import ExamSession, ExamMode, ExamStatus  # noqa: E402
 from app.models.exam_answer import ExamAnswer, ConfidenceLevel  # noqa: E402
 from app.models.spaced_repetition import SpacedRepetition  # noqa: E402
-from app.models.roadmap import Roadmap, RoadmapPhase, RoadmapTopic  # noqa: E402
+from app.models.roadmap import (  # noqa: E402
+    Roadmap, RoadmapAssociation, RoadmapEnrolment, RoadmapPhase, RoadmapTopic,
+)
 from app.models.practice_recording import PracticeRecording  # noqa: E402
 from app.models.recording_analysis import RecordingAnalysis  # noqa: E402
 from app.models.subject import Subject  # noqa: E402
@@ -132,8 +134,12 @@ def seed(client: TestClient) -> dict:
             for i, q in enumerate(questions[:3000])
         ])
 
-        roadmap = Roadmap(title="Heavy roadmap", subject_id=psm.id)
+        roadmap = Roadmap(title="Heavy roadmap")
         db.add(roadmap)
+        db.flush()
+        db.add(RoadmapAssociation(roadmap_id=roadmap.id, subject_id=psm.id))
+        enrolment = RoadmapEnrolment(roadmap_id=roadmap.id, subject_id=psm.id, weekly_hours_budget=10)
+        db.add(enrolment)
         db.flush()
         for p in range(20):
             phase = RoadmapPhase(roadmap_id=roadmap.id, name=f"Phase {p}", order_index=p)
@@ -157,7 +163,7 @@ def seed(client: TestClient) -> dict:
         ])
         db.commit()
         took = time.perf_counter() - started
-        return {"subject_id": psm.id, "roadmap_id": roadmap.id, "recording_id": recordings[0].id,
+        return {"subject_id": psm.id, "roadmap_id": roadmap.id, "enrolment_id": enrolment.id, "recording_id": recordings[0].id,
                 "domain": DOMAINS[0], "seconds": round(took, 1)}
     finally:
         db.close()
@@ -181,7 +187,7 @@ def measure(client: TestClient, method: str, url: str, runs: int = 5, **kwargs) 
 def main() -> int:
     with TestClient(app) as client:
         info = seed(client)
-        sid, rid = info["subject_id"], info["roadmap_id"]
+        sid, rid, eid = info["subject_id"], info["roadmap_id"], info["enrolment_id"]
         print(f"Seeded in {info['seconds']}s into {TMP}")
 
         csv_rows = ["text,question_type,difficulty,domain,topic,certification,explanation,option_1,option_1_correct,option_2,option_2_correct"]
@@ -208,9 +214,9 @@ def main() -> int:
             ("Review queue", 500, "GET", f"/api/v1/review/queue?subject_id={sid}", {}),
             ("Spaced deck", 500, "GET", f"/api/v1/spaced/deck?subject_id={sid}", {}),
             ("Notifications", 500, "GET", "/api/v1/notifications", {}),
-            ("Roadmap list", 300, "GET", "/api/v1/roadmaps", {}),
-            ("Roadmap, 400 topics", 500, "GET", f"/api/v1/roadmaps/{rid}", {}),
-            ("Roadmap schedule, 400 topics", 500, "GET", f"/api/v1/roadmaps/{rid}/schedule", {}),
+            ("Roadmap list", 300, "GET", f"/api/v1/roadmaps?subject_id={sid}", {}),
+            ("Roadmap, 400 topics", 500, "GET", f"/api/v1/roadmaps/{rid}?subject_id={sid}", {}),
+            ("Roadmap schedule, 400 topics", 500, "GET", f"/api/v1/roadmaps/{rid}/enrolments/{eid}/schedule?subject_id={sid}", {}),
             ("Recordings, 50 per page", 300, "GET", "/api/v1/recordings?limit=50", {}),
             ("Transcript (20,000 characters)", 300, "GET", f"/api/v1/recordings/{info['recording_id']}/analysis", {}),
             ("Storage report", 500, "GET", "/api/v1/system/storage", {}),

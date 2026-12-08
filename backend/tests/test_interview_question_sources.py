@@ -21,6 +21,7 @@ import pytest
 from sqlalchemy import create_engine, text
 
 from app.core.database import Base, register_sqlite_pragmas
+from tests.roadmap_helpers import delete_subject
 
 
 # ---- the migration ---------------------------------------------------------
@@ -273,9 +274,7 @@ def test_deleting_the_skill_keeps_the_question_and_drops_the_link(client):
     skill = _skill(client)
     saved = _save(client, subject_id=skill["id"]).json()["question"]
 
-    res = client.request(
-        "DELETE", f"/api/v1/subjects/{skill['id']}", json={"confirm_name": skill["name"]},
-    )
+    res = delete_subject(client, skill["id"], skill["name"])
     assert res.status_code == 200, res.text
 
     kept = client.get(f"/api/v1/interview-questions/{saved['id']}").json()
