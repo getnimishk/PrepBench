@@ -28,7 +28,7 @@ from app.models.exam_answer import ConfidenceLevel
 from app.models.llm_config import LLMTaskBinding
 from app.models.recording_analysis import RecordingAnalysis
 from app.models.spaced_repetition import SpacedRepetition
-from app.models.subject_content_pack import SubjectContentPack
+from app.models.context_pack_pin import ContextPackPin
 from tests.conftest import TestingSessionLocal
 
 client = TestClient(app)
@@ -196,7 +196,7 @@ def test_a_double_attached_pack_is_already_attached_not_a_500(db, monkeypatch):
     monkeypatch.setattr(content_pack_service, "_attached", misses_once)
     with pytest.raises(ConflictException, match="already has"):
         content_pack_service.attach(db, subject_id, "adf")
-    assert db.query(SubjectContentPack).filter_by(subject_id=subject_id, pack_id="adf").count() == 1
+    assert db.query(ContextPackPin).filter_by(subject_id=subject_id, pack_id="adf").count() == 1
 
 
 def test_two_preparations_created_at_once_with_one_name_get_a_conflict_not_a_500(db, monkeypatch):

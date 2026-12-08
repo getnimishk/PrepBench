@@ -31,6 +31,7 @@ from sqlalchemy.orm import Session
 from app.core.exceptions import ConflictException, InvalidExamStateException, ResourceNotFoundException
 from app.models.learning_attempt import LearningAttempt
 from app.repositories.learning_attempt_repository import LearningAttemptRepository
+from app.services.context_resolver import ContextRef, owns
 from app.schemas.learning import (
     LearningAttemptCreate,
     LearningAttemptResponse,
@@ -279,7 +280,9 @@ class LearningService:
         """A create for a uid that is already stored: the same attempt arriving
         again is answered with it; a uid another preparation holds is refused,
         with nothing of that attempt in the reply."""
-        if existing.subject_id != subject_id:
+        # By owner, not by subject_id alone: a Domain's attempt has no subject_id, and
+        # it is not "no preparation's" (Domains spec §5).
+        if not owns(ContextRef.track(subject_id), existing):
             raise ConflictException(
                 "This attempt id is already in use by another preparation's attempt. Open it "
                 "under a different id."

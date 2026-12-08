@@ -28,6 +28,7 @@ from datetime import datetime, UTC
 from sqlalchemy import (
     Column, Integer, String, Boolean, DateTime, JSON, ForeignKey, Text
 )
+from app.core.context_triggers import attach_to_create_all
 from app.core.database import Base
 
 
@@ -54,6 +55,17 @@ class LearningAttempt(Base):
     subject_id = Column(
         Integer,
         ForeignKey("subjects.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+
+    # A Domain's own attempt (Domains spec v1.0 §4.3). At most one of the two is set
+    # (triggers, app/core/context_triggers.py); neither means "no context", never
+    # "a Domain". RESTRICT: a Domain with attempts is tombstoned, never hard-deleted,
+    # so its attempts keep pointing at it.
+    learning_domain_id = Column(
+        Integer,
+        ForeignKey("learning_domains.id", ondelete="RESTRICT"),
         nullable=True,
         index=True,
     )
@@ -113,3 +125,6 @@ class LearningAttempt(Base):
     updated_at = Column(
         DateTime, nullable=False, default=_utc_now_naive, onupdate=_utc_now_naive
     )
+
+
+attach_to_create_all(LearningAttempt.__table__)

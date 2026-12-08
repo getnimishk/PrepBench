@@ -19,6 +19,7 @@ from app.core.exceptions import InvalidExamStateException, ResourceNotFoundExcep
 from app.models.interview_question import InterviewQuestion, InterviewRoundType
 from app.models.interview_session import InterviewSession
 from app.models.practice_recording import PracticeRecording
+from app.services.context_resolver import ContextRef, may_see, owned_by, owner_of, shared_or_owned_by
 from app.services.interview_question_service import ROUND_TYPE_LABELS, practice_counts
 from app.services.interview_rounds import rule_for
 from app.services.recording_analysis_service import RecordingAnalysisService
@@ -55,12 +56,7 @@ class InterviewSessionService:
             if self.db.get(Subject, subject_id) is None:
                 raise ResourceNotFoundException("Subject", subject_id)
         query = self.db.query(InterviewQuestion).filter(InterviewQuestion.round_type == round_type)
-        if subject_id is None:
-            query = query.filter(InterviewQuestion.subject_id.is_(None))
-        else:
-            query = query.filter(
-                InterviewQuestion.subject_id.is_(None) | (InterviewQuestion.subject_id == subject_id)
-            )
+        query = query.filter(shared_or_owned_by(InterviewQuestion, ContextRef.track(subject_id)))
         if category:
             query = query.filter(InterviewQuestion.category == category)
         questions = query.order_by(InterviewQuestion.id.asc()).all()
@@ -143,12 +139,15 @@ class InterviewSessionService:
         if session is None:
             raise ResourceNotFoundException("InterviewSession", session_id)
         ids = list(session.question_ids or [])
-        owners = {
-            owner for (owner,) in self.db.query(InterviewQuestion.subject_id)
-            .filter(InterviewQuestion.id.in_(ids), InterviewQuestion.subject_id.is_not(None))
-            .distinct()
-        } if ids else set()
-        if owners and subject_id not in owners:
+        # Owners are Tracks or Domains: a session holding a Domain's question is that
+        # Domain's, never the shared library's (Domains spec §5).
+        found = (
+            self.db.query(InterviewQuestion)
+            .filter(InterviewQuestion.id.in_(ids), ~owned_by(InterviewQuestion, None))
+            .all()
+        ) if ids else []
+        owners = {owner_of(q) for q in found}
+        if owners and ContextRef.track(subject_id) not in owners:
             raise ResourceNotFoundException("InterviewSession", session_id)
         return session
 
@@ -158,7 +157,8 @@ class InterviewSessionService:
         if not ids:
             return {}
         found = self.db.query(InterviewQuestion).filter(InterviewQuestion.id.in_(ids)).all()
-        return {q.id: q for q in found if q.subject_id is None or q.subject_id == subject_id}
+        scope = ContextRef.track(subject_id)
+        return {q.id: q for q in found if may_see(scope, q)}
 
     def get(self, session_id: int, subject_id: Optional[int] = None) -> dict:
         session = self.reachable_session(session_id, subject_id)

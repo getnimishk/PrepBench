@@ -8,6 +8,7 @@ from typing import List, Optional
 from sqlalchemy.orm import Session
 
 from app.models.learning_attempt import LearningAttempt
+from app.services.context_resolver import ContextRef, owned_by
 
 
 class LearningAttemptRepository:
@@ -23,12 +24,9 @@ class LearningAttemptRepository:
 
     @staticmethod
     def _owned_by(subject_id: Optional[int]):
-        """This preparation's attempts -- or, with no preparation, those with none."""
-        return (
-            LearningAttempt.subject_id.is_(None)
-            if subject_id is None
-            else LearningAttempt.subject_id == subject_id
-        )
+        """This preparation's attempts -- or, with no preparation, those with none:
+        no Track and no Domain (Domains spec §5; "no context" is never a Domain)."""
+        return owned_by(LearningAttempt, ContextRef.track(subject_id))
 
     def get_in_scope(self, attempt_uid: str, subject_id: Optional[int]) -> Optional[LearningAttempt]:
         """The attempt only if it is this preparation's -- or, with no preparation,
@@ -70,11 +68,7 @@ class LearningAttemptRepository:
         # A preparation's attempts, or -- with none given -- the attempts that belong to
         # no preparation (the Chart Sandbox's). Never every preparation's (Phase 8): the
         # same rule as reading one attempt by uid, Workspace and Evidence.
-        query = self.db.query(LearningAttempt)
-        if subject_id is not None:
-            query = query.filter(LearningAttempt.subject_id == subject_id)
-        else:
-            query = query.filter(LearningAttempt.subject_id.is_(None))
+        query = self.db.query(LearningAttempt).filter(self._owned_by(subject_id))
         if concept_id:
             query = query.filter(LearningAttempt.concept_id == concept_id)
         return (

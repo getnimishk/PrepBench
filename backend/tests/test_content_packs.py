@@ -703,12 +703,12 @@ def test_delete_subject_removes_pack_link_via_cascade():
     assert resp.status_code == 200, resp.text
 
     from tests.conftest import TestingSessionLocal
-    from app.models.subject_content_pack import SubjectContentPack
+    from app.models.context_pack_pin import ContextPackPin
     db = TestingSessionLocal()
     try:
         remaining = (
-            db.query(SubjectContentPack)
-            .filter(SubjectContentPack.subject_id == subject_id)
+            db.query(ContextPackPin)
+            .filter(ContextPackPin.subject_id == subject_id)
             .count()
         )
         assert remaining == 0
@@ -772,14 +772,14 @@ def test_every_published_version_is_its_own_file_and_the_newest_is_the_default()
 
 
 def test_a_skill_pinned_at_version_one_keeps_it_until_the_learner_upgrades():
-    from app.models.subject_content_pack import SubjectContentPack
+    from app.models.context_pack_pin import ContextPackPin
     from tests.conftest import TestingSessionLocal
 
     subject_id = _make_skill()
     client.post(f"/api/v1/subjects/{subject_id}/content-packs", json={"pack_id": "adf"})
     session = TestingSessionLocal()
     try:
-        link = session.query(SubjectContentPack).filter(SubjectContentPack.subject_id == subject_id).one()
+        link = session.query(ContextPackPin).filter(ContextPackPin.subject_id == subject_id).one()
         link.pack_version = 1
         session.commit()
     finally:

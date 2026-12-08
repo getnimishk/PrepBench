@@ -6,6 +6,7 @@ from typing import List, Optional
 from sqlalchemy.orm import Session
 from sqlalchemy import or_, func
 from app.models.interview_question import InterviewQuestion
+from app.services.context_resolver import ContextRef, may_see, owned_by
 from app.schemas.interview_question import InterviewQuestionCreate, InterviewQuestionFilter, InterviewQuestionUpdate
 
 
@@ -23,9 +24,9 @@ class InterviewQuestionRepository:
         q = self.get_by_id(question_id)
         if q is None:
             return None
-        if q.subject_id is None or (subject_id is not None and q.subject_id == subject_id):
-            return q
-        return None
+        # Shared means no Track and no Domain: a Domain's question is never the shared
+        # library's (Domains spec §5).
+        return q if may_see(ContextRef.track(subject_id), q) else None
 
     def _apply_filters(self, query, filter_params: Optional[InterviewQuestionFilter]):
         if not filter_params:
@@ -37,10 +38,7 @@ class InterviewQuestionRepository:
         # A preparation's own questions, or -- with none given -- the shared library: the
         # questions that belong to no preparation. Never every preparation's (Phase 8): a
         # question ADF saved from a scenario is ADF's, not PSM I's or System Design's.
-        if filter_params.subject_id is not None:
-            query = query.filter(InterviewQuestion.subject_id == filter_params.subject_id)
-        else:
-            query = query.filter(InterviewQuestion.subject_id.is_(None))
+        query = query.filter(owned_by(InterviewQuestion, ContextRef.track(filter_params.subject_id)))
         if filter_params.source_ref:
             query = query.filter(InterviewQuestion.source_ref == filter_params.source_ref)
         if filter_params.keyword:
@@ -54,8 +52,7 @@ class InterviewQuestionRepository:
     def get_by_source(self, source_ref: str, subject_id: Optional[int]) -> Optional[InterviewQuestion]:
         return self.db.query(InterviewQuestion).filter(
             InterviewQuestion.source_ref == source_ref,
-            InterviewQuestion.subject_id.is_(None) if subject_id is None
-            else InterviewQuestion.subject_id == subject_id,
+            owned_by(InterviewQuestion, ContextRef.track(subject_id)),
         ).first()
 
     def get_all(self, skip: int = 0, limit: int = 100, filter_params: Optional[InterviewQuestionFilter] = None) -> List[InterviewQuestion]:
