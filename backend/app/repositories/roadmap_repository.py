@@ -15,20 +15,10 @@ class RoadmapRepository:
 
     # ------------------------------------------------------------ roadmaps
 
-    def list_roadmaps(
-        self,
-        include_archived: bool = False,
-        subject_id: Optional[int] = None,
-        unassigned: bool = False,
-    ) -> List[Roadmap]:
-        query = self.db.query(Roadmap)
-        if not include_archived:
-            query = query.filter(Roadmap.is_archived.is_(False))
-        if unassigned:
-            query = query.filter(Roadmap.subject_id.is_(None))
-        elif subject_id is not None:
-            query = query.filter(Roadmap.subject_id == subject_id)
-        return query.order_by(Roadmap.created_at.desc(), Roadmap.id.desc()).all()
+    def list_roadmaps(self) -> List[Roadmap]:
+        """Every definition, newest first. Which ones a context sees, and what each
+        is to it, is the service's (associations and enrolments, Domains spec §6.3)."""
+        return self.db.query(Roadmap).order_by(Roadmap.created_at.desc(), Roadmap.id.desc()).all()
 
     def get_roadmap(self, roadmap_id: int) -> Optional[Roadmap]:
         """
@@ -173,17 +163,18 @@ class RoadmapRepository:
     def get_resource(self, resource_id: int) -> Optional[RoadmapResource]:
         return self.db.get(RoadmapResource, resource_id)
 
-    def list_reference_sheets(self, subject_id: int) -> list:
-        """(resource_id, title, roadmap_id, roadmap_title) of one preparation's
-        reference sheets. Columns only -- the rows are not needed to list them."""
+    def list_reference_sheets(self, roadmap_ids: List[int]) -> list:
+        """(resource_id, title, roadmap_id, roadmap_title) of these roadmaps' reference
+        sheets. Columns only -- the rows are not needed to list them."""
+        if not roadmap_ids:
+            return []
         return (
             self.db.query(
                 RoadmapResource.id, RoadmapResource.title, Roadmap.id, Roadmap.title,
             )
             .join(Roadmap, Roadmap.id == RoadmapResource.roadmap_id)
             .filter(
-                Roadmap.subject_id == subject_id,
-                Roadmap.is_archived.is_(False),
+                Roadmap.id.in_(roadmap_ids),
                 RoadmapResource.purpose == "reference",
             )
             .order_by(Roadmap.created_at.desc(), Roadmap.id.desc(),

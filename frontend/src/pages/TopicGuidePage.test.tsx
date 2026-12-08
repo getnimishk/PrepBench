@@ -11,7 +11,12 @@ import { TopicGuidePage } from './TopicGuidePage';
 
 const api = {
   getRoadmap: vi.fn(), getTopicGuide: vi.fn(), updateTopicGuideSection: vi.fn(), addTopicGuideSection: vi.fn(),
+  shareTopicGuideSection: vi.fn(), setTopicGuideSectionRead: vi.fn(),
 };
+let selectedId: number | null = null;
+vi.mock('../context/PreparationContext', () => ({
+  usePreparation: () => ({ selectedId, preparations: [{ id: 6, name: 'ADF' }] }),
+}));
 vi.mock('../services/api', () => ({
   getRoadmap: (...a: unknown[]) => api.getRoadmap(...a),
   getTopicGuide: (...a: unknown[]) => api.getTopicGuide(...a),
@@ -19,7 +24,8 @@ vi.mock('../services/api', () => ({
   addTopicGuideSection: (...a: unknown[]) => api.addTopicGuideSection(...a),
   deleteTopicGuideSection: vi.fn(),
   draftTopicGuide: vi.fn(),
-  setTopicGuideSectionRead: vi.fn(() => Promise.resolve({})),
+  setTopicGuideSectionRead: (...a: unknown[]) => api.setTopicGuideSectionRead(...a),
+  shareTopicGuideSection: (...a: unknown[]) => api.shareTopicGuideSection(...a),
 }));
 
 const section = (over: object) => ({
@@ -40,6 +46,9 @@ const renderPage = () => render(
 
 beforeEach(() => {
   Object.values(api).forEach((fn) => fn.mockReset());
+  selectedId = null;
+  api.setTopicGuideSectionRead.mockResolvedValue({});
+  api.shareTopicGuideSection.mockResolvedValue({});
   api.getRoadmap.mockResolvedValue({
     id: 5, title: 'Agentic AI', phases: [{ id: 1, name: 'Agents', topics: [{ id: 7, title: 'Agents', status: 'not_started', progress_percentage: 0 }] }],
   });
@@ -83,7 +92,7 @@ describe('TopicGuidePage -- who wrote a section (Phase 7, D2)', () => {
     await user.click(screen.getByRole('checkbox', { name: /This is a course lesson/ }));
     await user.click(screen.getByRole('button', { name: 'Save section' }));
 
-    await waitFor(() => expect(api.updateTopicGuideSection).toHaveBeenCalledWith(5, 7, 41, expect.objectContaining({ source: 'course' })));
+    await waitFor(() => expect(api.updateTopicGuideSection).toHaveBeenCalledWith(5, 7, 41, expect.objectContaining({ source: 'course' }), null));
   });
 
   it('never offers to relabel an AI draft', async () => {
@@ -93,5 +102,55 @@ describe('TopicGuidePage -- who wrote a section (Phase 7, D2)', () => {
     await user.click(await screen.findByRole('button', { name: 'Edit' }));
     expect(screen.queryByRole('checkbox', { name: /This is a course lesson/ })).not.toBeInTheDocument();
     expect(screen.getByText(/drafted by AI/)).toBeInTheDocument();
+  });
+});
+
+describe('TopicGuidePage -- sections and reads per preparation (Domains, phase B)', () => {
+  const started = { status_here: 'active', enrolment_id: 70, associated_subject_ids: [6] };
+  const startedRoadmap = () => ({
+    id: 5, title: 'Agentic AI', ...started,
+    phases: [{ id: 1, name: 'Agents', topics: [{ id: 7, title: 'Agents', status: 'not_started', progress_percentage: 0 }] }],
+  });
+
+  it("marks a private section as only this preparation's, and shares it when asked", async () => {
+    const user = userEvent.setup();
+    selectedId = 6;
+    api.getRoadmap.mockResolvedValue(startedRoadmap());
+    api.getTopicGuide.mockResolvedValue({ ...guide([section({ enrolment_id: 70 })]), enrolment_id: 70 });
+    renderPage();
+
+    expect(await screen.findByText('Only in ADF')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Share with every preparation' }));
+    await waitFor(() => expect(api.shareTopicGuideSection).toHaveBeenCalledWith(5, 7, 41, 6));
+    expect(await screen.findByText(/every preparation using this roadmap now sees this section/)).toBeInTheDocument();
+  });
+
+  it('offers no share for a section every preparation already sees', async () => {
+    selectedId = 6;
+    api.getRoadmap.mockResolvedValue(startedRoadmap());
+    api.getTopicGuide.mockResolvedValue({ ...guide([section({ enrolment_id: null })]), enrolment_id: 70 });
+    renderPage();
+    await screen.findByText('Written by you');
+    expect(screen.queryByText('Only in ADF')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Share with every preparation' })).not.toBeInTheDocument();
+  });
+
+  it("records a read in this preparation's enrolment", async () => {
+    const user = userEvent.setup();
+    selectedId = 6;
+    api.getRoadmap.mockResolvedValue(startedRoadmap());
+    api.getTopicGuide.mockResolvedValue({ ...guide([section({})]), enrolment_id: 70 });
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'I have read this' }));
+    await waitFor(() => expect(api.setTopicGuideSectionRead).toHaveBeenCalledWith(5, 70, 41, true, 6));
+  });
+
+  it('with the roadmap not started here, has nowhere to record a read and says why', async () => {
+    api.getTopicGuide.mockResolvedValue({ ...guide([section({})]), enrolment_id: null });
+    renderPage();
+    const read = await screen.findByRole('button', { name: 'I have read this' });
+    expect(read).toBeDisabled();
+    expect(read).toHaveAttribute('title', expect.stringMatching(/Start this roadmap in a preparation/));
+    expect(api.setTopicGuideSectionRead).not.toHaveBeenCalled();
   });
 });

@@ -29,7 +29,10 @@ from app.core.text_match import LIKE_ESCAPE, contains_pattern
 from app.models.interview_question import InterviewQuestion
 from app.models.practice_recording import PracticeRecording
 from app.models.recording_analysis import RecordingAnalysis
-from app.models.roadmap import Roadmap, RoadmapPhase, RoadmapTopic, TopicGuideSection
+from app.models.roadmap import (
+    Roadmap, RoadmapAssociation, RoadmapPhase, RoadmapTopic, RoadmapTopicStatus, SectionRead, TopicGuideSection,
+    TopicProgress,
+)
 from app.models.subject import Subject
 from app.repositories.question_repository import QuestionRepository
 from app.repositories.subject_repository import SubjectRepository
@@ -77,6 +80,7 @@ def excerpt(text: Optional[str], query: str) -> Optional[str]:
 class SearchService:
     def __init__(self, db: Session):
         self.db = db
+        self._scope = None
 
     def search(self, query: str, subject_id: Optional[int] = None, limit: int = 6) -> SearchResponse:
         text = query.strip()
@@ -84,6 +88,7 @@ class SearchService:
             raise InvalidExamStateException("Nothing to search for: the search was blank.")
 
         subject: Optional[Subject] = None
+        self._scope = None
         if subject_id is not None:
             subject = SubjectRepository(self.db).get_by_id(subject_id)
             if subject is None:
@@ -103,12 +108,26 @@ class SearchService:
 
     # ------------------------------------------------------------ scoping
 
-    @staticmethod
-    def _roadmap_scope(query, subject: Optional[Subject]):
-        query = query.filter(Roadmap.is_archived.is_(False))
-        if subject is not None:
-            query = query.filter(or_(Roadmap.subject_id == subject.id, Roadmap.subject_id.is_(None)))
-        return query
+    def _visible(self, subject: Optional[Subject]):
+        """(visible roadmap ids, the preparation's active enrolment id per roadmap),
+        by the roadmap list's own rule (Domains spec §6.3): with a preparation, what
+        it has here plus definitions no context holds, never an archived one or
+        another context's; with none, every definition and no enrolment."""
+        if self._scope is None:
+            from app.services.context_resolver import ContextRef
+            from app.services.roadmap_service import RoadmapService
+
+            ctx = ContextRef.track(subject.id) if subject is not None else None
+            here = RoadmapService(self.db).visible_here(ctx)
+            self._scope = (
+                [r.id for r, _, _ in here],
+                {r.id: e.id for r, e, _ in here if e is not None and e.archived_at is None},
+            )
+        return self._scope
+
+    def _roadmap_scope(self, query, subject: Optional[Subject]):
+        ids, _ = self._visible(subject)
+        return query.filter(Roadmap.id.in_(ids))
 
     @staticmethod
     def _matches(pattern: str, *columns):
@@ -149,6 +168,13 @@ class SearchService:
             )),
             subject,
         )
+        # A private section is seen only where its enrolment is (§6.4).
+        _, enrolments = self._visible(subject)
+        enrolment_ids = list(enrolments.values())
+        query = query.filter(or_(
+            TopicGuideSection.enrolment_id.is_(None),
+            TopicGuideSection.enrolment_id.in_(enrolment_ids),
+        ))
         total = query.with_entities(func.count(TopicGuideSection.id)).scalar() or 0
         rows = (
             query.order_by(Roadmap.title, Roadmap.id, RoadmapTopic.order_index, RoadmapTopic.id,
@@ -156,6 +182,12 @@ class SearchService:
             .limit(limit)
             .all()
         )
+        read = {
+            sid for (sid,) in self.db.query(SectionRead.section_id).filter(
+                SectionRead.enrolment_id.in_(enrolment_ids),
+                SectionRead.section_id.in_([section.id for section, _, _ in rows]),
+            )
+        } if enrolment_ids and rows else set()
         items = []
         for section, topic, roadmap in rows:
             # Excerpt from whichever part holds the match, the body when none does.
@@ -169,7 +201,7 @@ class SearchService:
                 title=section.title,
                 excerpt=excerpt(source, text),
                 written_by=section.source,
-                read=section.read_at is not None,
+                read=section.id in read,
                 topic_id=topic.id,
                 topic_title=topic.title,
                 roadmap_id=roadmap.id,
@@ -193,6 +225,11 @@ class SearchService:
             self.db.query(RoadmapTopic.roadmap_id, func.count(RoadmapTopic.id))
             .filter(RoadmapTopic.roadmap_id.in_(ids)).group_by(RoadmapTopic.roadmap_id).all()
         ) if ids else {}
+        linked = {
+            rid for (rid,) in self.db.query(RoadmapAssociation.roadmap_id).filter(
+                RoadmapAssociation.roadmap_id.in_(ids)
+            ).distinct()
+        } if ids else set()
         return RoadmapResults(
             total=total,
             items=[
@@ -201,7 +238,7 @@ class SearchService:
                     title=r.title,
                     phase_count=phases.get(r.id, 0),
                     topic_count=topics.get(r.id, 0),
-                    linked=r.subject_id is not None,
+                    linked=r.id in linked,
                 )
                 for r in roadmaps
             ],
@@ -227,13 +264,27 @@ class SearchService:
             .limit(limit)
             .all()
         )
+        # Status is this preparation's progress; with none, there is no progress.
+        _, enrolments = self._visible(subject)
+        progress = {
+            (p.enrolment_id, p.topic_id): p.status
+            for p in self.db.query(TopicProgress).filter(
+                TopicProgress.enrolment_id.in_(list(enrolments.values())),
+                TopicProgress.topic_id.in_([topic.id for topic, _, _ in rows]),
+            )
+        } if enrolments and rows else {}
+
+        def status(topic, roadmap) -> str:
+            value = progress.get((enrolments.get(roadmap.id), topic.id), RoadmapTopicStatus.NOT_STARTED)
+            return getattr(value, "value", str(value))
+
         return TopicResults(
             total=total,
             items=[
                 TopicHit(
                     id=topic.id,
                     title=topic.title,
-                    status=getattr(topic.status, "value", str(topic.status)),
+                    status=status(topic, roadmap),
                     phase_name=phase.name,
                     roadmap_id=roadmap.id,
                     roadmap_title=roadmap.title,

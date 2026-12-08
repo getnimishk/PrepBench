@@ -9,35 +9,57 @@ What matters most here is what the editor must never do. Reshaping a plan does
 not change a topic's status and does not delete a topic, so removing a phase
 moves its topics -- demonstrations and all -- to a phase the learner chose.
 """
+import uuid
 from datetime import date, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.models.roadmap import Roadmap, RoadmapPhase, RoadmapTopic, TopicDemonstration
+from app.models.roadmap import RoadmapPhase, RoadmapTopic, TopicDemonstration
 from tests.conftest import TestingSessionLocal
+from tests.roadmap_helpers import delete_subject, demonstrate, set_progress
 
 client = TestClient(app)
+
+# The schedule (start date, weekly budget) is a preparation's: the plan editor
+# saves it on that preparation's enrolment (Domains spec, decision 18).
+SCOPE: dict = {}
+ENROLMENTS: dict = {}
+
+
+@pytest.fixture(scope="module", autouse=True)
+def preparation():
+    made = client.post("/api/v1/subjects", json={"name": f"Plan tests {uuid.uuid4().hex[:8]}", "kind": "skill"}).json()
+    SCOPE["subject_id"] = made["id"]
+    yield made
+    assert delete_subject(client, made["id"], made["name"]).status_code == 200
 
 
 @pytest.fixture
 def roadmap_ids():
     created = []
     yield created
-    db = TestingSessionLocal()
-    try:
-        if created:
-            db.query(Roadmap).filter(Roadmap.id.in_(created)).delete(synchronize_session=False)
-            db.commit()
-    finally:
-        db.close()
+    for roadmap_id in created:
+        client.delete(f"/api/v1/roadmaps/{roadmap_id}")
+
+
+def _detail(roadmap_id: int) -> dict:
+    return client.get(f"/api/v1/roadmaps/{roadmap_id}", params=SCOPE).json()
+
+
+def _schedule(roadmap_id: int, **params) -> dict:
+    return client.get(
+        f"/api/v1/roadmaps/{roadmap_id}/enrolments/{ENROLMENTS[roadmap_id]}/schedule", params={**SCOPE, **params},
+    ).json()
 
 
 def _roadmap(roadmap_ids, phases: dict[str, list[tuple[str, float | None]]], **fields) -> dict:
-    """A roadmap with the given phases, each holding (title, estimated_hours) topics."""
-    roadmap = client.post("/api/v1/roadmaps", json={"title": "Kafka plan", **fields}).json()
+    """A roadmap with the given phases, each holding (title, estimated_hours) topics,
+    started in the test preparation."""
+    roadmap = client.post("/api/v1/roadmaps", json={"title": "Kafka plan", "subject_id": SCOPE["subject_id"], **fields}).json()
     roadmap_ids.append(roadmap["id"])
+    ENROLMENTS[roadmap["id"]] = roadmap["enrolment_id"]
     for name, topics in phases.items():
         phase = client.post(f"/api/v1/roadmaps/{roadmap['id']}/phases", json={"name": name}).json()
         for title, hours in topics:
@@ -46,11 +68,14 @@ def _roadmap(roadmap_ids, phases: dict[str, list[tuple[str, float | None]]], **f
                 "success_criteria": "Explain it without notes.",
             })
             assert response.status_code == 201, response.text
-    return client.get(f"/api/v1/roadmaps/{roadmap['id']}").json()
+    return _detail(roadmap["id"])
 
 
 def _save(roadmap_id: int, **plan):
-    return client.put(f"/api/v1/roadmaps/{roadmap_id}/plan", json=plan)
+    return client.put(
+        f"/api/v1/roadmaps/{roadmap_id}/plan", params=SCOPE,
+        json={"enrolment_id": ENROLMENTS.get(roadmap_id), **plan},
+    )
 
 
 def _phase_ids(detail: dict) -> dict[str, int]:
@@ -84,7 +109,7 @@ def test_title_budget_start_date_and_phase_names_and_order_save_together(roadmap
     assert [t["title"] for t in saved["phases"][0]["topics"]] == ["KStreams"]
     assert saved["phases"][1]["topics"] == []
     # The schedule reads the new order: KStreams is scheduled before Topics.
-    schedule = client.get(f"/api/v1/roadmaps/{detail['id']}/schedule").json()
+    schedule = _schedule(detail['id'])
     assert [item["title"] for item in schedule["items"]] == ["KStreams", "Topics"]
 
 
@@ -106,9 +131,9 @@ def test_removing_a_phase_moves_its_topics_and_keeps_their_evidence(roadmap_ids)
     })
     ids = _phase_ids(detail)
     connect = next(t for p in detail["phases"] for t in p["topics"] if t["title"] == "Connect")
-    demonstrated = client.post(
-        f"/api/v1/roadmaps/{detail['id']}/topics/{connect['id']}/demonstrations",
-        json={"response_text": "Connectors move data in and out without custom code.", "self_grade": "yes"},
+    demonstrated = demonstrate(
+        client, detail["id"], ENROLMENTS[detail["id"]], connect["id"], SCOPE["subject_id"],
+        response_text="Connectors move data in and out without custom code.", self_grade="yes",
     )
     assert demonstrated.status_code in (200, 201), demonstrated.text
 
@@ -174,7 +199,7 @@ def test_removing_a_phase_with_topics_and_nowhere_to_put_them_saves_nothing(road
         assert response.status_code == 400
         assert response.json()["detail"] == '"Extras" holds 1 topic. Choose a phase to move them to before removing it.'
 
-    unchanged = client.get(f"/api/v1/roadmaps/{detail['id']}").json()
+    unchanged = _detail(detail['id'])
     assert unchanged["title"] == "Kafka plan"
     assert [p["name"] for p in unchanged["phases"]] == ["Basics", "Extras"]
 
@@ -188,7 +213,7 @@ def test_a_phase_the_editor_did_not_know_about_refuses_the_save(roadmap_ids):
 
     assert response.status_code == 409
     assert "Nothing was saved" in response.json()["detail"]
-    after = client.get(f"/api/v1/roadmaps/{detail['id']}").json()
+    after = _detail(detail['id'])
     assert after["title"] == "Kafka plan"
     assert [p["name"] for p in after["phases"]] == ["Basics", "Added elsewhere"]
 
@@ -217,7 +242,7 @@ def test_a_phase_from_another_roadmap_cannot_be_claimed(roadmap_ids):
     ])
 
     assert response.status_code == 409
-    assert client.get(f"/api/v1/roadmaps/{theirs['id']}").json()["phases"][0]["name"] == "Theirs"
+    assert _detail(theirs['id'])["phases"][0]["name"] == "Theirs"
 
 
 @pytest.mark.parametrize("plan", [
@@ -242,31 +267,26 @@ def test_a_draft_budget_is_projected_without_being_saved(roadmap_ids):
     detail = _roadmap(roadmap_ids, {"Basics": [("Topics", 7), ("Partitions", 7)]})
     start = (date.today() + timedelta(days=3)).isoformat()
 
-    draft = client.get(
-        f"/api/v1/roadmaps/{detail['id']}/schedule",
-        params={"draft": "true", "start_date": start, "weekly_hours_budget": 7},
-    ).json()
+    draft = _schedule(detail['id'], draft="true", start_date=start, weekly_hours_budget=7)
 
     assert draft["schedule_available"] is True
     assert draft["weekly_hours_budget"] == 7 and draft["start_date"] == start
     assert draft["remaining_estimated_hours"] == 14
     # Nothing was written.
-    saved = client.get(f"/api/v1/roadmaps/{detail['id']}").json()
+    saved = _detail(detail['id'])
     assert saved["weekly_hours_budget"] is None and saved["start_date"] is None
-    assert client.get(f"/api/v1/roadmaps/{detail['id']}/schedule").json()["reason"] == "no_start_date"
+    assert _schedule(detail['id'])["reason"] == "no_start_date"
 
     # And once saved, the schedule is the one the draft showed.
     _save(detail["id"], title="Kafka plan", start_date=start, weekly_hours_budget=7,
           phases=[{"id": detail["phases"][0]["id"], "name": "Basics"}])
-    assert client.get(f"/api/v1/roadmaps/{detail['id']}/schedule").json()["projected_end_date"] == draft["projected_end_date"]
+    assert _schedule(detail['id'])["projected_end_date"] == draft["projected_end_date"]
 
 
 def test_a_draft_with_no_budget_says_so_even_when_one_is_saved(roadmap_ids):
     detail = _roadmap(roadmap_ids, {"Basics": [("Topics", 3)]}, weekly_hours_budget=5, start_date="2026-01-01")
 
-    draft = client.get(
-        f"/api/v1/roadmaps/{detail['id']}/schedule", params={"draft": "true", "start_date": "2026-01-01"},
-    ).json()
+    draft = _schedule(detail['id'], draft="true", start_date="2026-01-01")
 
     assert draft["schedule_available"] is False
     assert draft["reason"] == "no_weekly_budget"
@@ -277,17 +297,17 @@ def test_remaining_hours_leave_out_finished_and_skipped_work_and_count_progress(
     detail = _roadmap(roadmap_ids, {"Basics": [("Done", 4), ("Skipped", 4), ("Half", 10), ("Unestimated", None)]})
     topics = {t["title"]: t for t in detail["phases"][0]["topics"]}
     rid = detail["id"]
-    client.post(f"/api/v1/roadmaps/{rid}/topics/{topics['Done']['id']}/demonstrations",
-                json={"response_text": "A full explanation of the finished topic.", "self_grade": "yes"})
-    client.patch(f"/api/v1/roadmaps/{rid}/topics/{topics['Skipped']['id']}", json={"status": "skipped"})
-    client.patch(f"/api/v1/roadmaps/{rid}/topics/{topics['Half']['id']}",
-                 json={"status": "in_progress", "progress_percentage": 50})
+    eid, sid = ENROLMENTS[rid], SCOPE["subject_id"]
+    demonstrate(client, rid, eid, topics["Done"]["id"], sid,
+                response_text="A full explanation of the finished topic.", self_grade="yes")
+    set_progress(client, rid, eid, topics["Skipped"]["id"], sid, status="skipped")
+    set_progress(client, rid, eid, topics["Half"]["id"], sid, status="in_progress", progress_percentage=50)
 
-    schedule = client.get(f"/api/v1/roadmaps/{rid}/schedule").json()
+    schedule = _schedule(rid)
 
     assert schedule["remaining_estimated_hours"] == 5
 
 
 def test_remaining_hours_are_unknown_when_nothing_is_estimated(roadmap_ids):
     detail = _roadmap(roadmap_ids, {"Basics": [("Unestimated", None)]})
-    assert client.get(f"/api/v1/roadmaps/{detail['id']}/schedule").json()["remaining_estimated_hours"] is None
+    assert _schedule(detail['id'])["remaining_estimated_hours"] is None

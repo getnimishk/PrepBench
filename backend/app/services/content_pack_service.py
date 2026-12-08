@@ -233,20 +233,26 @@ def get_pack_roadmap_alignments(pack_id: str, version: Optional[int] = None) -> 
 _TOPIC_NUMBER = re.compile(r"^\s*(?:topic\s+(\d+)\b.*|(\d+))\s*$", re.IGNORECASE)
 
 
-def linked_pack_for_roadmap(db: Session, roadmap: Roadmap) -> Optional[Tuple[str, str, int]]:
-    """The content pack a roadmap's topics are mapped against: (pack_id, title, version).
+def linked_pack_for_roadmap(db: Session, roadmap: Roadmap, ctx=None) -> Optional[Tuple[str, str, int]]:
+    """The content pack a roadmap's topics are mapped against, as one context sees
+    it: (pack_id, title, version).
 
-    Only a pack attached to the roadmap's own preparation, at the version that
-    preparation pinned, and only one whose chapters carry "Roadmap alignment" blocks.
-    Nothing is guessed: a roadmap with no preparation, or one whose preparation has
-    no aligned pack, maps to nothing -- never to a pack whose name happens to appear
-    in its title, filename or topics.
+    Only a pack the viewing context has pinned, at the version it pinned, and only
+    one whose chapters carry "Roadmap alignment" blocks (Domains spec §6.3: from the
+    viewing context, never from the roadmap's owner -- a roadmap has none now).
+    With no context, nothing. Nothing is guessed: never a pack whose name happens
+    to appear in the roadmap's title, filename or topics.
+
+    Phase C makes this the context's effective packs (a Track's own pin, else its
+    Domain's); until then, its own pins.
     """
-    if roadmap.subject_id is None:
+    if ctx is None:
         return None
+    from app.services.context_resolver import owned_by
+
     links = (
         db.query(ContextPackPin)
-        .filter(ContextPackPin.subject_id == roadmap.subject_id)
+        .filter(owned_by(ContextPackPin, ctx))
         .order_by(ContextPackPin.id)
         .all()
     )
@@ -274,15 +280,16 @@ def chapters_for_topic_title(
 
 
 def find_mapped_chapters_for_topic(
-    db: Session, roadmap_id: int, topic: RoadmapTopic
+    db: Session, roadmap_id: int, topic: RoadmapTopic, ctx=None
 ) -> List[MappedGuideChapter]:
-    """Built-in study guide chapters mapped to one roadmap topic, or none."""
+    """Built-in study guide chapters mapped to one roadmap topic, as the viewing
+    context's pins map it, or none."""
     roadmap = getattr(topic, "roadmap", None)
     if not roadmap:
         roadmap = db.query(Roadmap).filter(Roadmap.id == roadmap_id).first()
     if not roadmap:
         return []
-    linked = linked_pack_for_roadmap(db, roadmap)
+    linked = linked_pack_for_roadmap(db, roadmap, ctx)
     if not linked:
         return []
     return chapters_for_topic_title(get_pack_roadmap_alignments(linked[0], linked[2]), topic.title)

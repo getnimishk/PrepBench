@@ -29,7 +29,7 @@ vi.mock('../services/api', () => ({
   previewExam: (...a: any[]) => mockPreview(...a),
   getHomeSummary: (...a: any[]) => mockHome(...a),
   getReviewQueue: (...a: any[]) => mockQueue(...a),
-  getRoadmaps: (...a: any[]) => mockRoadmaps(...a),
+  getScopedRoadmaps: (...a: any[]) => mockRoadmaps(...a),
   getMockHistory: (...a: any[]) => mockHistory(...a),
   discardExam: (...a: any[]) => mockDiscard(...a),
 }));

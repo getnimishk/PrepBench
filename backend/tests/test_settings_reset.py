@@ -53,6 +53,10 @@ RESEEDED_TABLES = {
     "llm_provider_config",
 }
 
+# Kept as they are: which data steps the schema has been through is not learner
+# data (settings_repository.KEPT_ON_RESET).
+KEPT_TABLES = {"schema_migrations"}
+
 
 def _dummy_value(column):
     """A type-appropriate value for a NOT NULL column we do not care about."""
@@ -114,6 +118,11 @@ def _fill_every_table(db):
             else:
                 values[column.name] = _dummy_value(column)
 
+        # A context row (a pin, an association, an enrolment) must name exactly one
+        # of a Track or a Domain (the one-context CHECKs): give it the Track.
+        if {"subject_id", "learning_domain_id"} <= set(table.columns.keys()) and "subject_id" not in values:
+            values["subject_id"] = created_pk["subjects"]
+
         result = db.execute(table.insert().values(**values))
         created_pk[table.name] = result.inserted_primary_key[0]
 
@@ -151,9 +160,41 @@ def test_reset_clears_every_table_in_the_schema(client):
     survivors = {
         name: count
         for name, count in after.items()
-        if count > 0 and name not in RESEEDED_TABLES
+        if count > 0 and name not in RESEEDED_TABLES | KEPT_TABLES
     }
     assert not survivors, f"these tables survived a full reset: {survivors}"
+
+
+def test_reset_keeps_the_migration_markers_so_startup_does_not_redo_them(client):
+    """A reset empties the learner's data, not the schema's record of its data steps.
+
+    Emptied, the next startup would run the Domains steps again over data already
+    in the new shape: a learner section on a roadmap with no preparation is an
+    ordinary shared section after M-3, and M-3 would refuse it and stop startup.
+    """
+    from app.core.database import apply_lightweight_migrations
+    from sqlalchemy import text
+
+    def markers():
+        with test_engine.connect() as conn:
+            return [tuple(r) for r in conn.execute(text("SELECT name, applied_at FROM schema_migrations ORDER BY name"))]
+
+    before = markers()
+    assert {"domains_pins_v1", "domains_m3_v1"} <= {name for name, _ in before}
+    assert client.post("/api/v1/settings/reset-app").status_code == 200
+    assert markers() == before
+
+    # Shared learner writing on a roadmap no preparation uses: what M-3 refuses.
+    roadmap = client.post("/api/v1/roadmaps", json={"title": "After reset"}).json()["id"]
+    phase = client.post(f"/api/v1/roadmaps/{roadmap}/phases", json={"name": "P"}).json()["id"]
+    topic = client.post(f"/api/v1/roadmaps/{roadmap}/topics", json={"phase_id": phase, "title": "T"}).json()["id"]
+    added = client.post(f"/api/v1/roadmaps/{roadmap}/topics/{topic}/guide/sections",
+                        json={"title": "Shared", "body": "Notes."})
+    assert added.status_code == 201, added.text
+    try:
+        apply_lightweight_migrations()  # raises MigrationFailedError if a step re-ran and refused
+    finally:
+        client.delete(f"/api/v1/roadmaps/{roadmap}")
 
 
 def test_reset_does_not_keep_the_configured_ai_provider(client):

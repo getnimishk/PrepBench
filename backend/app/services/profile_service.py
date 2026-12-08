@@ -24,7 +24,7 @@ from app.models.learning_attempt import LearningAttempt
 from app.models.practice_recording import PracticeRecording
 from app.models.question import Question
 from app.models.review_check import ReviewCheck
-from app.models.roadmap import RoadmapTopic, RoadmapTopicStatus, TopicDemonstration, TopicGuideSection
+from app.models.roadmap import RoadmapTopic, RoadmapTopicStatus, SectionRead, TopicDemonstration, TopicProgress
 from app.models.spaced_repetition import SpacedRepetition
 from app.models.subject import Subject
 from app.models.system_design_attempt import SystemDesignAttempt
@@ -75,12 +75,7 @@ class ProfileService:
                 days_active=days,
                 active_since=since,
                 interview_answers=self.db.query(func.count(PracticeRecording.id)).scalar() or 0,
-                study_hours=(
-                    round(self.db.query(func.sum(RoadmapTopic.estimated_hours)).filter(
-                        RoadmapTopic.status == RoadmapTopicStatus.COMPLETED,
-                        RoadmapTopic.estimated_hours.is_not(None),
-                    ).scalar() or 0.0, 1)
-                ),
+                study_hours=self._planned_hours_completed(),
             ),
             storage=ProfileStorage(
                 database_bytes=(
@@ -91,6 +86,21 @@ class ProfileService:
                 recordings_bytes=system.recordings_folder().size_bytes,
             ),
         )
+
+    def _planned_hours_completed(self) -> float:
+        """The roadmap's estimated hours of every topic completed anywhere ("planned
+        hours completed", a settled label). Progress is per enrolment (Domains spec
+        §4), so a topic completed in two preparations counts once."""
+        completed = (
+            select(TopicProgress.topic_id)
+            .where(TopicProgress.status == RoadmapTopicStatus.COMPLETED)
+            .distinct()
+        )
+        total = self.db.query(func.sum(RoadmapTopic.estimated_hours)).filter(
+            RoadmapTopic.id.in_(completed),
+            RoadmapTopic.estimated_hours.is_not(None),
+        ).scalar()
+        return round(total or 0.0, 1)
 
     def update(self, update: ProfileUpdate) -> ProfileResponse:
         row = self.settings.get_or_create()
@@ -119,7 +129,7 @@ class ProfileService:
             .join(ExamSession, ExamSession.id == ExamAnswer.session_id)
             .where(learner_sessions),
             select(day(TopicDemonstration.created_at)),
-            select(day(TopicGuideSection.read_at)),
+            select(day(SectionRead.read_at)),
             select(day(PracticeRecording.created_at)),
             select(day(InterviewSession.created_at)),
             select(day(SystemDesignAttempt.created_at)),

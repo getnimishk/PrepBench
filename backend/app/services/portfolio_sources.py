@@ -23,20 +23,45 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Dict, Iterable, List, Optional, Tuple
 
-from sqlalchemy.orm import Query, Session
+from sqlalchemy import or_
+from sqlalchemy.orm import Session
 
 from app.content import packs as pack_store
 from app.models.interview_question import InterviewQuestion
 from app.models.learning_attempt import LearningAttempt
-from app.models.roadmap import Roadmap
+from app.models.roadmap import Roadmap, RoadmapAssociation, RoadmapEnrolment
+from app.models.subject import Subject
 from app.services.context_resolver import ContextRef, owned_by, owner_of
 
 # ---- ownership --------------------------------------------------------------------------------
 
 
-def roadmap_owned_by(query: Query, subject_id: Optional[int]) -> Query:
-    """Rows reached through a roadmap: owned by the roadmap's preparation."""
-    return query.filter(Roadmap.subject_id.is_(None) if subject_id is None else Roadmap.subject_id == subject_id)
+def roadmaps_associated_with(db: Session, subject_id: Optional[int]) -> List[int]:
+    """The roadmaps whose shared material (sections everyone using the roadmap sees)
+    belongs to a scope: with a preparation, those associated with it or with its
+    Domain, archived here or not; with none, those associated with no context
+    (Domains spec §4, M-3). A roadmap two preparations use is in both."""
+    if subject_id is None:
+        held = {rid for (rid,) in db.query(RoadmapAssociation.roadmap_id).distinct()}
+        return [rid for (rid,) in db.query(Roadmap.id) if rid not in held]
+    subject = db.get(Subject, subject_id)
+    contexts = [owned_by(RoadmapAssociation, ContextRef.track(subject_id))]
+    if subject is not None and subject.learning_domain_id is not None:
+        contexts.append(owned_by(RoadmapAssociation, ContextRef.domain(subject.learning_domain_id)))
+    return [rid for (rid,) in db.query(RoadmapAssociation.roadmap_id).filter(or_(*contexts)).distinct()]
+
+
+def enrolments_owned_by(db: Session, subject_id: Optional[int]) -> List[int]:
+    """A scope's roadmap enrolments, active and archived: what its progress, notes,
+    reads, private sections and demonstrations hang off. None: no enrolment (each
+    one belongs to a context)."""
+    if subject_id is None:
+        return []
+    return [
+        eid for (eid,) in db.query(RoadmapEnrolment.id).filter(
+            owned_by(RoadmapEnrolment, ContextRef.track(subject_id))
+        )
+    ]
 
 
 def question_owned_by(subject_id: Optional[int]):

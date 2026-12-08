@@ -25,6 +25,7 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.models.roadmap import Roadmap
 from app.models.subject import Subject
+from tests.roadmap_helpers import delete_subject
 
 client = TestClient(app)
 
@@ -326,49 +327,57 @@ def test_renaming_onto_another_preparations_name_is_a_conflict():
 # ---- 4. delete ----------------------------------------------------------
 
 
-def test_delete_removes_the_questions_and_reports_what_it_removed(db):
-    """The numbers the danger zone promises have to be the numbers that happen."""
+def _roadmap_in(subject_id: int, title: str) -> int:
+    """A roadmap created in the preparation: associated with it and started there."""
+    made = client.post("/api/v1/roadmaps", json={"title": title, "subject_id": subject_id})
+    assert made.status_code == 201, made.text
+    return made.json()["id"]
+
+
+def test_delete_removes_the_questions_and_reports_what_it_removed():
+    """The numbers the danger zone promises have to be the numbers that happen: the
+    preview lists them, and the delete reports exactly those."""
     cert = _cert()
     body = _create(_certification_payload(certification=cert))
     for _ in range(3):
         _question(cert)
+    _roadmap_in(body["id"], f"Plan {uuid.uuid4().hex[:6]}")
 
-    roadmap = Roadmap(title=f"Plan {uuid.uuid4().hex[:6]}", subject_id=body["id"])
-    db.add(roadmap)
-    db.commit()
-    db.refresh(roadmap)
+    preview = client.get(f"{BASE}/{body['id']}/delete-preview")
+    assert preview.status_code == 200, preview.text
+    shown = preview.json()
+    assert shown["questions"] == 3 and shown["enrolments_active"] == 1
 
     response = client.request(
-        "DELETE", f"{BASE}/{body['id']}", json={"confirm_name": body["name"]}
+        "DELETE", f"{BASE}/{body['id']}",
+        json={"confirm_name": body["name"], "preview_token": shown["preview_token"]},
     )
 
     assert response.status_code == 200, response.text
     result = response.json()
-    assert result["questions_deleted"] == 3
-    assert result["roadmaps_unlinked"] == 1
+    assert result["questions"] == 3
+    assert result["enrolments_active"] == 1
     assert result["deleted_subject_name"] == body["name"]
 
     assert client.get(f"{BASE}/{body['id']}").status_code == 404
 
 
-def test_delete_unlinks_a_roadmap_rather_than_destroying_it(db):
-    """The delete copy names questions, mocks and review state.
-
-    It makes no claim on roadmaps, and a roadmap is separately imported content.
-    It reappears in the "not linked to a preparation" group rather than vanishing.
-    """
+def test_delete_keeps_the_roadmap_definition(db):
+    """A roadmap is separately imported content, used by any number of preparations.
+    Deleting one removes its enrolment and association; the definition stays, and
+    reappears as associated with no preparation (Domains spec §6.6)."""
     body = _create(_certification_payload())
-    roadmap = Roadmap(title=f"Survivor {uuid.uuid4().hex[:6]}", subject_id=body["id"])
-    db.add(roadmap)
-    db.commit()
-    roadmap_id = roadmap.id
+    roadmap_id = _roadmap_in(body["id"], f"Survivor {uuid.uuid4().hex[:6]}")
 
-    client.request("DELETE", f"{BASE}/{body['id']}", json={"confirm_name": body["name"]})
+    assert delete_subject(client, body["id"], body["name"]).status_code == 200
 
     db.expire_all()
-    survivor = db.query(Roadmap).filter(Roadmap.id == roadmap_id).first()
-    assert survivor is not None, "deleting a preparation destroyed its roadmap"
-    assert survivor.subject_id is None
+    assert db.query(Roadmap).filter(Roadmap.id == roadmap_id).first() is not None, (
+        "deleting a preparation destroyed its roadmap"
+    )
+    listed = {r["id"]: r for r in client.get("/api/v1/roadmaps", params={"unassigned": "true"}).json()}
+    assert roadmap_id in listed
+    client.delete(f"/api/v1/roadmaps/{roadmap_id}")
 
 
 def test_a_wrong_confirmation_name_deletes_nothing():
@@ -380,9 +389,10 @@ def test_a_wrong_confirmation_name_deletes_nothing():
     cert = _cert()
     body = _create(_certification_payload(certification=cert))
     _question(cert)
+    token = client.get(f"{BASE}/{body['id']}/delete-preview").json()["preview_token"]
 
     response = client.request(
-        "DELETE", f"{BASE}/{body['id']}", json={"confirm_name": "not the name"}
+        "DELETE", f"{BASE}/{body['id']}", json={"confirm_name": "not the name", "preview_token": token}
     )
 
     assert response.status_code == 400, response.text
@@ -403,9 +413,10 @@ def test_deleting_one_preparation_leaves_anothers_questions_alone():
     for _ in range(3):
         _question(go_cert)
 
-    client.request("DELETE", f"{BASE}/{doomed['id']}", json={"confirm_name": doomed["name"]})
+    assert delete_subject(client, doomed["id"], doomed["name"]).status_code == 200
 
     assert client.get(f"{BASE}/{keeper['id']}").json()["question_count"] == 2
+    assert client.get(f"{BASE}/{doomed['id']}").status_code == 404
 
 
 # ---- 5. not found ------------------------------------------------------
@@ -416,7 +427,8 @@ def test_updating_an_unknown_preparation_is_a_404():
 
 
 def test_deleting_an_unknown_preparation_is_a_404():
+    assert client.get(f"{BASE}/99999999/delete-preview").status_code == 404
     response = client.request(
-        "DELETE", f"{BASE}/99999999", json={"confirm_name": "anything"}
+        "DELETE", f"{BASE}/99999999", json={"confirm_name": "anything", "preview_token": "x"}
     )
     assert response.status_code == 404

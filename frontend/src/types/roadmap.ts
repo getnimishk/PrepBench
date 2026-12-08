@@ -27,6 +27,10 @@ export interface RoadmapTopic {
   learning_objective?: string | null;
   success_criteria?: string | null;
   estimated_hours?: number | null;
+  /** Bumped when the success criterion's wording changes; a demonstration keeps the one it met. */
+  criterion_revision?: number;
+  /** The asking preparation's progress (its enrolment). With no enrolment here:
+   *  not started, and nothing to edit. */
   status: RoadmapTopicStatus;
   progress_percentage: number;
   started_at?: string | null;
@@ -90,18 +94,27 @@ export interface RoadmapProgress {
   completed_estimated_hours: number | null;
 }
 
+/** Where a roadmap stands for the asking preparation (Domains spec §6.2):
+ *  - active: started here, with progress here;
+ *  - available: associated here (or with no context), not started here;
+ *  - inherited: available through the preparation's Domain (Domains, later phases);
+ *  - archived: started here and then stopped -- everything on it is kept;
+ *  - unassociated: listed with no preparation chosen: a definition only. */
+export type RoadmapStatusHere = 'active' | 'available' | 'inherited' | 'archived' | 'unassociated';
+
 export interface RoadmapSummary {
   id: number;
   title: string;
   description?: string | null;
   source_filename?: string | null;
-  /** The preparation this roadmap serves. Null means not linked to one yet --
-   *  roadmaps imported before preparations existed are all in that state, by
-   *  design, rather than matched to a preparation by guessing at the title. */
-  subject_id?: number | null;
+  status_here?: RoadmapStatusHere | null;
+  /** This preparation's enrolment (active or archived); null when it has none. */
+  enrolment_id?: number | null;
+  /** Every preparation the roadmap is associated with. Empty: associated with none. */
+  associated_subject_ids?: number[];
+  /** The enrolment's schedule; null with no enrolment here. */
   start_date?: string | null;
   weekly_hours_budget?: number | null;
-  is_archived: boolean;
   created_at?: string | null;
   updated_at?: string | null;
   /** Phases in the plan, empty ones included. */
@@ -207,12 +220,17 @@ export interface RoadmapImportConfirm {
   topics: RoadmapImportTopic[];
   resources: RoadmapImportResource[];
   sheets?: RoadmapImportSheet[];
+  /** The preparation it is imported in: associated and started there, with the
+   *  workbook's progress and the schedule. Without one, progress or a schedule is
+   *  refused (there is nowhere to put them). */
+  subject_id?: number | null;
   start_date?: string | null;
   weekly_hours_budget?: number | null;
 }
 
 export interface RoadmapImportResult {
   roadmap_id: number;
+  enrolment_id?: number | null;
   title: string;
   phase_count: number;
   topic_count: number;
@@ -243,32 +261,63 @@ export interface RoadmapPlanRemoval {
 /** The plan editor's save: all of it, or none of it. */
 export interface RoadmapPlanRequest {
   title: string;
+  /** The preparation's enrolment whose start date and budget are saved; null saves
+   *  the definition only (and then the dates must be null). */
+  enrolment_id: number | null;
   start_date: string | null;
   weekly_hours_budget: number | null;
   phases: RoadmapPlanPhase[];
   removed_phases: RoadmapPlanRemoval[];
 }
 
+/** The definition's own fields, seen by every preparation using it. */
 export interface RoadmapUpdateRequest {
   title?: string;
   description?: string | null;
-  start_date?: string | null;
-  weekly_hours_budget?: number | null;
-  is_archived?: boolean;
-  /** Link to a preparation, or send null to unlink. */
-  subject_id?: number | null;
 }
 
+/** The topic's shared fields. Progress is per enrolment: TopicProgressUpdateRequest. */
 export interface RoadmapTopicUpdateRequest {
   title?: string;
   learning_objective?: string | null;
   success_criteria?: string | null;
   estimated_hours?: number | null;
+  phase_id?: number;
+  order_index?: number;
+}
+
+/** One enrolment's progress on a topic. Completion only through a demonstration. */
+export interface TopicProgressUpdateRequest {
   status?: RoadmapTopicStatus;
   progress_percentage?: number;
   evidence_notes?: string | null;
-  phase_id?: number;
-  order_index?: number;
+}
+
+/** A preparation's start of a roadmap: its progress and schedule live here. */
+export interface RoadmapEnrolment {
+  id: number;
+  roadmap_id: number;
+  subject_id?: number | null;
+  learning_domain_id?: number | null;
+  /** Null while active; set when stopped (everything on it is kept). */
+  archived_at?: string | null;
+  start_date?: string | null;
+  weekly_hours_budget?: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface RoadmapAssociation {
+  id: number;
+  roadmap_id: number;
+  subject_id?: number | null;
+  learning_domain_id?: number | null;
+  created_at: string;
+}
+
+export interface RoadmapPlanDates {
+  start_date: string | null;
+  weekly_hours_budget: number | null;
 }
 
 /** How the learner graded themselves against the success criterion. */
@@ -279,6 +328,10 @@ export type DemonstrationGrade = 'not_yet' | 'partial' | 'yes';
 export interface TopicDemonstration {
   id: number;
   topic_id: number;
+  enrolment_id: number;
+  /** The success criterion as it read when this was written. */
+  criterion_text: string;
+  criterion_revision: number;
   response_text: string;
   self_grade: DemonstrationGrade;
   repetition: number;
@@ -308,16 +361,21 @@ export interface TopicGuideSection {
    *  draft or a course lesson keeps its source after you edit it -- `edited_at`
    *  records the edit -- so its origin is never hidden (Phase 7, D2). */
   source: 'ai' | 'learner' | 'course';
+  /** Set: private to that enrolment (only the learner's own writing can be). Null:
+   *  the definition's, seen by every preparation using the roadmap. */
+  enrolment_id?: number | null;
   generated_by?: string | null;
   edited_at?: string | null;
-  /** Reading is recorded, but it is not evidence: a topic is completed only by
-   *  demonstrating it. */
+  /** Reading is recorded per enrolment, but it is not evidence: a topic is
+   *  completed only by demonstrating it. */
   read_at?: string | null;
   created_at: string;
   updated_at: string;
 }
 
 export interface TopicGuide {
+  /** The asking preparation's enrolment: reads and private sections go on it. */
+  enrolment_id?: number | null;
   sections: TopicGuideSection[];
   read_count: number;
   drafting_available: boolean;
@@ -336,6 +394,8 @@ export interface TopicGuideSectionWrite {
    *  course material -- the learner confirming that one section is a course lesson.
    *  Never "ai": only a provider's draft is an AI draft. */
   source?: 'learner' | 'course' | null;
+  /** On create only: write it privately in this enrolment. */
+  enrolment_id?: number | null;
 }
 
 /** "drafted" saved sections; "unavailable" and "failed" saved nothing. */

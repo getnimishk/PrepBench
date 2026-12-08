@@ -292,8 +292,14 @@ def test_an_upgraded_database_has_the_same_columns_as_a_fresh_one(legacy_db, tmp
     Two ways of arriving at a schema is two schemas unless something checks. A
     column present only on fresh installs is the kind of difference that shows
     up as a bug report nobody can reproduce.
+
+    Upgraded the way a start upgrades (prepare_database: backup, create_all, then
+    the migrations), because some shapes -- topic_demonstrations since Domains
+    phase B -- change inside a data step that needs the new tables first.
     """
-    _migrate()
+    from app.core.database import prepare_database
+
+    prepare_database()
 
     fresh_path = tmp_path / "fresh.db"
     fresh = create_engine(f"sqlite:///{fresh_path}", connect_args={"check_same_thread": False})

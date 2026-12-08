@@ -57,8 +57,8 @@ function makeFile(name = 'kafka.xlsx') {
 const onClose = vi.fn();
 const onImported = vi.fn();
 
-function renderModal() {
-  return render(<RoadmapImportModal open onClose={onClose} onImported={onImported} />);
+function renderModal(subjectId: number | null = null) {
+  return render(<RoadmapImportModal open onClose={onClose} onImported={onImported} subjectId={subjectId} />);
 }
 
 beforeEach(() => {
@@ -136,11 +136,11 @@ describe('RoadmapImportModal', () => {
     expect(screen.getByText(/Ignored sheet\(s\): Scratch/)).toBeInTheDocument();
   });
 
-  it('commits the preview along with optional schedule settings', async () => {
+  it('commits the preview along with optional schedule settings, in the chosen preparation', async () => {
     const user = userEvent.setup();
     mockValidate.mockResolvedValue(makePreview());
     mockConfirm.mockResolvedValue({ roadmap_id: 9, title: 'Apache Kafka Mastery', phase_count: 1, topic_count: 1, resource_count: 1 });
-    renderModal();
+    renderModal(4);
 
     await user.upload(screen.getByTestId('roadmap-file-input'), makeFile());
     await waitFor(() => expect(screen.getByText('1 topics')).toBeInTheDocument());
@@ -151,10 +151,41 @@ describe('RoadmapImportModal', () => {
     await waitFor(() => {
       expect(mockConfirm).toHaveBeenCalledWith(expect.objectContaining({
         title: 'Apache Kafka Mastery',
+        subject_id: 4,
         weekly_hours_budget: 10,
       }));
     });
     await waitFor(() => expect(onImported).toHaveBeenCalledWith(9));
+  });
+
+  it('with no preparation, imports a definition only: no schedule fields, no subject sent', async () => {
+    const user = userEvent.setup();
+    mockValidate.mockResolvedValue(makePreview());
+    mockConfirm.mockResolvedValue({ roadmap_id: 9, title: 'Apache Kafka Mastery', phase_count: 1, topic_count: 1, resource_count: 1 });
+    renderModal(null);
+
+    await user.upload(screen.getByTestId('roadmap-file-input'), makeFile());
+    await waitFor(() => expect(screen.getByText('1 topics')).toBeInTheDocument());
+    expect(screen.queryByLabelText(/study hours per week/i)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^import roadmap$/i }));
+
+    await waitFor(() => expect(mockConfirm).toHaveBeenCalled());
+    const sent = mockConfirm.mock.calls[0][0];
+    expect(sent).not.toHaveProperty('subject_id');
+    expect(sent).not.toHaveProperty('weekly_hours_budget');
+  });
+
+  it('with no preparation, says a workbook with progress needs one, and will not import it', async () => {
+    const user = userEvent.setup();
+    const preview = makePreview();
+    preview.topics = preview.topics.map((t) => ({ ...t, status: 'in_progress' as const, progress_percentage: 40 }));
+    mockValidate.mockResolvedValue(preview);
+    renderModal(null);
+
+    await user.upload(screen.getByTestId('roadmap-file-input'), makeFile());
+    expect(await screen.findByText(/records progress on 1 topic\. Progress belongs/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^import roadmap$/i })).toBeDisabled();
+    expect(mockConfirm).not.toHaveBeenCalled();
   });
 
   it('sends the sheet layout back on confirm so the roadmap keeps its tabs', async () => {

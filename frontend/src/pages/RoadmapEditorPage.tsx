@@ -11,6 +11,7 @@ import {
 import { ArrowDown, ArrowUp, GripVertical, Plus } from 'lucide-react';
 import { getDraftRoadmapSchedule, getRoadmap, saveRoadmapPlan } from '../services/api';
 import { apiErrorMessage } from '../services/apiError';
+import { usePreparation } from '../context/PreparationContext';
 import { ErrorState, LoadingState } from '../components/common/States';
 import {
   Detail, Eyebrow, Grid, Metric, MetricRow, Note, PageHead, Panel, PanelHead, Section,
@@ -136,6 +137,12 @@ export const RoadmapEditorPage: React.FC = () => {
   const [removing, setRemoving] = useState<{ key: string; target: string } | null>(null);
   const [dragKey, setDragKey] = useState<string | null>(null);
 
+  // The title and phases are the roadmap's own, for everyone using it; the start date
+  // and weekly budget are the picked preparation's (its enrolment), editable only
+  // where it has started the roadmap (Domains, phase B).
+  const { selectedId } = usePreparation();
+  const enrolmentId = roadmap?.status_here === 'active' ? roadmap.enrolment_id ?? null : null;
+
   const load = useCallback(() => {
     if (!Number.isInteger(id) || id <= 0) {
       setLoadError('There is no roadmap at this address.');
@@ -143,7 +150,7 @@ export const RoadmapEditorPage: React.FC = () => {
     }
     setLoadError(null);
     setRoadmap(null);
-    getRoadmap(id)
+    getRoadmap(id, selectedId)
       .then((detail) => {
         setRoadmap(detail);
         setTitle(detail.title);
@@ -154,7 +161,7 @@ export const RoadmapEditorPage: React.FC = () => {
         setSaveError(null);
       })
       .catch((err) => setLoadError(apiErrorMessage(err, '')));
-  }, [id]);
+  }, [id, selectedId]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -199,16 +206,16 @@ export const RoadmapEditorPage: React.FC = () => {
   >({ state: 'waiting' });
 
   useEffect(() => {
-    if (!roadmap || budgetInvalid) return undefined;
+    if (!roadmap || budgetInvalid || enrolmentId == null) return undefined;
     let cancelled = false;
     setProjection({ state: 'waiting' });
     const timer = setTimeout(() => {
-      getDraftRoadmapSchedule(id, { start_date: startDate || null, weekly_hours_budget: budgetNumber })
+      getDraftRoadmapSchedule(id, enrolmentId, selectedId, { start_date: startDate || null, weekly_hours_budget: budgetNumber })
         .then((schedule) => { if (!cancelled) setProjection({ state: 'ready', schedule }); })
         .catch(() => { if (!cancelled) setProjection({ state: 'failed' }); });
     }, 400);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [roadmap, id, startDate, budgetNumber, budgetInvalid]);
+  }, [roadmap, id, enrolmentId, selectedId, startDate, budgetNumber, budgetInvalid]);
 
   // ---- phases -------------------------------------------------------------
 
@@ -276,14 +283,15 @@ export const RoadmapEditorPage: React.FC = () => {
     try {
       await saveRoadmapPlan(roadmap.id, {
         title: title.trim(),
-        start_date: startDate || null,
-        weekly_hours_budget: budgetNumber,
+        enrolment_id: enrolmentId,
+        start_date: enrolmentId != null ? startDate || null : null,
+        weekly_hours_budget: enrolmentId != null ? budgetNumber : null,
         phases: phases.map((p) => ({ id: p.id, name: p.name.trim() })),
         removed_phases: removals.map((r) => ({
           id: r.id,
           move_topics_to: r.moveTo === null ? null : phases.findIndex((p) => p.key === r.moveTo),
         })),
-      });
+      }, selectedId);
       navigate(`/roadmaps/${roadmap.id}`, { state: { notice: 'Plan saved.' } });
     } catch (err) {
       const stale = (err as { response?: { status?: number } })?.response?.status === 409;
@@ -366,6 +374,7 @@ export const RoadmapEditorPage: React.FC = () => {
               disabled
               helperText=" "
             />
+            {enrolmentId != null && (<>
             <TextField
               label="Weekly hours budget"
               type="number"
@@ -384,9 +393,14 @@ export const RoadmapEditorPage: React.FC = () => {
               helperText="Work before today is history; the projection runs from today."
               slotProps={{ inputLabel: { shrink: true } }}
             />
+            </>)}
           </Box>
           <Typography variant="body1" role="status" sx={{ mt: 2 }}>
-            {budgetInvalid
+            {enrolmentId == null
+              ? (selectedId == null
+                ? 'A start date and weekly budget belong to a preparation: pick one in the header to plan its dates.'
+                : 'Not started in this preparation, so it has no dates to plan yet. Start it here first.')
+              : budgetInvalid
               ? 'Fix the weekly budget to see a projected finish date.'
               : projection.state === 'ready'
                 ? projectionText(projection.schedule)

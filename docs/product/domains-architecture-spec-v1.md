@@ -928,6 +928,47 @@ and none changes what the learner sees until phase D.
 | **D: the Domain experience** (starts only when B's model and isolation tests are stable, §0.2) | D1 context, storage, picker. D2 Domains page (create, assign, tombstone). D3 Domain Home and sidebar. D4 Domain attempts (scenario, lab ids) and Say-it list. D5 Workspace and Evidence for Domains | Test 12; e2e for 2, 5, 12, 14; axe and 390px clean on every new route |
 | **E: isolation and release** | E1 the full extended matrix. E2 full Playwright (`PREPBENCH_E2E_WORKERS=3`). E3 the rehearsal on the release day's copy. E4 CLAUDE.md, the wiki, release notes with recovery | Everything green; the learner approves the release |
 
+### 12.1 Phase B as built: part 1 (2026-12-08)
+
+**[Design] Phase B ships in two PRs.** Part 1 is B1, B2, B5, B6 and the demonstrations rebuild of B3
+(`enrolment_id`, the criterion snapshot, `criterion_revision`). Part 2 is the rest of B3 (revisions
+with their 409s, the change log), B4 (retire and restore) and plan sheets per enrolment. B6 had to
+come with B1 (see the table), and B5 had to come too: the M-3 step already moves sections. Part 1 is
+releasable alone. Nothing reads a revision yet, and `criterion_revision` starts at 1 and stays there
+until part 2.
+
+What part 1 does differently from the sections above, each settled here and open to review:
+
+- **[Design] Importing in a Track starts the roadmap there.** This replaces "Import offers Start here"
+  (§13). A workbook can carry progress, and progress has to belong to an enrolment. Importing with a
+  Track associates the roadmap with it, starts an enrolment, and carries the workbook's progress and
+  the schedule fields into it. Importing with no Track creates a definition only. Then a workbook with
+  progress, a start date or a weekly budget is refused with a 422 that says why, and the import modal
+  says the same before it is sent.
+- **[Design] The delete 409 carries no preview.** §6.6 said a stale `preview_token` answers 409 with
+  the new preview. The 409 says only that the list changed, and nothing is deleted. The frontend reads
+  the preview again and shows the new list; the typed name stays. That is one more request, and the
+  only way to get a token is still `GET /subjects/{id}/delete-preview`.
+- **[Design] The M-3 step runs after the pins step.** `domains_m3_v1` waits for `domains_pins_v1`, in
+  the same startup. It reads pins to decide what a section's Track is.
+- **[Design] A reset keeps `schema_migrations`.** `POST /settings/reset-app` empties every other table.
+  If it emptied the markers too, the next startup would run the M-3 step on a database that has
+  already been through it. It would refuse, and the app would not start. Pinned by
+  `test_reset_keeps_the_migration_markers_so_startup_does_not_redo_them`.
+- **[Design] Update payloads refuse unknown fields** (`extra="forbid"`): `RoadmapUpdate`,
+  `RoadmapTopicUpdate` and `TopicProgressUpdate`. A client still sending progress or a schedule to the
+  old routes gets a 422. It never gets a silent success that changed nothing.
+- **[Design] A notification id names its Track.** A topic due for a re-check can be due in two
+  enrolments, so the id carries the subject. Two Tracks never share one notification.
+- **[Design] "Planned hours completed" counts a topic once.** A topic completed in two enrolments
+  counts its estimated hours once (Profile), as §13 settled.
+- **[Design] Reference sheets for an unknown subject are a 404**, as an unknown roadmap is.
+- **[Fact] The frontend still shows Tracks only.** Every call that reads or writes progress takes the
+  picked preparation as a required argument (`subjectId: number | null`, null meaning none). A
+  roadmap that the picked preparation hasn't started is shown read-only, with a note saying why and a
+  button: Start here, Restore, or Link and start. With no preparation picked, the roadmap is the
+  definition with no progress, and the schedule tab says that a schedule belongs to a preparation.
+
 ---
 
 ## 13. Open items
@@ -958,7 +999,8 @@ after the typed confirmation, removes enrolments.
 **Settled here [Design], open to review:**
 - Domain names can't repeat a live Domain's or a Track's name.
 - A Track leaving its Domain archives enrolments that existed only through the Domain.
-- Import offers Start here rather than activating.
+- ~~Import offers Start here rather than activating.~~ Replaced in phase B: importing in a Track
+  starts it there (§12.1).
 - "Planned hours completed" counts each topic once.
 - Sharing a private section can't be undone.
 - The backup is kept until the learner deletes it.

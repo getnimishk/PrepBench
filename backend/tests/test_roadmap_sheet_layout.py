@@ -10,6 +10,7 @@ order. Nothing here depends on particular sheet names.
 """
 
 import io
+import uuid
 
 import openpyxl
 import pytest
@@ -19,6 +20,7 @@ from app.core.database import apply_lightweight_migrations
 from app.main import app
 from app.models.roadmap import Roadmap, RoadmapPhase, RoadmapResource, RoadmapTopic
 from tests.conftest import TestingSessionLocal
+from tests.roadmap_helpers import delete_subject
 
 client = TestClient(app)
 
@@ -26,17 +28,25 @@ SYLLABUS_HEADER = ["Phase", "#", "Topic", "Learning Objective", "Success Criteri
 TRACKER_HEADER = ["#", "Topic", "Phase", "Status", "Progress %", "Start Date", "Completion Date", "Evidence"]
 
 
+# A workbook with a progress tracker imports into a preparation: its progress
+# goes onto that preparation's enrolment (Domains, phase B).
+SCOPE: dict = {}
+
+
+@pytest.fixture(scope="module", autouse=True)
+def preparation():
+    made = client.post("/api/v1/subjects", json={"name": f"Sheet tests {uuid.uuid4().hex[:8]}", "kind": "skill"}).json()
+    SCOPE["subject_id"] = made["id"]
+    yield made
+    delete_subject(client, made["id"], made["name"])
+
+
 @pytest.fixture
 def roadmap_ids():
     created = []
     yield created
-    db = TestingSessionLocal()
-    try:
-        if created:
-            db.query(Roadmap).filter(Roadmap.id.in_(created)).delete(synchronize_session=False)
-            db.commit()
-    finally:
-        db.close()
+    for roadmap_id in created:
+        client.delete(f"/api/v1/roadmaps/{roadmap_id}")
 
 
 def _workbook(sheets: dict) -> bytes:
@@ -81,11 +91,12 @@ def _import(content: bytes, roadmap_ids):
         "topics": preview["topics"],
         "resources": preview["resources"],
         "sheets": preview["sheets"],
+        "subject_id": SCOPE["subject_id"],
     })
     assert confirm.status_code == 201, confirm.text
     roadmap_id = confirm.json()["roadmap_id"]
     roadmap_ids.append(roadmap_id)
-    return preview, client.get(f"/api/v1/roadmaps/{roadmap_id}").json()
+    return preview, client.get(f"/api/v1/roadmaps/{roadmap_id}", params=SCOPE).json()
 
 
 def _make_roadmap(roadmap_ids, *, layout=None, topics=True, resources=()):

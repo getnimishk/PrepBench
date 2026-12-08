@@ -24,6 +24,7 @@ from fastapi.testclient import TestClient
 
 from app.content import packs as pack_store
 from app.main import app
+from tests.roadmap_helpers import delete_subject
 
 client = TestClient(app)
 
@@ -696,10 +697,7 @@ def test_delete_subject_removes_pack_link_via_cascade():
     client.post(f"/api/v1/subjects/{subject_id}/content-packs", json={"pack_id": "adf"})
     subject_name = client.get(f"/api/v1/subjects/{subject_id}").json()["name"]
 
-    resp = client.request(
-        "DELETE", f"/api/v1/subjects/{subject_id}",
-        json={"confirm_name": subject_name},
-    )
+    resp = delete_subject(client, subject_id, subject_name)
     assert resp.status_code == 200, resp.text
 
     from tests.conftest import TestingSessionLocal

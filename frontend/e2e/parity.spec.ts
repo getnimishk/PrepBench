@@ -171,11 +171,16 @@ test('the plan editor reshapes a roadmap without deleting a topic or changing it
       topicIds[title] = created.id;
     }
   }
-  const demonstrated = await request.post(`/api/v1/roadmaps/${roadmap.id}/topics/${topicIds.Connect}/demonstrations`, {
+  const enrolmentId = roadmap.enrolment_id as number;
+  const demonstrated = await request.post(`/api/v1/roadmaps/${roadmap.id}/enrolments/${enrolmentId}/topics/${topicIds.Connect}/demonstrations`, {
+    params: { subject_id: prep.id },
     data: { response_text: 'Connectors move data in and out of Kafka without custom code.', self_grade: 'yes' },
   });
   expect(demonstrated.ok(), await demonstrated.text()).toBeTruthy();
 
+  // The dates are the preparation's own (its enrolment), so the editor is opened with it picked.
+  await page.goto('/');
+  await pickPreparation(page, prep.name);
   await page.goto(`/roadmaps/${roadmap.id}`);
   await page.getByRole('link', { name: 'Edit plan' }).click();
   await expect(page.getByRole('heading', { name: 'Edit plan', level: 1 })).toBeVisible();
@@ -200,11 +205,12 @@ test('the plan editor reshapes a roadmap without deleting a topic or changing it
     'SELECT id, name, order_index FROM roadmap_phases WHERE roadmap_id = ? ORDER BY order_index', roadmap.id,
   );
   expect(phases.map((p) => p.name)).toEqual(['Streams', 'Foundations']);
-  const connect = dbRow<{ phase_id: number; status: string }>('SELECT phase_id, status FROM roadmap_topics WHERE id = ?', topicIds.Connect);
-  expect(connect).toEqual({ phase_id: phaseIds.Basics, status: 'COMPLETED' });
+  expect(dbRow('SELECT phase_id FROM roadmap_topics WHERE id = ?', topicIds.Connect)).toEqual({ phase_id: phaseIds.Basics });
+  expect(dbRow('SELECT status FROM topic_progress WHERE enrolment_id = ? AND topic_id = ?', enrolmentId, topicIds.Connect))
+    .toEqual({ status: 'COMPLETED' });
   expect(dbRow<{ n: number }>('SELECT COUNT(*) AS n FROM roadmap_topics WHERE roadmap_id = ?', roadmap.id)!.n).toBe(4);
   expect(dbRow<{ n: number }>('SELECT COUNT(*) AS n FROM topic_demonstrations WHERE topic_id = ?', topicIds.Connect)!.n).toBe(1);
-  expect(dbRow('SELECT weekly_hours_budget, start_date FROM roadmaps WHERE id = ?', roadmap.id))
+  expect(dbRow('SELECT weekly_hours_budget, start_date FROM roadmap_enrolments WHERE id = ?', enrolmentId))
     .toEqual({ weekly_hours_budget: 5, start_date: '2099-01-04' });
 
   // And the editor reopens on what was saved.

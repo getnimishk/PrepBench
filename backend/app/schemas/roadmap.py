@@ -25,21 +25,37 @@ class RoadmapTopicCreate(RoadmapTopicBase):
 
 class RoadmapTopicUpdate(BaseModel):
     """
-    PATCH payload. Every field optional, and the service applies it with
+    PATCH payload for the topic's shared, curriculum fields -- what every context
+    using the roadmap sees. Progress is per enrolment: TopicProgressUpdate.
+
+    Every field optional, and the service applies it with
     `model_dump(exclude_unset=True)` so that omitting a field leaves it alone
-    while explicitly sending null clears it -- the two are otherwise
-    indistinguishable, and the UI needs to be able to clear evidence_notes.
+    while explicitly sending null clears it. An unknown field (progress sent
+    here, as the route took before Domains phase B) is refused, never ignored.
     """
+
+    model_config = ConfigDict(extra="forbid")
 
     title: Optional[str] = None
     learning_objective: Optional[str] = None
     success_criteria: Optional[str] = None
     estimated_hours: Optional[float] = Field(default=None, ge=0)
+    phase_id: Optional[int] = None
+    order_index: Optional[int] = None
+
+
+class TopicProgressUpdate(BaseModel):
+    """PATCH payload for one enrolment's progress on a topic (Domains spec §6.4).
+
+    Applied with `exclude_unset`, so omitting a field leaves it alone and an
+    explicit null clears it -- the UI needs to be able to clear evidence_notes.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
     status: Optional[RoadmapTopicStatus] = None
     progress_percentage: Optional[int] = Field(default=None, ge=0, le=100)
     evidence_notes: Optional[str] = None
-    phase_id: Optional[int] = None
-    order_index: Optional[int] = None
 
 
 class MappedGuideChapter(BaseModel):
@@ -59,10 +75,14 @@ class MappedGuideChapter(BaseModel):
 
 
 class RoadmapTopicResponse(RoadmapTopicBase):
+    """A topic, with the progress of the context that asked: its enrolment's, or
+    "not started" when it has none. Progress is never read from another context."""
+
     id: int
     roadmap_id: int
     phase_id: int
     order_index: int
+    criterion_revision: int = 1
     status: RoadmapTopicStatus
     progress_percentage: int
     started_at: Optional[datetime] = None
@@ -162,24 +182,63 @@ class RoadmapProgress(BaseModel):
 class RoadmapCreate(BaseModel):
     title: str
     description: Optional[str] = None
+    # A schedule belongs to a context (decision 18), so these need `subject_id`.
     start_date: Optional[date] = None
     weekly_hours_budget: Optional[float] = Field(default=None, gt=0)
-    # Which preparation this roadmap serves. Optional, because a roadmap
-    # imported before preparations were linked is a real thing and refusing to
-    # accept one without an owner would make the import stricter than the data.
+    # The preparation it is created in: the roadmap is associated with it and
+    # started there. Omitted: a definition with no association.
     subject_id: Optional[int] = None
 
 
 class RoadmapUpdate(BaseModel):
+    """The definition's shared fields. Availability is associations, the schedule
+    and "archived" are the context's enrolment (Domains spec §6.3, §7), so those
+    fields are refused here rather than ignored."""
+
+    model_config = ConfigDict(extra="forbid")
+
     title: Optional[str] = None
     description: Optional[str] = None
+
+
+class RoadmapPlanDates(BaseModel):
+    """An enrolment's schedule: when this context starts and its weekly budget."""
+
     start_date: Optional[date] = None
-    weekly_hours_budget: Optional[float] = Field(default=None, gt=0)
-    is_archived: Optional[bool] = None
-    # How an unassigned roadmap gets assigned -- one PATCH-shaped PUT from the
-    # list screen. Sending null explicitly unassigns it, which the service's
-    # exclude_unset handling distinguishes from omitting the field.
+    weekly_hours_budget: Optional[float] = Field(default=None, gt=0, le=168)
+
+
+# What a roadmap is to the context that asked (Domains spec §6.3):
+#   active        it has an enrolment that isn't archived
+#   available     associated with it, not started there
+#   inherited     associated with its Domain, not started there
+#   archived      its enrolment is archived
+#   unassociated  associated with no context at all
+RoadmapStatusHere = Literal["active", "available", "inherited", "archived", "unassociated"]
+
+
+class RoadmapEnrolmentResponse(BaseModel):
+    id: int
+    roadmap_id: int
     subject_id: Optional[int] = None
+    learning_domain_id: Optional[int] = None
+    archived_at: Optional[datetime] = None
+    start_date: Optional[date] = None
+    weekly_hours_budget: Optional[float] = None
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class RoadmapAssociationResponse(BaseModel):
+    id: int
+    roadmap_id: int
+    subject_id: Optional[int] = None
+    learning_domain_id: Optional[int] = None
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
 
 
 class RoadmapPlanPhase(BaseModel):
@@ -216,6 +275,9 @@ class RoadmapPlanUpdate(BaseModel):
     """
 
     title: str = Field(min_length=1, max_length=250)
+    # The schedule is the enrolment's (decision 18): saved on `enrolment_id`, in the
+    # same transaction as the plan. Without an enrolment both must be empty.
+    enrolment_id: Optional[int] = None
     start_date: Optional[date] = None
     # A week has 168 hours; anything above that is a typo, not a plan.
     weekly_hours_budget: Optional[float] = Field(default=None, gt=0, le=168)
@@ -236,13 +298,16 @@ class RoadmapSummaryResponse(BaseModel):
     title: str
     description: Optional[str] = None
     source_filename: Optional[str] = None
-    # None means "not linked to a preparation". The list screen groups those
-    # under a label rather than hiding them: the learner imported the roadmap,
-    # and dropping it out of view would be worse than saying it is unassigned.
-    subject_id: Optional[int] = None
+    # What the roadmap is to the context that asked; None when none was named.
+    status_here: Optional[RoadmapStatusHere] = None
+    # The asking context's enrolment, active or archived; None when it has none.
+    enrolment_id: Optional[int] = None
+    # The Tracks it is associated with. Empty means associated with no context:
+    # the list shows it as not linked rather than hiding it.
+    associated_subject_ids: List[int] = []
+    # The asking context's schedule (its enrolment's); None without one.
     start_date: Optional[date] = None
     weekly_hours_budget: Optional[float] = None
-    is_archived: bool
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
     # The plan's shape at a glance, for the list: the prototype's roadmap card
@@ -376,10 +441,15 @@ class RoadmapImportConfirm(BaseModel):
     sheets: List[RoadmapImportSheet] = []
     start_date: Optional[date] = None
     weekly_hours_budget: Optional[float] = Field(default=None, gt=0)
+    # The preparation it is imported in: associated and started there, carrying the
+    # workbook's progress and the schedule above. Omitted: a definition only, and
+    # then the workbook must carry no progress and no schedule is accepted.
+    subject_id: Optional[int] = None
 
 
 class RoadmapImportResult(BaseModel):
     roadmap_id: int
+    enrolment_id: Optional[int] = None
     title: str
     phase_count: int
     topic_count: int
@@ -412,9 +482,13 @@ class TopicDemonstrationCreate(BaseModel):
 
 class TopicDemonstrationResponse(BaseModel):
     id: int
+    enrolment_id: int
     topic_id: int
     response_text: str
     self_grade: Literal["not_yet", "partial", "yes"]  # as TopicDemonstrationCreate accepts
+    # The success criterion as it read when this was graded (decision 14).
+    criterion_text: str
+    criterion_revision: int
     repetition: int
     interval_days: int
     ease_factor: float
@@ -443,8 +517,13 @@ GuideSectionSource = Literal["learner", "ai", "course"]
 
 
 class TopicGuideSectionResponse(BaseModel):
+    """A section, as the asking context sees it. `read_at` is that context's
+    enrolment's read (section_reads), never another's. `enrolment_id` set: private
+    to that enrolment, the learner's own."""
+
     id: int
     topic_id: int
+    enrolment_id: Optional[int] = None
     order_index: int
     title: str
     body: str
@@ -476,6 +555,13 @@ class TopicGuideSectionWrite(BaseModel):
     # confirms that one existing section is a course lesson. "ai" is never written
     # here -- only a draft produced by a provider is an AI draft.
     source: Optional[Literal["learner", "course"]] = None
+
+
+class TopicGuideSectionCreate(TopicGuideSectionWrite):
+    """A new section. With `enrolment_id`, a section the learner writes is private
+    to that enrolment (Issue 2); without, it belongs to the definition."""
+
+    enrolment_id: Optional[int] = None
 
 
 class CourseLessonSection(BaseModel):
@@ -571,6 +657,9 @@ class TopicGuideResponse(BaseModel):
 
     sections: List[TopicGuideSectionResponse]
     read_count: int
+    # The asking context's enrolment on this roadmap, active or archived. None:
+    # reads can't be recorded until it starts the roadmap (§6.7).
+    enrolment_id: Optional[int] = None
     drafting_available: bool
     drafting_unavailable_reason: Optional[str] = None
     mapped_chapters: List[MappedGuideChapter] = []

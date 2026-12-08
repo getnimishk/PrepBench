@@ -182,13 +182,37 @@ export interface SubjectUpdate {
  *  Reported so a surface can state the outcome rather than repeat what it
  *  promised beforehand. Note the asymmetry: questions and exam sessions are
  *  destroyed, roadmaps and learning attempts are only unlinked. */
-export interface SubjectDeleteResult {
+/** What deleting a preparation removes and unlinks (Domains spec §6.6). Deleted:
+ *  its questions and mocks, every roadmap enrolment (active or archived) with its
+ *  progress, demonstrations, reads and private sections, and its pinned guides.
+ *  Unlinked and kept: learning attempts and Say-it answers. Roadmap definitions,
+ *  shared sections and reference sheets are never deleted. */
+export interface SubjectDeleteCounts {
+  questions: number;
+  exam_sessions: number;
+  enrolments_active: number;
+  enrolments_archived: number;
+  topics_in_progress: number;
+  topics_completed: number;
+  demonstrations: number;
+  section_reads: number;
+  private_sections: number;
+  pins: number;
+  learning_attempts_unlinked: number;
+  interview_questions_unlinked: number;
+}
+
+/** The counts the confirmation lists, and the token the delete must send back:
+ *  if anything changed since, the delete is refused (409) and nothing goes. */
+export interface SubjectDeletePreview extends SubjectDeleteCounts {
+  subject_id: number;
+  subject_name: string;
+  preview_token: string;
+}
+
+export interface SubjectDeleteResult extends SubjectDeleteCounts {
   deleted_subject_id: number;
   deleted_subject_name: string;
-  questions_deleted: number;
-  exam_sessions_deleted: number;
-  roadmaps_unlinked: number;
-  learning_attempts_unlinked: number;
 }
 
 export interface FormatCoverage {

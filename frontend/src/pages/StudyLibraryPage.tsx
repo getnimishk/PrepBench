@@ -714,7 +714,7 @@ export const StudyLibraryPage: React.FC = () => {
     (async () => {
       try {
         const pick = chooseRoadmap(await getScopedRoadmaps(subjectId), subjectId);
-        const full = pick ? await getRoadmap(pick.roadmap.id) : null;
+        const full = pick ? await getRoadmap(pick.roadmap.id, subjectId) : null;
         if (cancelled) return;
         setChosen(pick);
         setDetail(full);

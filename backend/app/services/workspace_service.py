@@ -21,18 +21,19 @@ portfolio_sources for what owns what.
 """
 from typing import Dict, List, Optional
 
+from sqlalchemy import or_
 from sqlalchemy.orm import Session, joinedload
 
 from app.models.design_review import DesignReviewAttempt
 from app.models.interview_question import InterviewQuestion
 from app.models.practice_recording import PracticeRecording
-from app.models.roadmap import Roadmap, RoadmapTopic, TopicGuideSection
+from app.models.roadmap import Roadmap, RoadmapTopic, TopicGuideSection, TopicProgress
 from app.models.system_design_attempt import SystemDesignAttempt
 from app.models.system_design_draft import SystemDesignDraft
 from app.repositories.learning_attempt_repository import LearningAttemptRepository
 from app.schemas.workspace import WorkspaceItem, WorkspaceResponse
 from app.services.portfolio_sources import (
-    adf_runs, classify, excerpt, latest, question_owned_by, roadmap_owned_by,
+    adf_runs, classify, enrolments_owned_by, excerpt, latest, question_owned_by, roadmaps_associated_with,
 )
 
 _STAGES = ("predict", "reason", "apply", "retrieve")
@@ -149,12 +150,19 @@ class WorkspaceService:
 
     def _roadmap(self, subject_id: Optional[int]) -> List[WorkspaceItem]:
         out: List[WorkspaceItem] = []
-        sections = roadmap_owned_by(
+        # Shared sections on the scope's roadmaps, and its own private ones (§6.4).
+        roadmap_ids = roadmaps_associated_with(self.db, subject_id)
+        enrolment_ids = enrolments_owned_by(self.db, subject_id)
+        sections = (
             self.db.query(TopicGuideSection, RoadmapTopic, Roadmap)
             .join(RoadmapTopic, TopicGuideSection.topic_id == RoadmapTopic.id)
-            .join(Roadmap, RoadmapTopic.roadmap_id == Roadmap.id),
-            subject_id,
-        ).all()
+            .join(Roadmap, RoadmapTopic.roadmap_id == Roadmap.id)
+            .filter(or_(
+                TopicGuideSection.enrolment_id.is_(None) & Roadmap.id.in_(roadmap_ids),
+                TopicGuideSection.enrolment_id.in_(enrolment_ids),
+            ))
+            .all()
+        )
         by_topic: Dict[int, dict] = {}
         for section, topic, roadmap in sections:
             entry = by_topic.setdefault(topic.id, {"topic": topic, "roadmap": roadmap, "learner": 0, "course": 0,
@@ -181,19 +189,22 @@ class WorkspaceService:
                 href=f"/roadmaps/{e['roadmap'].id}/topics/{topic_id}/guide", updated_at=e["at"],
             ))
 
-        notes = roadmap_owned_by(
-            self.db.query(RoadmapTopic, Roadmap)
+        # Notes are progress: the scope's own enrolments only (one per roadmap, so a
+        # topic id is unique here).
+        notes = (
+            self.db.query(TopicProgress, RoadmapTopic, Roadmap)
+            .join(RoadmapTopic, TopicProgress.topic_id == RoadmapTopic.id)
             .join(Roadmap, RoadmapTopic.roadmap_id == Roadmap.id)
-            .filter(RoadmapTopic.evidence_notes.isnot(None)),
-            subject_id,
-        ).all()
-        for topic, roadmap in notes:
-            if not (topic.evidence_notes or "").strip():
+            .filter(TopicProgress.enrolment_id.in_(enrolment_ids), TopicProgress.evidence_notes.isnot(None))
+            .all()
+        ) if enrolment_ids else []
+        for progress, topic, roadmap in notes:
+            if not (progress.evidence_notes or "").strip():
                 continue
             out.append(WorkspaceItem(
                 id=f"topic_note:{topic.id}", kind="topic_note", source="roadmap",
-                title=topic.title, context=roadmap.title, excerpt=excerpt(topic.evidence_notes),
-                href=f"/roadmaps/{roadmap.id}/topics/{topic.id}", updated_at=topic.updated_at,
+                title=topic.title, context=roadmap.title, excerpt=excerpt(progress.evidence_notes),
+                href=f"/roadmaps/{roadmap.id}/topics/{topic.id}", updated_at=progress.updated_at,
             ))
         return out
 

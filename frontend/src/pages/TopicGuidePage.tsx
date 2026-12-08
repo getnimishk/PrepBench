@@ -13,8 +13,9 @@ import {
 import { Plus, Sparkles } from 'lucide-react';
 import {
   addTopicGuideSection, deleteTopicGuideSection, draftTopicGuide, getRoadmap, getTopicGuide,
-  setTopicGuideSectionRead, updateTopicGuideSection,
+  setTopicGuideSectionRead, shareTopicGuideSection, updateTopicGuideSection,
 } from '../services/api';
+import { usePreparation } from '../context/PreparationContext';
 import { apiErrorMessage, loadFailed } from '../services/apiError';
 import type {
   RoadmapDetail, TopicGuide, TopicGuideSection, TopicGuideSectionWrite,
@@ -63,6 +64,10 @@ export const TopicGuidePage: React.FC = () => {
   const rid = Number(roadmapId);
   const tid = Number(topicId);
   const navigate = useNavigate();
+  // Shared sections are the roadmap's own, seen by every preparation using it; reads
+  // and private sections are the picked preparation's enrolment (Domains, phase B).
+  const { selectedId, preparations } = usePreparation();
+  const pickedName = preparations.find((p) => p.id === selectedId)?.name ?? 'this preparation';
 
   const [roadmap, setRoadmap] = useState<RoadmapDetail | null>(null);
   const [guide, setGuide] = useState<TopicGuide | null>(null);
@@ -85,7 +90,7 @@ export const TopicGuidePage: React.FC = () => {
 
   const load = useCallback(async () => {
     try {
-      const [detail, g] = await Promise.all([getRoadmap(rid), getTopicGuide(rid, tid)]);
+      const [detail, g] = await Promise.all([getRoadmap(rid, selectedId), getTopicGuide(rid, tid, selectedId)]);
       setRoadmap(detail);
       setGuide(g);
       setLoadError(null);
@@ -94,7 +99,7 @@ export const TopicGuidePage: React.FC = () => {
     } catch (err) {
       setLoadError(loadFailed('Could not load this study guide', err));
     }
-  }, [rid, tid]);
+  }, [rid, tid, selectedId]);
 
   useEffect(() => {
     void load();
@@ -123,7 +128,7 @@ export const TopicGuidePage: React.FC = () => {
     setDrafting(true);
     setNotice(null);
     try {
-      const result = await draftTopicGuide(rid, tid);
+      const result = await draftTopicGuide(rid, tid, selectedId);
       setGuide(result.guide);
       setNotice({
         severity: result.status === 'drafted' ? 'success' : result.status === 'unavailable' ? 'info' : 'error',
@@ -168,8 +173,8 @@ export const TopicGuidePage: React.FC = () => {
     };
     try {
       const saved = editing
-        ? await updateTopicGuideSection(rid, tid, editing.id, payload)
-        : await addTopicGuideSection(rid, tid, payload);
+        ? await updateTopicGuideSection(rid, tid, editing.id, payload, selectedId)
+        : await addTopicGuideSection(rid, tid, payload, selectedId);
       setEditorOpen(false);
       await load();
       setActiveId(saved.id);
@@ -181,18 +186,34 @@ export const TopicGuidePage: React.FC = () => {
     }
   };
 
+  /** A private section becomes the roadmap's own, seen by every preparation using it. */
+  const shareSection = async (section: TopicGuideSection) => {
+    try {
+      await shareTopicGuideSection(rid, tid, section.id, selectedId);
+      await load();
+      setNotice({ severity: 'success', text: 'Shared: every preparation using this roadmap now sees this section.' });
+    } catch (err) {
+      setNotice({ severity: 'error', text: apiErrorMessage(err, 'Could not share the section. Nothing was changed.') });
+    }
+  };
+
   const removeSection = async (section: TopicGuideSection) => {
     try {
-      await deleteTopicGuideSection(rid, tid, section.id);
+      await deleteTopicGuideSection(rid, tid, section.id, selectedId);
       await load();
     } catch (err) {
       setNotice({ severity: 'error', text: apiErrorMessage(err, 'Could not delete the section.') });
     }
   };
 
+  // A read is recorded in the picked preparation's enrolment; with none, there is
+  // nowhere to record it, and the button says why.
+  const readEnrolment = roadmap?.status_here === 'active' ? guide?.enrolment_id ?? null : null;
+
   const toggleRead = async (section: TopicGuideSection) => {
+    if (readEnrolment == null) return;
     try {
-      await setTopicGuideSectionRead(rid, tid, section.id, !section.read_at);
+      await setTopicGuideSectionRead(rid, readEnrolment, section.id, !section.read_at, selectedId);
       await load();
     } catch (err) {
       setNotice({ severity: 'error', text: apiErrorMessage(err, 'Could not record that. Nothing was changed.') });
@@ -479,6 +500,9 @@ export const TopicGuidePage: React.FC = () => {
                 <Pill tone={active.source === 'ai' && !active.edited_at ? 'warning' : 'neutral'} sx={{ mt: '8px' }}>
                   {provenance(active)}
                 </Pill>
+                {active.enrolment_id != null && (
+                  <Pill tone="accent" sx={{ mt: '8px', ml: '6px' }}>Only in {pickedName}</Pill>
+                )}
 
                 <Box sx={{ mt: '14px' }}>
                   <GuideMarkdown text={active.body} />
@@ -539,7 +563,12 @@ export const TopicGuidePage: React.FC = () => {
                 )}
 
                 <Actions sx={{ mt: '18px' }}>
-                  <Button variant={active.read_at ? 'outlined' : 'contained'} onClick={() => void toggleRead(active)}>
+                  <Button
+                    variant={active.read_at ? 'outlined' : 'contained'}
+                    onClick={() => void toggleRead(active)}
+                    disabled={readEnrolment == null}
+                    title={readEnrolment == null ? 'Start this roadmap in a preparation to record what you have read.' : undefined}
+                  >
                     {active.read_at ? 'Mark as not read' : 'I have read this'}
                   </Button>
                   {activeIndex < sections.length - 1 && (
@@ -548,6 +577,9 @@ export const TopicGuidePage: React.FC = () => {
                     </Button>
                   )}
                   <Box sx={{ flexGrow: 1 }} />
+                  {active.enrolment_id != null && (
+                    <Button variant="text" onClick={() => void shareSection(active)}>Share with every preparation</Button>
+                  )}
                   <Button variant="text" onClick={() => openEditor(active)}>Edit</Button>
                   <Button variant="text" color="error" onClick={() => void removeSection(active)}>Delete</Button>
                 </Actions>

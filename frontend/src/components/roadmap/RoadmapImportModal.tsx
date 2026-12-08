@@ -18,7 +18,15 @@ interface Props {
   open: boolean;
   onClose: () => void;
   onImported: (roadmapId: number) => void;
+  /** The preparation it is imported in: linked and started there, with the workbook's
+   *  progress and the schedule. Null: a roadmap definition only -- no progress, no schedule. */
+  subjectId?: number | null;
 }
+
+/** Whether a row records anything beyond "not started" (the server's own test). */
+const carriesProgress = (t: RoadmapImportPreview['topics'][number]) =>
+  t.status !== 'not_started' || t.progress_percentage !== 0 || !!t.started_at || !!t.completed_at
+  || !!t.evidence_notes?.trim();
 
 /** "2 reference sheets · 1 plan sheet": only the non-zero parts. A preview
  *  resource with no purpose is a reference sheet, as the importer stores it. */
@@ -30,7 +38,7 @@ function describeSheetSplit(resources: RoadmapImportPreview['resources']): strin
     .filter(Boolean).join(' · ');
 }
 
-export const RoadmapImportModal: React.FC<Props> = ({ open, onClose, onImported }) => {
+export const RoadmapImportModal: React.FC<Props> = ({ open, onClose, onImported, subjectId = null }) => {
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<RoadmapImportPreview | null>(null);
   const [validating, setValidating] = useState(false);
@@ -83,8 +91,11 @@ export const RoadmapImportModal: React.FC<Props> = ({ open, onClose, onImported 
         topics: preview.topics,
         resources: preview.resources,
         sheets: preview.sheets,
-        start_date: startDate || null,
-        weekly_hours_budget: weeklyHours ? Number(weeklyHours) : null,
+        ...(subjectId != null ? {
+          subject_id: subjectId,
+          start_date: startDate || null,
+          weekly_hours_budget: weeklyHours ? Number(weeklyHours) : null,
+        } : {}),
       });
       reset();
       onImported(result.roadmap_id);
@@ -96,6 +107,10 @@ export const RoadmapImportModal: React.FC<Props> = ({ open, onClose, onImported 
   };
 
   const sheetSplit = preview ? describeSheetSplit(preview.resources) : '';
+  // With no preparation there is nowhere for progress to go: the server refuses it,
+  // so say so before the learner presses Import.
+  const progressRows = preview ? preview.topics.filter(carriesProgress).length : 0;
+  const progressNeedsPreparation = subjectId == null && progressRows > 0;
   const totalHours = preview
     ? preview.topics.reduce((sum, t) => sum + (t.estimated_hours || 0), 0)
     : 0;
@@ -159,6 +174,14 @@ export const RoadmapImportModal: React.FC<Props> = ({ open, onClose, onImported 
               </Alert>
             )}
 
+            {progressNeedsPreparation && (
+              <Alert severity="info" sx={{ mb: 1 }}>
+                This workbook records progress on {progressRows} topic{progressRows === 1 ? '' : 's'}. Progress belongs
+                to one preparation: choose it in the header first, then import.
+              </Alert>
+            )}
+
+            {subjectId != null && (
             <Grid container spacing={2} sx={{ mt: 0.5, mb: 2 }}>
               <Grid
                 size={{
@@ -191,6 +214,7 @@ export const RoadmapImportModal: React.FC<Props> = ({ open, onClose, onImported 
                 />
               </Grid>
             </Grid>
+            )}
 
             <Typography variant="subtitle2" component="h3" sx={{ fontWeight: 700, mb: 1 }}>
               Preview
@@ -229,7 +253,7 @@ export const RoadmapImportModal: React.FC<Props> = ({ open, onClose, onImported 
         <Button
           variant="contained"
           onClick={handleConfirm}
-          disabled={!preview || preview.topics.length === 0 || importing}
+          disabled={!preview || preview.topics.length === 0 || importing || progressNeedsPreparation}
           startIcon={importing ? <CircularProgress aria-hidden size={16} color="inherit" /> : undefined}
         >
           {importing ? 'Importing…' : 'Import Roadmap'}

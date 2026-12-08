@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 
 from app.core.timeutils import utc_now_naive
 from app.models.question import Question
-from app.models.roadmap import Roadmap
+from app.models.roadmap import Roadmap, RoadmapEnrolment
 from app.repositories.settings_repository import SettingsRepository
 from app.repositories.subject_repository import SubjectRepository
 from app.schemas.notifications import Notification, NotificationList
@@ -136,25 +136,31 @@ class NotificationService:
         return NotificationList(items=items)
 
     def _slipping_roadmaps(self) -> List[Notification]:
-        """A roadmap projected to finish after its preparation's exam date."""
+        """A roadmap projected to finish after its preparation's exam date: one per
+        active enrolment of a preparation, on that enrolment's schedule."""
         from app.services.roadmap_service import RoadmapService
 
         out: List[Notification] = []
-        roadmaps = (
-            self.db.query(Roadmap)
-            .filter(Roadmap.subject_id.isnot(None), Roadmap.is_archived.is_(False))
+        service = RoadmapService(self.db)
+        enrolments = (
+            self.db.query(RoadmapEnrolment)
+            .filter(RoadmapEnrolment.subject_id.isnot(None), RoadmapEnrolment.archived_at.is_(None))
+            .order_by(RoadmapEnrolment.id)
             .all()
         )
-        for roadmap in roadmaps:
-            subject = self.subjects.get_by_id(roadmap.subject_id)
+        for enrolment in enrolments:
+            subject = self.subjects.get_by_id(enrolment.subject_id)
             if subject is None or subject.target_exam_date is None or subject.is_archived:
                 continue
-            schedule = RoadmapService(self.db).build_schedule(roadmap.id)
+            roadmap = self.db.get(Roadmap, enrolment.roadmap_id)
+            if roadmap is None:
+                continue
+            schedule = service.build_schedule(roadmap.id, enrolment)
             end = schedule.projected_end_date
             if not schedule.schedule_available or end is None or end <= subject.target_exam_date:
                 continue
             out.append(Notification(
-                id=f"roadmap_slipping:{roadmap.id}", trigger="roadmap_slipping", severity="warning",
+                id=f"roadmap_slipping:{roadmap.id}:{subject.id}", trigger="roadmap_slipping", severity="warning",
                 title="Roadmap finishes after the exam",
                 detail=f"At {schedule.weekly_hours_budget:g} hours a week, {roadmap.title} is projected to "
                        f"finish on {end:%d %b %Y}, after your {subject.name} exam on "

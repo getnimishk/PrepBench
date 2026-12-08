@@ -22,6 +22,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
+from tests.roadmap_helpers import delete_subject, demonstrate, set_progress
 
 client = TestClient(app)
 
@@ -53,15 +54,21 @@ def _work(label: str, prep: dict, with_question: bool) -> dict:
     """Everything a learner keeps under one preparation, each marked so a leak is visible."""
     sid = prep["id"]
     m = f"MARK-{label}-{uuid.uuid4().hex[:8]}"
-    rid = client.post("/api/v1/roadmaps", json={"title": f"{m} roadmap", "subject_id": sid}).json()["id"]
+    made = client.post("/api/v1/roadmaps", json={"title": f"{m} roadmap", "subject_id": sid}).json()
+    rid, eid = made["id"], made["enrolment_id"]
     phase = client.post(f"/api/v1/roadmaps/{rid}/phases", json={"name": f"{m} phase"}).json()["id"]
     tid = client.post(f"/api/v1/roadmaps/{rid}/topics", json={
         "phase_id": phase, "title": f"{m} topic", "success_criteria": "Explain it.",
     }).json()["id"]
     assert client.post(f"/api/v1/roadmaps/{rid}/topics/{tid}/guide/sections",
                        json={"title": f"{m} section", "body": "Notes."}).status_code in (200, 201)
-    assert client.post(f"/api/v1/roadmaps/{rid}/topics/{tid}/demonstrations",
-                       json={"response_text": f"{m} demonstration", "self_grade": "partial"}).status_code in (200, 201)
+    assert demonstrate(client, rid, eid, tid, sid,
+                       response_text=f"{m} demonstration", self_grade="partial").status_code in (200, 201)
+    # Domains phase B: progress notes and private sections are the preparation's own.
+    assert set_progress(client, rid, eid, tid, sid, evidence_notes=f"{m} progress note").status_code == 200
+    assert client.post(f"/api/v1/roadmaps/{rid}/topics/{tid}/guide/sections", params={"subject_id": sid},
+                       json={"title": f"{m} private section", "body": "Mine.",
+                             "enrolment_id": eid}).status_code in (200, 201)
     uid = f"p8:{sid}:{uuid.uuid4().hex[:8]}"
     opened = client.post("/api/v1/learning/attempts", json={
         "attempt_uid": uid, "challenge_id": "wip-limit-1", "concept_id": "wip", "subject_id": sid,
@@ -87,7 +94,7 @@ def _work(label: str, prep: dict, with_question: bool) -> dict:
         })
         assert q.status_code == 201, q.text
         question = q.json()["id"]
-    return {"sid": sid, "mark": m, "roadmap": rid, "topic": tid, "uid": uid, "question": question,
+    return {"sid": sid, "mark": m, "roadmap": rid, "enrolment": eid, "topic": tid, "uid": uid, "question": question,
             "interview_question": interview_question}
 
 
@@ -140,6 +147,8 @@ def test_each_preparation_still_sees_its_own_work(world, label):
     w = world["work"][label]
     s = _surfaces(w["sid"])
     assert w["mark"] in s["roadmaps"] and w["mark"] in s["workspace"] and w["uid"] in s["attempts"]
+    assert f"{w['mark']} progress note" in s["workspace"] and f"{w['mark']} demonstration" not in s["workspace"]
+    assert "topic_demonstration" in s["evidence"]
     assert w["mark"] in s["interview"]
     if w["question"]:
         assert w["mark"] in s["questions"]
@@ -169,7 +178,7 @@ def test_curriculum_never_crosses_preparations(world):
     """A roadmap's pack is its own preparation's: same pack twins map alike, others map nothing."""
     preps, work = world["preps"], world["work"]
     for label, w in work.items():
-        detail = client.get(f"/api/v1/roadmaps/{w['roadmap']}").json()
+        detail = client.get(f"/api/v1/roadmaps/{w['roadmap']}", params={"subject_id": w["sid"]}).json()
         expected = {"adf": "adf", "adf_twin": "adf"}.get(label)  # ADLS has no roadmap alignment
         assert detail["linked_pack_id"] == expected, label
         topic = detail["phases"][0]["topics"][0]
@@ -184,11 +193,20 @@ def test_curriculum_never_crosses_preparations(world):
 def test_a_deleted_preparations_reused_id_inherits_nothing():
     gone = _preparation("Gone", "skill", "adf")
     w = _work("gone", gone, False)
-    deleted = client.request("DELETE", f"/api/v1/subjects/{gone['id']}", json={"confirm_name": gone["name"]})
+    deleted = delete_subject(client, gone["id"], gone["name"])
     assert deleted.status_code in (200, 204), deleted.text
     reborn = _preparation("Reborn", "skill", None)
     for surface, text in _surfaces(reborn["id"]).items():
+        if surface == "roadmaps":
+            continue
         assert w["mark"] not in text, f"a deleted preparation's work reached a new one through {surface}"
+    # The roadmap definition outlives the preparation (Domains spec §6.6): it is now
+    # associated with no context, listed as not linked, and carries none of the
+    # deleted preparation's progress.
+    listed = {r["id"]: r for r in client.get("/api/v1/roadmaps", params={"subject_id": reborn["id"]}).json()}
+    gone_roadmap = listed[w["roadmap"]]
+    assert gone_roadmap["status_here"] == "unassociated" and gone_roadmap["enrolment_id"] is None
+    assert gone_roadmap["progress"]["not_started_count"] == gone_roadmap["progress"]["total_topics"]
 
 
 def test_the_shared_interview_library_holds_no_preparations_own_questions(world):

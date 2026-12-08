@@ -2,43 +2,117 @@
 // Licensed under the PolyForm Noncommercial License 1.0.0 (see LICENSE).
 // Commercial use requires a separate licence from the copyright holder.
 
-import React from 'react';
+import React, { useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
-import { Box, Button } from '@mui/material';
+import { Alert, Box, Button } from '@mui/material';
 import { usePreparation } from '../../context/PreparationContext';
+import { associateRoadmap, startRoadmap } from '../../services/api';
+import { apiErrorMessage } from '../../services/apiError';
+import type { RoadmapSummary } from '../../types/roadmap';
 import { Actions, Note } from '../ui/primitives';
 
 /**
- * Said when the roadmap on screen belongs to a different preparation from the one picked in
- * the header -- most often right after switching while a roadmap is open. A roadmap page is
- * reached by its id, so it does not follow the picker; without this, the header would name one
- * preparation while the page offered another's next topic as if it were that one's.
+ * Says what the roadmap on screen is to the preparation picked in the header, whenever
+ * that preparation has no progress on it to show (Domains, phase B). A roadmap is one
+ * definition that several preparations can use, each with its own progress (its
+ * enrolment), and a roadmap page is reached by its id -- so the page always shows the
+ * picked preparation's view, and this note explains when that view is empty:
  *
- * Nothing is switched for the learner (rule 12): the note says whose roadmap this is and offers
- * the two ways out -- back to its own preparation, or to the picked one's roadmaps.
- * A roadmap linked to no preparation, or no preparation picked, makes no claim, so says nothing.
+ *   - stopped here (archived): its progress is kept; Restore brings it back;
+ *   - not started here: available to it, nothing recorded yet; Start here;
+ *   - linked to no preparation: link it to this one and start;
+ *   - another preparation's only: nothing here counts toward the picked one.
+ *
+ * Nothing is switched for the learner (rule 12): every way out is a button they press.
+ * Started here, or no preparation picked (the roadmap itself, no progress), it says nothing.
  */
-export const RoadmapOwnerNotice: React.FC<{ ownerId: number | null | undefined }> = ({ ownerId }) => {
+export const RoadmapOwnerNotice: React.FC<{
+  roadmap: Pick<RoadmapSummary, 'id' | 'status_here' | 'associated_subject_ids'>;
+  /** Called after Start here / Restore, so the page reads the roadmap again. */
+  onChanged?: () => void;
+}> = ({ roadmap, onChanged }) => {
   const { selectedId, preparations, select } = usePreparation();
-  if (ownerId == null || selectedId == null || ownerId === selectedId) return null;
-  const owner = preparations.find((p) => p.id === ownerId) ?? null;
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const status = roadmap.status_here ?? null;
+  if (selectedId == null || status === 'active') return null;
+
   const picked = preparations.find((p) => p.id === selectedId) ?? null;
+  const pickedName = picked ? picked.name : 'the preparation you picked';
+
+  const act = async (link: boolean) => {
+    setBusy(true);
+    setError(null);
+    try {
+      if (link) await associateRoadmap(roadmap.id, selectedId);
+      await startRoadmap(roadmap.id, selectedId);
+      onChanged?.();
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Could not start this roadmap here. Nothing was changed.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  let message: React.ReactNode;
+  let action: React.ReactNode = null;
+  if (status === 'archived') {
+    message = (
+      <>
+        <Box component="span" sx={{ fontWeight: 700 }}>You stopped this roadmap in {pickedName}.</Box>{' '}
+        Its progress, notes and demonstrations there are kept; restoring brings them all back.
+      </>
+    );
+    action = <Button variant="outlined" size="small" disabled={busy} onClick={() => void act(false)}>Restore</Button>;
+  } else if (status === 'available' || status === 'inherited') {
+    message = (
+      <>
+        <Box component="span" sx={{ fontWeight: 700 }}>Not started in {pickedName}.</Box>{' '}
+        Start it here to record progress; progress is {pickedName}’s own.
+      </>
+    );
+    action = <Button variant="outlined" size="small" disabled={busy} onClick={() => void act(false)}>Start here</Button>;
+  } else if (status === 'unassociated') {
+    message = (
+      <>
+        <Box component="span" sx={{ fontWeight: 700 }}>This roadmap belongs to no preparation.</Box>{' '}
+        Link it to {pickedName} to record progress there.
+      </>
+    );
+    action = (
+      <Button variant="outlined" size="small" disabled={busy} onClick={() => void act(true)}>
+        Link to {picked ? picked.name : 'it'} and start
+      </Button>
+    );
+  } else {
+    // Associated with other preparations only.
+    const owners = (roadmap.associated_subject_ids ?? [])
+      .map((id) => preparations.find((p) => p.id === id))
+      .filter((p): p is NonNullable<typeof p> => p != null);
+    const owner = owners[0] ?? null;
+    message = (
+      <>
+        <Box component="span" sx={{ fontWeight: 700 }}>
+          This roadmap belongs to {owner ? owner.name : 'another preparation'}, not {pickedName}.
+        </Box>{' '}
+        Nothing here counts toward {picked ? picked.name : 'the one you picked'}.
+      </>
+    );
+    action = owner && (
+      <Button variant="outlined" size="small" onClick={() => select(owner.id)}>Switch to {owner.name}</Button>
+    );
+  }
+
   return (
     <Note role="status" sx={{ mb: '16px' }}>
-      <Box component="span" sx={{ fontWeight: 700 }}>
-        This roadmap belongs to {owner ? owner.name : 'another preparation'}, not {picked ? picked.name : 'the preparation you picked'}.
-      </Box>{' '}
-      Its topics and progress are {owner ? `${owner.name}'s` : 'that preparation’s'}; nothing here counts toward {picked ? picked.name : 'the one you picked'}.
+      {message}
       <Actions sx={{ mt: '10px' }}>
-        {owner && (
-          <Button variant="outlined" size="small" onClick={() => select(owner.id)}>
-            Switch to {owner.name}
-          </Button>
-        )}
+        {action}
         <Button variant="outlined" size="small" component={RouterLink} to="/roadmaps">
           {picked ? `Open ${picked.name}'s roadmaps` : 'Open your roadmaps'}
         </Button>
       </Actions>
+      {error && <Alert severity="error" sx={{ mt: '10px' }}>{error}</Alert>}
     </Note>
   );
 };

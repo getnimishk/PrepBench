@@ -41,3 +41,30 @@ def attach_to_create_all(table) -> None:
 
     for statement in one_context_triggers(table.name):
         event.listen(table, "after_create", DDL(statement))
+
+
+# ---- private guide sections (Domains spec §4.3, Issue 2) ----------------------------------------
+#
+# A section private to an enrolment is one the learner wrote: course lessons and AI
+# drafts belong to the definition and every context sees them. Relabelling a private
+# section as a course lesson has to share it first (clear `enrolment_id`).
+
+def private_section_triggers() -> List[str]:
+    message = "topic_guide_sections: only a section the learner wrote can be private to an enrolment"
+    condition = "NEW.enrolment_id IS NOT NULL AND NEW.source <> 'learner'"
+    return [
+        "CREATE TRIGGER IF NOT EXISTS trg_topic_guide_sections_private_insert "
+        f"BEFORE INSERT ON topic_guide_sections WHEN {condition} "
+        f"BEGIN SELECT RAISE(ABORT, '{message}'); END",
+        "CREATE TRIGGER IF NOT EXISTS trg_topic_guide_sections_private_update "
+        f"BEFORE UPDATE OF enrolment_id, source ON topic_guide_sections WHEN {condition} "
+        f"BEGIN SELECT RAISE(ABORT, '{message}'); END",
+    ]
+
+
+def attach_statements(table, statements: List[str]) -> None:
+    """Have `create_all` run these statements after creating `table` (a fresh database)."""
+    from sqlalchemy import DDL, event
+
+    for statement in statements:
+        event.listen(table, "after_create", DDL(statement))

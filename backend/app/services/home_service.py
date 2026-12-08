@@ -28,7 +28,7 @@ from app.models.exam_answer import ExamAnswer
 from app.models.exam_session import ExamSession, ExamStatus
 from app.models.practice_recording import PracticeRecording
 from app.models.recording_analysis import RecordingAnalysis
-from app.models.roadmap import RoadmapTopic, RoadmapTopicStatus
+from app.models.roadmap import RoadmapEnrolment, RoadmapTopic, RoadmapTopicStatus, TopicProgress
 from app.models.spaced_repetition import SpacedRepetition
 from app.models.subject import Subject
 from app.models.system_design_attempt import SystemDesignAttempt
@@ -464,12 +464,20 @@ class HomeService:
                 "href": "/interview-practice",
             })
 
-        topics = (
-            self.db.query(RoadmapTopic.status)
-            .filter(RoadmapTopic.status != RoadmapTopicStatus.SKIPPED)
+        # Every active enrolment's topics, each at that enrolment's status (a topic
+        # with no progress row is not started); skipped topics don't count.
+        topics = [
+            status or RoadmapTopicStatus.NOT_STARTED
+            for status, in self.db.query(TopicProgress.status)
+            .select_from(RoadmapEnrolment)
+            .join(RoadmapTopic, RoadmapTopic.roadmap_id == RoadmapEnrolment.roadmap_id)
+            .outerjoin(TopicProgress, (TopicProgress.enrolment_id == RoadmapEnrolment.id)
+                       & (TopicProgress.topic_id == RoadmapTopic.id))
+            .filter(RoadmapEnrolment.archived_at.is_(None))
             .all()
-        )
-        done = sum(1 for (st,) in topics if st == RoadmapTopicStatus.COMPLETED)
+        ]
+        topics = [st for st in topics if st != RoadmapTopicStatus.SKIPPED]
+        done = sum(1 for st in topics if st == RoadmapTopicStatus.COMPLETED)
         if topics and done:
             out.append({
                 "key": "roadmap",

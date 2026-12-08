@@ -13,6 +13,9 @@ from app.models.settings import AppSettings
 # The settings row is a singleton; everything addresses it by this id.
 SETTINGS_ID = 1
 
+# Tables a reset leaves as they are: the schema's own record, not learner data.
+KEPT_ON_RESET = frozenset({"schema_migrations"})
+
 
 class SettingsRepository:
     def __init__(self, db: Session):
@@ -76,7 +79,16 @@ class SettingsRepository:
         sorted_tables orders parents before children, so deletion walks it
         backwards -- children first -- and never trips a foreign key with
         SQLite's foreign_keys pragma on.
+
+        Except `schema_migrations`: its markers record which data steps this
+        file's schema has been through, not anything the learner made. Emptied,
+        the next startup would run those steps again over data already in the
+        new shape -- and the M-3 step refuses learner sections on a roadmap with
+        no preparation, which after M-3 are ordinary shared sections, so
+        PrepBench would not start.
         """
         for table in reversed(Base.metadata.sorted_tables):
+            if table.name in KEPT_ON_RESET:
+                continue
             self.db.execute(table.delete())
         self.db.commit()

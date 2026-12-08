@@ -25,7 +25,7 @@ vi.mock('../services/api', () => ({
   getReviewQueue: (...a: any[]) => mockGetReviewQueue(...a),
   getLearningAttempts: (...a: any[]) => mockGetLearningAttempts(...a),
   getOtherPreparation: (...a: any[]) => mockGetOtherPreparation(...a),
-  getRoadmaps: (...a: any[]) => mockGetRoadmaps(...a),
+  getScopedRoadmaps: (...a: any[]) => mockGetRoadmaps(...a),
   getFocusTopics: (...a: any[]) => mockGetFocusTopics(...a),
   getDailyGoals: (...a: any[]) => mockGetDailyGoals(...a),
 }));

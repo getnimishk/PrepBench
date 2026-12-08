@@ -59,12 +59,16 @@ test('a design review decision is still there, with its reasoning, after a reloa
 });
 
 test('topic progress set on the topic page is kept after a reload', async ({ page, request }) => {
-  const roadmap = await (await request.post('/api/v1/roadmaps', { data: { title: `Persist roadmap ${tag()}` } })).json();
+  // Progress is a preparation's own (its enrolment), so the roadmap is made in one and picked.
+  const prep = await createCertification(request, 'Persist');
+  const roadmap = await (await request.post('/api/v1/roadmaps', { data: { title: `Persist roadmap ${tag()}`, subject_id: prep.id } })).json();
   const phase = await (await request.post(`/api/v1/roadmaps/${roadmap.id}/phases`, { data: { name: 'Phase' } })).json();
   const topic = await (await request.post(`/api/v1/roadmaps/${roadmap.id}/topics`, {
     data: { phase_id: phase.id, title: 'Scrum Pillars', success_criteria: 'Name the three pillars.' },
   })).json();
 
+  await page.goto('/');
+  await pickPreparation(page, prep.name);
   await page.goto(`/roadmaps/${roadmap.id}/topics/${topic.id}`);
   await page.getByRole('button', { name: 'In progress', exact: true }).click();
   await expect(page.getByRole('button', { name: 'In progress', exact: true })).toBeDisabled();
@@ -72,6 +76,7 @@ test('topic progress set on the topic page is kept after a reload', async ({ pag
   await page.reload();
   await expect(page.getByText('In progress', { exact: true }).first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'In progress', exact: true })).toBeDisabled();
-  expect(dbRow<{ status: string }>('SELECT status FROM roadmap_topics WHERE id = ?', topic.id)?.status)
-    .toMatch(/^in_progress$/i);
+  expect(dbRow<{ status: string }>(
+    'SELECT status FROM topic_progress WHERE enrolment_id = ? AND topic_id = ?', roadmap.enrolment_id, topic.id,
+  )?.status).toMatch(/^in_progress$/i);
 });

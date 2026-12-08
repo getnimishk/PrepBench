@@ -9,12 +9,13 @@ import {
   TableBody, TableCell, TableContainer, TableHead, TableRow, Tabs, TextField, Typography,
 } from '@mui/material';
 import {
-  getRoadmap, getRoadmapSchedule, updateRoadmapTopic, updateRoadmap, updateRoadmapResource,
+  getRoadmap, getRoadmapSchedule, setRoadmapPlanDates, updateRoadmapResource, updateTopicProgress,
 } from '../services/api';
 import {
   RoadmapDetail, RoadmapResource, RoadmapResourcePurpose, RoadmapSchedule, RoadmapTopic, RoadmapTopicStatus,
 } from '../types/roadmap';
 import { RoadmapOwnerNotice } from '../components/roadmap/RoadmapOwnerNotice';
+import { usePreparation } from '../context/PreparationContext';
 import { RoadmapTableView, type StatusFilter } from '../components/roadmap/RoadmapTableView';
 import { nextRoadmapTopic } from '../services/roadmapNext';
 import { RoadmapJourneyView } from '../components/roadmap/RoadmapJourneyView';
@@ -166,6 +167,16 @@ const ResourceTable: React.FC<ResourceTableProps> = ({ resource, busy, onPurpose
 
 const hours = (h: number) => (Number.isInteger(h) ? `${h}h` : `${h.toFixed(1)}h`);
 
+/** The roadmap as one preparation sees it, and that preparation's schedule -- none
+ *  when it has no enrolment here (nothing to schedule). */
+async function readRoadmap(id: number, subjectId: number | null): Promise<[RoadmapDetail, RoadmapSchedule | null]> {
+  const detail = await getRoadmap(id, subjectId);
+  const schedule = detail.enrolment_id != null
+    ? await getRoadmapSchedule(id, detail.enrolment_id, subjectId)
+    : null;
+  return [detail, schedule];
+}
+
 /**
  * One roadmap: the prototype's syllabus, with its phase overview, the schedule
  * and the reference tables as tabs of the same page.
@@ -181,6 +192,9 @@ const hours = (h: number) => (Number.isInteger(h) ? `${h}h` : `${h.toFixed(1)}h`
 export const RoadmapDetailPage: React.FC = () => {
   const { roadmapId } = useParams<{ roadmapId: string }>();
   const id = roadmapId ? parseInt(roadmapId, 10) : 0;
+  // The page shows the roadmap as the preparation picked in the header sees it: its
+  // progress and schedule are that preparation's enrolment (Domains, phase B).
+  const { selectedId } = usePreparation();
 
   const [roadmap, setRoadmap] = useState<RoadmapDetail | null>(null);
   const [schedule, setSchedule] = useState<RoadmapSchedule | null>(null);
@@ -219,7 +233,7 @@ export const RoadmapDetailPage: React.FC = () => {
     if (!id) return;
     setLoading(true);
     setFetchError(null);
-    Promise.all([getRoadmap(id), getRoadmapSchedule(id)])
+    readRoadmap(id, selectedId)
       .then(([detail, sched]) => {
         setRoadmap(detail);
         setSchedule(sched);
@@ -231,7 +245,7 @@ export const RoadmapDetailPage: React.FC = () => {
         setFetchError(loadFailed('Could not load this roadmap', err));
       })
       .finally(() => setLoading(false));
-  }, [id]);
+  }, [id, selectedId]);
 
   useEffect(() => {
     load();
@@ -258,7 +272,7 @@ export const RoadmapDetailPage: React.FC = () => {
     // Re-fetch without flipping the page back into its loading state -- a
     // status change shouldn't blank the table the user is working in.
     try {
-      const [detail, sched] = await Promise.all([getRoadmap(id), getRoadmapSchedule(id)]);
+      const [detail, sched] = await readRoadmap(id, selectedId);
       setRoadmap(detail);
       setSchedule(sched);
     } catch (err) {
@@ -266,11 +280,15 @@ export const RoadmapDetailPage: React.FC = () => {
     }
   };
 
+  // Progress is written to the picked preparation's active enrolment, and only there.
+  const enrolmentId = roadmap?.status_here === 'active' ? roadmap.enrolment_id ?? null : null;
+
   const handleStatusChange = async (topic: RoadmapTopic, status: RoadmapTopicStatus) => {
+    if (enrolmentId == null) return;
     setBusyTopicId(topic.id);
     setActionError(null);
     try {
-      await updateRoadmapTopic(id, topic.id, { status });
+      await updateTopicProgress(id, enrolmentId, topic.id, { status }, selectedId);
       await refreshQuietly();
     } catch (err) {
       setActionError(apiErrorMessage(err, 'Failed to update this topic.'));
@@ -300,10 +318,10 @@ export const RoadmapDetailPage: React.FC = () => {
   };
 
   const handleSaveNotes = async () => {
-    if (!notesTopic) return;
+    if (!notesTopic || enrolmentId == null) return;
     setActionError(null);
     try {
-      await updateRoadmapTopic(id, notesTopic.id, { evidence_notes: notesDraft || null });
+      await updateTopicProgress(id, enrolmentId, notesTopic.id, { evidence_notes: notesDraft || null }, selectedId);
       setNotesTopic(null);
       await refreshQuietly();
     } catch (err) {
@@ -312,12 +330,13 @@ export const RoadmapDetailPage: React.FC = () => {
   };
 
   const handleSaveSchedule = async () => {
+    if (enrolmentId == null) return;
     setActionError(null);
     try {
-      await updateRoadmap(id, {
+      await setRoadmapPlanDates(id, enrolmentId, {
         start_date: startDate || null,
         weekly_hours_budget: weeklyHours ? Number(weeklyHours) : null,
-      });
+      }, selectedId);
       setScheduleOpen(false);
       await refreshQuietly();
     } catch (err) {
@@ -392,7 +411,7 @@ export const RoadmapDetailPage: React.FC = () => {
         )}
       />
 
-      <RoadmapOwnerNotice ownerId={roadmap.subject_id} />
+      <RoadmapOwnerNotice roadmap={roadmap} onChanged={load} />
 
       <Section>
         <Panel component="section" aria-labelledby="roadmap-next-step">
@@ -492,9 +511,11 @@ export const RoadmapDetailPage: React.FC = () => {
                   ? 'add a start date to project a finish date'
                   : 'set one to project a finish date'}
             </Detail>
-            <Button variant="outlined" sx={{ mt: '9px' }} onClick={() => setScheduleOpen(true)}>
-              {roadmap.weekly_hours_budget ? 'Change budget' : 'Set budget'}
-            </Button>
+            {enrolmentId != null && (
+              <Button variant="outlined" sx={{ mt: '9px' }} onClick={() => setScheduleOpen(true)}>
+                {roadmap.weekly_hours_budget ? 'Change budget' : 'Set budget'}
+              </Button>
+            )}
           </Panel>
         </Grid>
       </Section>
@@ -521,6 +542,7 @@ export const RoadmapDetailPage: React.FC = () => {
           phases={roadmap.phases}
           onStatusChange={handleStatusChange}
           busyTopicId={busyTopicId}
+          readOnly={enrolmentId == null}
           onOpenNotes={(topic) => {
             setNotesTopic(topic);
             setNotesDraft(topic.evidence_notes || '');
@@ -546,6 +568,15 @@ export const RoadmapDetailPage: React.FC = () => {
 
       {activeTab.kind === 'gantt' && schedule && (
         <RoadmapGanttView schedule={schedule} onConfigureSchedule={() => setScheduleOpen(true)} />
+      )}
+      {activeTab.kind === 'gantt' && !schedule && (
+        <Section>
+          <Detail>
+            {selectedId == null
+              ? 'A schedule belongs to a preparation. Pick one in the header to see its schedule for this roadmap.'
+              : 'Not started here yet, so there is no schedule. Start it here to plan dates and a weekly budget.'}
+          </Detail>
+        </Section>
       )}
 
       {activeTab.kind === 'resource' && activeTab.resource && (

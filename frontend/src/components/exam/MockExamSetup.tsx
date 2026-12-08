@@ -9,7 +9,7 @@ import {
   TableCell, TableHead, TableRow, Typography,
 } from '@mui/material';
 import {
-  discardExam, getHomeSummary, getMockHistory, getReviewQueue, getRoadmaps, previewExam, startExam,
+  discardExam, getHomeSummary, getMockHistory, getReviewQueue, getScopedRoadmaps, previewExam, startExam,
 } from '../../services/api';
 import { apiErrorMessage } from '../../services/apiError';
 import { mockRequest } from '../../services/practiceRequests';
@@ -135,8 +135,9 @@ const CertificationSetup: React.FC<{ subject: Subject }> = ({ subject }) => {
     getReviewQueue(subject.id)
       .then((q) => { if (!cancelled) setQueue(q); })
       .catch(() => { if (!cancelled) setQueue(null); });
-    getRoadmaps()
-      .then((r) => { if (!cancelled) setRoadmaps(r.filter((x) => x.subject_id === subject.id)); })
+    // Progress is this preparation's own: the roadmaps it has started here.
+    getScopedRoadmaps(subject.id)
+      .then((r) => { if (!cancelled) setRoadmaps(r.filter((x) => x.status_here === 'active')); })
       .catch(() => { if (!cancelled) setRoadmaps(null); });
     getMockHistory(subject.id)
       .then((m) => { if (!cancelled) setHistory(m); })

@@ -190,34 +190,57 @@ def test_a_section_needs_a_title_and_a_body(topic):
 # ---- 4. reading is recorded, and is not completion ----------------------
 
 
-def test_reading_every_section_does_not_complete_the_topic(topic):
+def _started_topic():
+    """A topic on a roadmap started in a preparation: reads belong to an enrolment
+    (Domains spec §6.4). Returns (roadmap, topic, enrolment, scope)."""
+    sid = client.post("/api/v1/subjects", json={"name": f"Reader {uuid.uuid4().hex[:6]}", "kind": "skill"}).json()["id"]
+    roadmap = client.post("/api/v1/roadmaps", json={"title": "Reading plan", "subject_id": sid}).json()
+    phase = client.post(f"/api/v1/roadmaps/{roadmap['id']}/phases", json={"name": "Phase 1"}).json()
+    topic = client.post(f"/api/v1/roadmaps/{roadmap['id']}/topics", json={
+        "phase_id": phase["id"], "title": "Offsets", "success_criteria": "Explain offsets.",
+    }).json()
+    return roadmap["id"], topic["id"], roadmap["enrolment_id"], {"subject_id": sid}
+
+
+def _read(roadmap_id, enrolment_id, section_id, scope, **params):
+    return client.put(f"/api/v1/roadmaps/{roadmap_id}/enrolments/{enrolment_id}/sections/{section_id}/read",
+                      params={**scope, **params})
+
+
+def test_reading_every_section_does_not_complete_the_topic():
     """Reading is a real event, so it is stored -- but it is not evidence. A
     topic is completed only by demonstrating it against its success criterion."""
-    roadmap_id, topic_id = topic
+    roadmap_id, topic_id, enrolment_id, scope = _started_topic()
     ids = [
-        client.post(f"{_base(roadmap_id, topic_id)}/sections", json={"title": f"S{i}", "body": "Body."}).json()["id"]
+        client.post(f"{_base(roadmap_id, topic_id)}/sections", params=scope,
+                    json={"title": f"S{i}", "body": "Body."}).json()["id"]
         for i in range(3)
     ]
 
     for section_id in ids:
-        read = client.put(f"{_base(roadmap_id, topic_id)}/sections/{section_id}/read")
+        read = _read(roadmap_id, enrolment_id, section_id, scope)
         assert read.status_code == 200 and read.json()["read_at"] is not None
 
-    assert client.get(_base(roadmap_id, topic_id)).json()["read_count"] == 3
+    assert client.get(_base(roadmap_id, topic_id), params=scope).json()["read_count"] == 3
+    # A read is this enrolment's: with no preparation, nothing has been read.
+    assert client.get(_base(roadmap_id, topic_id)).json()["read_count"] == 0
 
-    detail = client.get(f"/api/v1/roadmaps/{roadmap_id}").json()
+    detail = client.get(f"/api/v1/roadmaps/{roadmap_id}", params=scope).json()
     status = next(t for ph in detail["phases"] for t in ph["topics"] if t["id"] == topic_id)["status"]
     assert status != "completed"
+    client.delete(f"/api/v1/roadmaps/{roadmap_id}")
 
 
-def test_marking_read_can_be_undone(topic):
-    roadmap_id, topic_id = topic
-    section_id = client.post(f"{_base(roadmap_id, topic_id)}/sections", json={"title": "S", "body": "B"}).json()["id"]
-    client.put(f"{_base(roadmap_id, topic_id)}/sections/{section_id}/read")
+def test_marking_read_can_be_undone():
+    roadmap_id, topic_id, enrolment_id, scope = _started_topic()
+    section_id = client.post(f"{_base(roadmap_id, topic_id)}/sections", params=scope,
+                             json={"title": "S", "body": "B"}).json()["id"]
+    _read(roadmap_id, enrolment_id, section_id, scope)
 
-    undone = client.put(f"{_base(roadmap_id, topic_id)}/sections/{section_id}/read", params={"read": False}).json()
+    undone = _read(roadmap_id, enrolment_id, section_id, scope, read=False).json()
 
     assert undone["read_at"] is None
+    client.delete(f"/api/v1/roadmaps/{roadmap_id}")
 
 
 # ---- 5. scoping ---------------------------------------------------------
@@ -265,7 +288,9 @@ def _adf_preparation() -> int:
 def test_adf_topic_guide_includes_mapped_content_pack_chapters():
     """An ADF roadmap topic links directly to its authoritative built-in study guide chapters --
     through the ADF pack attached to the roadmap's own preparation, never through its title."""
-    roadmap = client.post("/api/v1/roadmaps", json={"title": "ADF Master Roadmap", "subject_id": _adf_preparation()}).json()
+    sid = _adf_preparation()
+    scope = {"subject_id": sid}
+    roadmap = client.post("/api/v1/roadmaps", json={"title": "ADF Master Roadmap", "subject_id": sid}).json()
     phase = client.post(f"/api/v1/roadmaps/{roadmap['id']}/phases", json={"name": "1. ADF Foundations"}).json()
     t1 = client.post(f"/api/v1/roadmaps/{roadmap['id']}/topics", json={
         "phase_id": phase["id"],
@@ -279,24 +304,26 @@ def test_adf_topic_guide_includes_mapped_content_pack_chapters():
     }).json()
 
     try:
-        g1 = client.get(_base(roadmap["id"], t1["id"])).json()
+        g1 = client.get(_base(roadmap["id"], t1["id"]), params=scope).json()
         assert len(g1["mapped_chapters"]) == 1
         assert g1["mapped_chapters"][0]["chapter_id"] == "what-it-is"
         assert g1["mapped_chapters"][0]["pack_id"] == "adf"
         assert g1["mapped_chapters"][0]["chapter_number"] == 1
         assert "orchestrator" in g1["mapped_chapters"][0]["chapter_summary"].lower()
 
-        g2 = client.get(_base(roadmap["id"], t2["id"])).json()
+        g2 = client.get(_base(roadmap["id"], t2["id"]), params=scope).json()
         # In v2 the four-service comparison has its own chapter, so this topic maps to it alone.
         assert [c["chapter_id"] for c in g2["mapped_chapters"]] == ["service-selection"]
 
         # Also verify roadmap detail has linked_pack_id and topic mapped_chapters
-        detail = client.get(f"/api/v1/roadmaps/{roadmap['id']}").json()
+        detail = client.get(f"/api/v1/roadmaps/{roadmap['id']}", params=scope).json()
         assert detail["linked_pack_id"] == "adf"
         assert detail["linked_pack_title"] == "Azure Data Factory"
         d_topic1 = detail["phases"][0]["topics"][0]
         assert len(d_topic1["mapped_chapters"]) == 1
         assert d_topic1["mapped_chapters"][0]["chapter_id"] == "what-it-is"
+        # The link is through the asking preparation's pins: with none, there is none.
+        assert client.get(f"/api/v1/roadmaps/{roadmap['id']}").json()["linked_pack_id"] is None
     finally:
         client.delete(f"/api/v1/roadmaps/{roadmap['id']}")
 
@@ -322,7 +349,9 @@ def test_a_roadmap_is_never_linked_to_a_pack_by_its_name_alone():
 def test_a_topic_is_never_mapped_by_its_position():
     """A topic whose title matches nothing in the pack maps to nothing -- not to the
     pack's topic at the same position (the old order_index fallback)."""
-    roadmap = client.post("/api/v1/roadmaps", json={"title": "Plan", "subject_id": _adf_preparation()}).json()
+    sid = _adf_preparation()
+    scope = {"subject_id": sid}
+    roadmap = client.post("/api/v1/roadmaps", json={"title": "Plan", "subject_id": sid}).json()
     phase = client.post(f"/api/v1/roadmaps/{roadmap['id']}/phases", json={"name": "1. ADF Foundations"}).json()
     unrelated = client.post(f"/api/v1/roadmaps/{roadmap['id']}/topics", json={
         "phase_id": phase["id"], "title": "Something the pack does not cover",
@@ -334,11 +363,11 @@ def test_a_topic_is_never_mapped_by_its_position():
         "phase_id": phase["id"], "title": "3D Printing",
     }).json()
     try:
-        assert client.get(_base(roadmap["id"], unrelated["id"])).json()["mapped_chapters"] == []
+        assert client.get(_base(roadmap["id"], unrelated["id"]), params=scope).json()["mapped_chapters"] == []
         # A title that states a number maps by that number (the pack's own key) ...
-        by_number = client.get(_base(roadmap["id"], numbered["id"])).json()["mapped_chapters"]
+        by_number = client.get(_base(roadmap["id"], numbered["id"]), params=scope).json()["mapped_chapters"]
         assert by_number and all(c["topic_number"] == 32 for c in by_number)
         # ... but a number that merely starts a title is not one.
-        assert client.get(_base(roadmap["id"], three_d["id"])).json()["mapped_chapters"] == []
+        assert client.get(_base(roadmap["id"], three_d["id"]), params=scope).json()["mapped_chapters"] == []
     finally:
         client.delete(f"/api/v1/roadmaps/{roadmap['id']}")
