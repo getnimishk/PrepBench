@@ -76,6 +76,14 @@ describe('RoadmapOwnerNotice', () => {
     expect(onChanged).toHaveBeenCalled();
   });
 
+  it('links a roadmap unlinked since it was stopped before restoring it', async () => {
+    renderNotice('archived', [2]);
+    await userEvent.click(screen.getByRole('button', { name: 'Restore' }));
+    expect(associateRoadmap).toHaveBeenCalledWith(11, 6);
+    expect(startRoadmap).toHaveBeenCalledWith(11, 6);
+    expect(associateRoadmap.mock.invocationCallOrder[0]).toBeLessThan(startRoadmap.mock.invocationCallOrder[0]);
+  });
+
   it('starts an available roadmap here, and links a loose one first', async () => {
     const { unmount } = renderNotice('available', [6]);
     expect(screen.getByRole('status')).toHaveTextContent('Not started in ADF.');

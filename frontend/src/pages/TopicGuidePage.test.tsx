@@ -125,6 +125,39 @@ describe('TopicGuidePage -- sections and reads per preparation (Domains, phase B
     expect(await screen.findByText(/every preparation using this roadmap now sees this section/)).toBeInTheDocument();
   });
 
+  it('writes a new section privately in this preparation, and says so', async () => {
+    const user = userEvent.setup();
+    selectedId = 6;
+    api.getRoadmap.mockResolvedValue(startedRoadmap());
+    api.getTopicGuide.mockResolvedValue({ ...guide([]), enrolment_id: 70 });
+    api.addTopicGuideSection.mockResolvedValue(section({ enrolment_id: 70 }));
+    renderPage();
+
+    await user.click(await screen.findByRole('button', { name: 'Write a section' }));
+    expect(screen.getByText(/Saved only in ADF/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Title/), 'Mine');
+    await user.type(screen.getByLabelText(/Explanation/), 'My words.');
+    await user.click(screen.getByRole('button', { name: 'Save section' }));
+    await waitFor(() => expect(api.addTopicGuideSection).toHaveBeenCalledWith(
+      5, 7, expect.objectContaining({ title: 'Mine', enrolment_id: 70 }), 6,
+    ));
+  });
+
+  it('with no preparation picked, writes a section every preparation sees', async () => {
+    const user = userEvent.setup();
+    api.getTopicGuide.mockResolvedValue({ ...guide([]), enrolment_id: null });
+    api.addTopicGuideSection.mockResolvedValue(section({}));
+    renderPage();
+
+    await user.click(await screen.findByRole('button', { name: 'Write a section' }));
+    expect(screen.queryByText(/Saved only in/)).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Title/), 'Shared');
+    await user.type(screen.getByLabelText(/Explanation/), 'For all.');
+    await user.click(screen.getByRole('button', { name: 'Save section' }));
+    await waitFor(() => expect(api.addTopicGuideSection).toHaveBeenCalled());
+    expect(api.addTopicGuideSection.mock.calls[0][2]).not.toHaveProperty('enrolment_id');
+  });
+
   it('offers no share for a section every preparation already sees', async () => {
     selectedId = 6;
     api.getRoadmap.mockResolvedValue(startedRoadmap());

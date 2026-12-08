@@ -63,7 +63,9 @@ export const RoadmapOwnerNotice: React.FC<{
         Its progress, notes and demonstrations there are kept; restoring brings them all back.
       </>
     );
-    action = <Button variant="outlined" size="small" disabled={busy} onClick={() => void act(false)}>Restore</Button>;
+    // Unlinked since it was stopped: linked here again first, so it is available to restore.
+    const linked = (roadmap.associated_subject_ids ?? []).includes(selectedId);
+    action = <Button variant="outlined" size="small" disabled={busy} onClick={() => void act(!linked)}>Restore</Button>;
   } else if (status === 'available' || status === 'inherited') {
     message = (
       <>

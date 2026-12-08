@@ -24,7 +24,9 @@ from app.models.learning_attempt import LearningAttempt
 from app.models.practice_recording import PracticeRecording
 from app.models.question import Question
 from app.models.review_check import ReviewCheck
-from app.models.roadmap import RoadmapTopic, RoadmapTopicStatus, SectionRead, TopicDemonstration, TopicProgress
+from app.models.roadmap import (
+    RoadmapEnrolment, RoadmapTopic, RoadmapTopicStatus, SectionRead, TopicDemonstration, TopicProgress,
+)
 from app.models.spaced_repetition import SpacedRepetition
 from app.models.subject import Subject
 from app.models.system_design_attempt import SystemDesignAttempt
@@ -88,12 +90,14 @@ class ProfileService:
         )
 
     def _planned_hours_completed(self) -> float:
-        """The roadmap's estimated hours of every topic completed anywhere ("planned
-        hours completed", a settled label). Progress is per enrolment (Domains spec
-        §4), so a topic completed in two preparations counts once."""
+        """The roadmap's estimated hours of every topic completed in an active
+        enrolment ("planned hours completed", a settled label; Domains spec §11).
+        Progress is per enrolment, so a topic completed in two preparations counts once,
+        and a stopped (archived) roadmap's completions are kept but not counted."""
         completed = (
             select(TopicProgress.topic_id)
-            .where(TopicProgress.status == RoadmapTopicStatus.COMPLETED)
+            .join(RoadmapEnrolment, RoadmapEnrolment.id == TopicProgress.enrolment_id)
+            .where(TopicProgress.status == RoadmapTopicStatus.COMPLETED, RoadmapEnrolment.archived_at.is_(None))
             .distinct()
         )
         total = self.db.query(func.sum(RoadmapTopic.estimated_hours)).filter(

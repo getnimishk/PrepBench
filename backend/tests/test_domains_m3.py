@@ -147,6 +147,11 @@ def test_7_removing_archives_and_keeps_everything(shared):
     assert len(_demos(shared, "adf", triggers)) == 1  # evidence stays readable
     listed = {r["id"] for r in client.get("/api/v1/roadmaps", params={"subject_id": adf["sid"]}).json()}
     assert rid not in listed  # another preparation's roadmap now, not this one's
+    # ...but its own kept work stays findable, to restore: listed as archived here.
+    archived = {r["id"]: r for r in client.get(
+        "/api/v1/roadmaps", params={"subject_id": adf["sid"], "include_archived": True},
+    ).json()}
+    assert archived[rid]["status_here"] == "archived" and archived[rid]["enrolment_id"] == adf["eid"]
     assert client.get(f"/api/v1/subjects/{adf['sid']}").json()["roadmap_count"] == 0
     # Azure is untouched.
     assert _topics(rid, shared["azure"]["sid"])[triggers]["status"] == "not_started"
@@ -301,3 +306,54 @@ def test_each_preparation_keeps_its_own_schedule(shared):
         schedule = client.get(f"/api/v1/roadmaps/{rid}/enrolments/{who['eid']}/schedule",
                               params={"subject_id": who["sid"]}).json()
         assert schedule["weekly_hours_budget"] == weekly
+
+
+# ---- deleting what several preparations have worked on (spec §6.6) -------------------------------
+
+
+def test_a_roadmap_with_work_in_two_preparations_is_not_deleted(shared):
+    rid, (triggers, activities) = shared["rid"], shared["topics"]
+    azure, adf = shared["azure"], shared["adf"]
+    set_progress(client, rid, azure["eid"], triggers, azure["sid"], status="in_progress")
+    set_progress(client, rid, adf["eid"], activities, adf["sid"], status="in_progress")
+    # A topic only Azure has worked on can go; one both have worked on, or the roadmap, cannot.
+    set_progress(client, rid, adf["eid"], triggers, adf["sid"], evidence_notes="Mine too", status="in_progress")
+
+    for path in (f"/api/v1/roadmaps/{rid}", f"/api/v1/roadmaps/{rid}/topics/{triggers}"):
+        refused = client.delete(path)
+        assert refused.status_code == 409, refused.text
+        assert "Nothing was deleted" in refused.json()["detail"]
+    # Nothing went: both preparations' progress is where it was.
+    assert _topics(rid, azure["sid"])[triggers]["status"] == "in_progress"
+    assert _topics(rid, adf["sid"])[activities]["status"] == "in_progress"
+    assert _topics(rid, adf["sid"])[triggers]["evidence_notes"] == "Mine too"
+
+
+def test_stopping_a_roadmap_does_not_hide_its_work_from_the_delete_check(shared):
+    rid, (triggers, _) = shared["rid"], shared["topics"]
+    azure, adf = shared["azure"], shared["adf"]
+    set_progress(client, rid, azure["eid"], triggers, azure["sid"], status="in_progress")
+    demonstrate(client, rid, adf["eid"], triggers, adf["sid"], response_text=ANSWER, self_grade="partial")
+    client.delete(f"/api/v1/roadmaps/{rid}/enrolments/{adf['eid']}", params={"subject_id": adf["sid"]})
+
+    assert client.delete(f"/api/v1/roadmaps/{rid}/topics/{triggers}").status_code == 409
+
+
+def test_work_in_one_preparation_only_can_still_be_deleted(shared):
+    rid, (triggers, _) = shared["rid"], shared["topics"]
+    azure = shared["azure"]
+    set_progress(client, rid, azure["eid"], triggers, azure["sid"], status="in_progress")
+    # ADF is started but has done nothing: no work of its own to lose.
+    assert client.delete(f"/api/v1/roadmaps/{rid}").status_code == 204
+    assert client.get(f"/api/v1/roadmaps/{rid}").status_code == 404
+
+
+def test_planned_hours_count_only_active_enrolments(shared):
+    rid, (triggers, _) = shared["rid"], shared["topics"]
+    adf = shared["adf"]
+    before = client.get("/api/v1/profile").json()["stats"]["study_hours"]
+    demonstrate(client, rid, adf["eid"], triggers, adf["sid"], response_text=ANSWER, self_grade="yes")
+    assert client.get("/api/v1/profile").json()["stats"]["study_hours"] == before + 2
+
+    client.delete(f"/api/v1/roadmaps/{rid}/enrolments/{adf['eid']}", params={"subject_id": adf["sid"]})
+    assert client.get("/api/v1/profile").json()["stats"]["study_hours"] == before

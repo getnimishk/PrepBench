@@ -490,7 +490,7 @@ export const RoadmapListPage: React.FC = () => {
         <DialogContent>
           <Typography variant="body1">
             {linkChange?.to === 'unlink'
-              ? <><strong>{linkChange?.roadmap.title}</strong> will no longer be {preparation?.name}’s, and is stopped there. Its progress in {preparation?.name} is kept: linking it again brings it back.</>
+              ? <><strong>{linkChange?.roadmap.title}</strong> will no longer be {preparation?.name}’s, and is stopped there. Its progress in {preparation?.name} is kept: restore it from the archived roadmaps to bring it back.</>
               : <><strong>{linkChange?.roadmap.title}</strong> will belong to {preparation?.name} and start there, counting as its roadmap.</>}
           </Typography>
           <Detail sx={{ mt: '10px' }}>

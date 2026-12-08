@@ -960,8 +960,16 @@ What part 1 does differently from the sections above, each settled here and open
   old routes gets a 422. It never gets a silent success that changed nothing.
 - **[Design] A notification id names its Track.** A topic due for a re-check can be due in two
   enrolments, so the id carries the subject. Two Tracks never share one notification.
-- **[Design] "Planned hours completed" counts a topic once.** A topic completed in two enrolments
-  counts its estimated hours once (Profile), as §13 settled.
+- **[Design] "Planned hours completed" counts a topic once.** A topic completed in two active
+  enrolments counts its estimated hours once (Profile), as §11 and §13 settled. A stopped enrolment's
+  completions are kept but not counted.
+- **[Design] Until Retire (part 2), a delete never takes another context's work.** Deleting a
+  roadmap, a phase or a topic on which two or more contexts hold evidence (§6.6's definition,
+  archived enrolments included) is refused with a 409, and nothing is deleted. The message offers
+  archiving instead. Evidence in one context only deletes as it did before phase B.
+- **[Design] A stopped enrolment reads "archived" here, linked or not.** Unlinking archives the
+  enrolment and removes the association. The roadmap then appears in this context's archived list,
+  and Restore links it again first.
 - **[Design] Reference sheets for an unknown subject are a 404**, as an unknown roadmap is.
 - **[Fact] The frontend still shows Tracks only.** Every call that reads or writes progress takes the
   picked preparation as a required argument (`subjectId: number | null`, null meaning none). A

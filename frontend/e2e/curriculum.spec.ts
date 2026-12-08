@@ -131,10 +131,14 @@ test('a roadmap belongs to a preparation only by a confirmed link, and unlinking
 
   await page.getByRole('button', { name: `Unlink ${title} from ${prep.name}` }).click();
   await page.getByRole('dialog', { name: 'Unlink this roadmap?' }).getByRole('button', { name: 'Unlink' }).click();
-  const unlinked = page.getByRole('region', { name: 'Not linked to a preparation' });
-  await expect(unlinked.getByRole('link', { name: title, exact: true })).toBeVisible();
-  expect(await count()).toBe(0);
   await expect(page.getByText(`${prep.name} has no roadmap yet`, { exact: false })).toBeVisible();
+  expect(await count()).toBe(0);
+  // Its progress here is kept, stopped: it waits under the archived roadmaps, to restore.
+  const archived = page.getByRole('region', { name: 'Archived roadmaps' });
+  await archived.getByRole('button', { name: 'Show archived roadmaps' }).click();
+  await archived.getByRole('button', { name: `Restore ${title}` }).click();
+  await expect(page.getByRole('link', { name: title, exact: true })).toBeVisible();
+  expect(await count()).toBe(1);
 });
 
 test('the topic page and roadmap list pass axe in both themes and fit a 390px phone', async ({ page, request }) => {

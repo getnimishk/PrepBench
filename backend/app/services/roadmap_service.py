@@ -428,19 +428,21 @@ class RoadmapService:
     def status_here(self, roadmap_id: int, ctx: Optional[ContextRef], enrolment: Optional[RoadmapEnrolment],
                     associated_anywhere: Optional[bool] = None) -> Optional[str]:
         """What the roadmap is to this context (§6.3); None with no context. Also None
-        for a roadmap that belongs to other contexts only: it isn't available here."""
+        for a roadmap that belongs to other contexts only: it isn't available here.
+
+        A stopped enrolment is "archived" whether or not the roadmap is still associated
+        here: unlinking archives the enrolment and removes the association, and the
+        context's kept progress must stay findable, to restore, from its archived list."""
         if ctx is None:
             return None
-        if enrolment is not None and enrolment.archived_at is None:
-            return "active"
+        if enrolment is not None:
+            return "active" if enrolment.archived_at is None else "archived"
         own = self._association_for(roadmap_id, ctx) is not None
         domain_id = self._parent_domain_id(ctx)
         inherited = domain_id is not None and self._association_for(
             roadmap_id, ContextRef("domain", domain_id)
         ) is not None
         if own or inherited:
-            if enrolment is not None:
-                return "archived"
             return "available" if own else "inherited"
         if associated_anywhere is None:
             associated_anywhere = self._associated_anywhere(roadmap_id)
@@ -702,12 +704,57 @@ class RoadmapService:
         self.repo.save(roadmap)
         return self.to_detail(self.repo.get_roadmap(roadmap_id), ctx)
 
-    def delete_topics_evidence(self, topic_ids: List[int]) -> None:
+    def _contexts_with_evidence(self, topic_ids: List[int]) -> List[str]:
+        """The names of the contexts holding evidence on these topics (§6.6: progress
+        beyond not started, demonstrations, reads or private sections), in any of their
+        enrolments, archived ones included -- a stopped roadmap's work is kept work."""
+        from app.models.learning_domain import LearningDomain
+        from app.models.roadmap import SectionRead
+        from app.models.subject import Subject
+
+        sections = self.db.query(TopicGuideSection.id).filter(TopicGuideSection.topic_id.in_(topic_ids))
+        enrolment_ids = {
+            eid for query in (
+                self.db.query(TopicProgress.enrolment_id).filter(
+                    TopicProgress.topic_id.in_(topic_ids), TopicProgress.status != RoadmapTopicStatus.NOT_STARTED,
+                ),
+                self.db.query(TopicDemonstration.enrolment_id).filter(TopicDemonstration.topic_id.in_(topic_ids)),
+                self.db.query(SectionRead.enrolment_id).filter(SectionRead.section_id.in_(sections)),
+                self.db.query(TopicGuideSection.enrolment_id).filter(
+                    TopicGuideSection.topic_id.in_(topic_ids), TopicGuideSection.enrolment_id.isnot(None),
+                ),
+            )
+            for (eid,) in query.distinct().all()
+        }
+        if not enrolment_ids:
+            return []
+        contexts = {
+            (sid, did) for sid, did in self.db.query(RoadmapEnrolment.subject_id, RoadmapEnrolment.learning_domain_id)
+            .filter(RoadmapEnrolment.id.in_(enrolment_ids)).distinct().all()
+        }
+        names = []
+        for sid, did in contexts:
+            row = self.db.get(Subject, sid) if sid is not None else self.db.get(LearningDomain, did)
+            names.append(row.name if row is not None else "a preparation")
+        return sorted(names)
+
+    def delete_topics_evidence(self, topic_ids: List[int], what: str = "This") -> None:
         """Stage the delete of every context's demonstrations and progress on these
         topics -- what RESTRICT protects -- so the topics themselves can go. Their
-        sections and reads go with the topics (CASCADE)."""
+        sections and reads go with the topics (CASCADE).
+
+        Refused (409, nothing deleted) when two or more contexts hold evidence on them:
+        a delete asked for in one preparation must never take another's work with it
+        (§6.6). Retire, which keeps everything, is the way out (phase B part 2); until
+        then a learner can archive the roadmap to take it off their list."""
         if not topic_ids:
             return
+        holders = self._contexts_with_evidence(topic_ids)
+        if len(holders) > 1:
+            raise ConflictException(
+                f"{what} holds work in {', '.join(holders[:-1])} and {holders[-1]}, and deleting it would delete "
+                "all of it. Nothing was deleted. Archive it instead to take it off your list; its progress is kept."
+            )
         self.db.query(TopicDemonstration).filter(TopicDemonstration.topic_id.in_(topic_ids)).delete(
             synchronize_session=False
         )
@@ -721,7 +768,7 @@ class RoadmapService:
         enrolments (their reads go with them), then the roadmap."""
         roadmap = self.get_roadmap_or_404(roadmap_id)
         try:
-            self.delete_topics_evidence([t.id for t in roadmap.topics])
+            self.delete_topics_evidence([t.id for t in roadmap.topics], "This roadmap")
             enrolment_ids = [
                 eid for (eid,) in self.db.query(RoadmapEnrolment.id).filter(RoadmapEnrolment.roadmap_id == roadmap_id)
             ]
@@ -865,7 +912,7 @@ class RoadmapService:
     def delete_phase(self, roadmap_id: int, phase_id: int) -> None:
         phase = self._get_phase_or_404(roadmap_id, phase_id)
         try:
-            self.delete_topics_evidence([t.id for t in phase.topics])
+            self.delete_topics_evidence([t.id for t in phase.topics], "This phase")
             self.db.flush()
             self.db.delete(phase)
             self.db.commit()
@@ -1001,7 +1048,7 @@ class RoadmapService:
         """Delete a topic and every context's progress, demonstrations and reads on it."""
         topic = self._get_topic_or_404(roadmap_id, topic_id)
         try:
-            self.delete_topics_evidence([topic.id])
+            self.delete_topics_evidence([topic.id], "This topic")
             self.db.flush()
             self.db.delete(topic)
             self.db.commit()

@@ -157,6 +157,11 @@ export const TopicGuidePage: React.FC = () => {
     setEditorOpen(true);
   };
 
+  // The picked preparation's enrolment, when it has started the roadmap. A read is
+  // recorded there, and a new section is written there privately (spec §6.7) until
+  // shared; with none, there is nowhere to record a read, and the button says why.
+  const readEnrolment = roadmap?.status_here === 'active' ? guide?.enrolment_id ?? null : null;
+
   const saveSection = async () => {
     setSaving(true);
     const payload: TopicGuideSectionWrite = {
@@ -170,6 +175,8 @@ export const TopicGuidePage: React.FC = () => {
       ...(editing && editing.source !== 'ai' && (editing.source === 'course') !== courseLesson
         ? { source: courseLesson ? 'course' as const : 'learner' as const }
         : {}),
+      // A new section is this preparation's own until the learner shares it.
+      ...(!editing && readEnrolment != null ? { enrolment_id: readEnrolment } : {}),
     };
     try {
       const saved = editing
@@ -205,10 +212,6 @@ export const TopicGuidePage: React.FC = () => {
       setNotice({ severity: 'error', text: apiErrorMessage(err, 'Could not delete the section.') });
     }
   };
-
-  // A read is recorded in the picked preparation's enrolment; with none, there is
-  // nowhere to record it, and the button says why.
-  const readEnrolment = roadmap?.status_here === 'active' ? guide?.enrolment_id ?? null : null;
 
   const toggleRead = async (section: TopicGuideSection) => {
     if (readEnrolment == null) return;
@@ -683,6 +686,11 @@ export const TopicGuidePage: React.FC = () => {
                 </Section>
               ) : null}
             </Box>
+          )}
+          {!editing && readEnrolment != null && (
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
+              Saved only in {pickedName}. Share it from the section to show it in every preparation using this roadmap.
+            </Typography>
           )}
           {editing?.source === 'ai' && (
             <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
