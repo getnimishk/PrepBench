@@ -67,6 +67,14 @@ The recommendation was 2 plus 5. The riskiest open question is whether the learn
 they study, or only to *find* the guide quickly from it (then 5 or 6 alone may do). **The learner decided: no change for
 now.** Don't build any of these, and don't reopen D1, until the learner asks.
 
+**Domains (Learning Areas), approved 2026-12-08, not built yet.** The learner asked for Domains, a grouping of Tracks
+(today's preparations) that is a learning context of its own. `docs/product/learning-areas-scope-and-roadmaps.md` §0 is the frozen
+decision register (decisions 1-22). `docs/product/domains-architecture-spec-v1.md` is the approved specification (Gates 2
+and 3): schema, migration and recovery, API, tests and phases A-E, one PR each. When Domains ship, its decision 6 replaces D1
+and closes the parked note above. Until then, D1 and today's behaviour stand. Each phase starts on the learner's go-ahead,
+and the CLAUDE.md entries the spec lists (§11) change in the PR that changes the behaviour. Code uses
+`learning_domains` / `learning_domain_id`, because "domain" already means an exam domain.
+
 **The learning journey (roadmap → topic → guide → practice → demonstration), 2026-10-28.** One rule names
 the next topic everywhere -- Home (skill tracks), the roadmap panel and phase rows, a finished topic's
 "Next:", the Study Library and the chapter's topic strip: `services/roadmapNext.ts` (in progress first,
