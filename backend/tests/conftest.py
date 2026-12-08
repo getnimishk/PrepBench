@@ -38,9 +38,9 @@ os.environ.setdefault(
 # app.dependency_overrides[get_db]; what leaked was schema and startup side
 # effects, which never pass through that dependency:
 #
-#   * app/main.py runs create_all at IMPORT time, and this file imports
-#     app.main to get `app`, so collecting the suite was enough to build and
-#     upgrade tables in the real file;
+#   * app/main.py ran create_all at IMPORT time (it runs at startup now, in
+#     prepare_database), and this file imports app.main to get `app`, so
+#     collecting the suite was enough to build and upgrade tables in the real file;
 #   * the lifespan handler's migrations and seeders build their own
 #     SessionLocal(), so `with TestClient(app)` seeded the real file;
 #   * test_question_validator.py and test_content_validator.py open the real

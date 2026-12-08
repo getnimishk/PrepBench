@@ -19,7 +19,7 @@ Two kinds, and the difference is a pass mark:
 """
 import enum
 from datetime import datetime, UTC
-from sqlalchemy import Column, Integer, String, Float, DateTime, Date, Boolean, Enum
+from sqlalchemy import Column, Integer, String, Float, DateTime, Date, Boolean, Enum, ForeignKey
 from app.core.database import Base
 
 
@@ -64,6 +64,13 @@ class Subject(Base):
 
     display_order = Column(Integer, nullable=False, default=100)
     created_at = Column(DateTime, default=lambda: datetime.now(UTC).replace(tzinfo=None))
+
+    # The Domain this Track belongs to, if any (Domains spec v1.0 §4.3). A Track is
+    # in at most one Domain. SET NULL: a Domain hard-deleted (one with no history)
+    # leaves its Tracks standalone, never deleted.
+    learning_domain_id = Column(
+        Integer, ForeignKey("learning_domains.id", ondelete="SET NULL"), nullable=True, index=True,
+    )
 
     @property
     def has_exam_profile(self) -> bool:

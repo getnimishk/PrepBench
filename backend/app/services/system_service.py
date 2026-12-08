@@ -11,7 +11,6 @@ that) must report that file, or the screen describing "your data" describes
 someone else's.
 """
 import platform
-import sqlite3
 from datetime import datetime, UTC
 from pathlib import Path
 from typing import List, Optional
@@ -139,14 +138,11 @@ class SystemService:
                 status_code=status.HTTP_501_NOT_IMPLEMENTED,
                 detail="Backups are only available for a SQLite database file.",
             )
+        from app.core.sqlite_backup import backup_raw_connection
+
         raw = self.db.get_bind().raw_connection()
         try:
-            source = getattr(raw, "driver_connection", None) or raw.connection
-            target = sqlite3.connect(str(destination))
-            try:
-                source.backup(target)
-            finally:
-                target.close()
+            backup_raw_connection(raw, destination)
         finally:
             raw.close()
 

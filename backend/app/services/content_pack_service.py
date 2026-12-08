@@ -6,9 +6,11 @@
 Attaching, upgrading and detaching a Skill preparation's built-in content pack.
 
 Packs themselves are read-only files (`app/content/packs.py`); this is the one
-place that touches the database link (D3/D4/D5): a subject pins a pack
-version, and upgrading is something the learner chooses, never something that
-happens under them.
+place that touches the database link (D3/D4/D5): a Track pins a pack version
+in `context_pack_pins` (Domains spec v1.0 §4.2; `subject_content_packs` is
+kept, unread, for one release), and upgrading is something the learner
+chooses, never something that happens under them. Domains pin packs from
+phase C; until then every pin is a Track's.
 """
 import re
 from functools import lru_cache
@@ -21,7 +23,7 @@ from app.content import packs as pack_store
 from app.core.exceptions import ConflictException, InvalidExamStateException, ResourceNotFoundException
 from app.models.roadmap import Roadmap, RoadmapTopic
 from app.models.subject import Subject, SubjectKind
-from app.models.subject_content_pack import SubjectContentPack
+from app.models.context_pack_pin import PIN_ORIGIN_LEARNER, ContextPackPin
 from app.schemas.content_pack import ContentPackSummary, SubjectContentPackResponse
 from app.schemas.roadmap import MappedGuideChapter
 
@@ -57,7 +59,7 @@ def _require_subject(db: Session, subject_id: int) -> Subject:
     return subject
 
 
-def _to_response(link: SubjectContentPack) -> SubjectContentPackResponse:
+def _to_response(link: ContextPackPin) -> SubjectContentPackResponse:
     pack = pack_store.get(link.pack_id, link.pack_version)
     latest_pack = pack_store.latest(link.pack_id)
     return SubjectContentPackResponse(
@@ -74,9 +76,9 @@ def _to_response(link: SubjectContentPack) -> SubjectContentPackResponse:
 
 def content_packs_for(db: Session, subject_id: int) -> List[SubjectContentPackResponse]:
     links = (
-        db.query(SubjectContentPack)
-        .filter(SubjectContentPack.subject_id == subject_id)
-        .order_by(SubjectContentPack.attached_at.asc())
+        db.query(ContextPackPin)
+        .filter(ContextPackPin.subject_id == subject_id)
+        .order_by(ContextPackPin.attached_at.asc())
         .all()
     )
     return [_to_response(link) for link in links]
@@ -99,7 +101,9 @@ def attach(db: Session, subject_id: int, pack_id: str) -> SubjectContentPackResp
     if _attached(db, subject_id, pack_id) is not None:
         raise already
 
-    link = SubjectContentPack(subject_id=subject_id, pack_id=pack_id, pack_version=pack.version)
+    link = ContextPackPin(
+        subject_id=subject_id, pack_id=pack_id, pack_version=pack.version, origin=PIN_ORIGIN_LEARNER,
+    )
     db.add(link)
     try:
         db.commit()
@@ -115,12 +119,12 @@ def attach(db: Session, subject_id: int, pack_id: str) -> SubjectContentPackResp
     return _to_response(link)
 
 
-def _attached(db: Session, subject_id: int, pack_id: str) -> Optional[SubjectContentPack]:
+def _attached(db: Session, subject_id: int, pack_id: str) -> Optional[ContextPackPin]:
     return (
-        db.query(SubjectContentPack)
+        db.query(ContextPackPin)
         .filter(
-            SubjectContentPack.subject_id == subject_id,
-            SubjectContentPack.pack_id == pack_id,
+            ContextPackPin.subject_id == subject_id,
+            ContextPackPin.pack_id == pack_id,
         )
         .first()
     )
@@ -129,10 +133,10 @@ def _attached(db: Session, subject_id: int, pack_id: str) -> Optional[SubjectCon
 def upgrade(db: Session, subject_id: int, pack_id: str, version: int) -> SubjectContentPackResponse:
     _require_subject(db, subject_id)
     link = (
-        db.query(SubjectContentPack)
+        db.query(ContextPackPin)
         .filter(
-            SubjectContentPack.subject_id == subject_id,
-            SubjectContentPack.pack_id == pack_id,
+            ContextPackPin.subject_id == subject_id,
+            ContextPackPin.pack_id == pack_id,
         )
         .first()
     )
@@ -159,10 +163,10 @@ def detach(db: Session, subject_id: int, pack_id: str) -> None:
     learning attempts, saved interview questions -- is kept, per D7."""
     _require_subject(db, subject_id)
     link = (
-        db.query(SubjectContentPack)
+        db.query(ContextPackPin)
         .filter(
-            SubjectContentPack.subject_id == subject_id,
-            SubjectContentPack.pack_id == pack_id,
+            ContextPackPin.subject_id == subject_id,
+            ContextPackPin.pack_id == pack_id,
         )
         .first()
     )
@@ -241,9 +245,9 @@ def linked_pack_for_roadmap(db: Session, roadmap: Roadmap) -> Optional[Tuple[str
     if roadmap.subject_id is None:
         return None
     links = (
-        db.query(SubjectContentPack)
-        .filter(SubjectContentPack.subject_id == roadmap.subject_id)
-        .order_by(SubjectContentPack.id)
+        db.query(ContextPackPin)
+        .filter(ContextPackPin.subject_id == roadmap.subject_id)
+        .order_by(ContextPackPin.id)
         .all()
     )
     for link in links:

@@ -673,6 +673,18 @@ M-3 can't be made idempotent by inspection alone, so it runs under a marker:
 - on a **fresh install**, `create_all` builds the new schema and the step writes its marker with zero
   counts.
 
+**[Design, phase A, 2026-12-08] One marker per phase's data step.** Phases A and B ship as separate
+releases, so the M-3 step is split by phase:
+- `domains_pins_v1` (phase A) copies the pins;
+- `domains_m3_v1` (phase B) does the roadmap part (§9.4 step 4, sub-steps 2-8).
+
+Each has its own marker and verification. Step 0 backs up whenever any of them is still to run, and
+names the file after the first pending step: `backups/pre-domains-pins-v1-<UTC timestamp>.db`, then
+`pre-domains-m3-v1-…` at phase B's release. Recovery from a release restores the oldest backup
+named after **that release's** step, which is exactly the previous release's database. Restoring an
+older one would lose everything done in between. Below, `pre-domains-m3-…` stands for whichever step
+is being recovered.
+
 ### 9.4 Order at startup
 
 0. **Backup first, before any schema change** (PR #125 review). Today `Base.metadata.create_all`

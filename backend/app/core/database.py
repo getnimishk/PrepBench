@@ -1050,6 +1050,68 @@ def apply_lightweight_migrations():
             _log_migration_failure("lab_journal_entries table", exc)
 
         try:
+            # Domains, phase A (docs/product/domains-architecture-spec-v1.md §4, §9.4
+            # steps 1-3): the Domain tables, the context columns on existing tables,
+            # their unique index and the "at most one context" triggers. All additive
+            # and idempotent, so a start after a failed data step repeats them harmlessly.
+            #
+            # The new tables come from their models, not hand-written DDL, so an
+            # upgraded database gets exactly the CHECKs and indexes a fresh one does.
+            from app.core.context_triggers import ONE_CONTEXT_TABLES, one_context_triggers
+            from app.models.context_pack_pin import ContextPackPin
+            from app.models.learning_domain import LearningDomain
+            from app.models.schema_migration import SchemaMigration
+
+            Base.metadata.create_all(
+                bind=conn,
+                tables=[LearningDomain.__table__, ContextPackPin.__table__, SchemaMigration.__table__],
+            )
+            conn.commit()
+
+            # ALTER TABLE may add a column with REFERENCES when its default is NULL.
+            # SET NULL on subjects: a Track outlives its Domain. RESTRICT on the
+            # history tables: a Domain with history is tombstoned, never deleted.
+            for table, on_delete in (
+                ("subjects", "SET NULL"),
+                ("learning_attempts", "RESTRICT"),
+                ("interview_questions", "RESTRICT"),
+            ):
+                columns = [row[1] for row in conn.execute(text(f"PRAGMA table_info({table})")).fetchall()]
+                if columns and "learning_domain_id" not in columns:
+                    conn.execute(text(
+                        f"ALTER TABLE {table} ADD COLUMN learning_domain_id INTEGER "
+                        f"REFERENCES learning_domains(id) ON DELETE {on_delete}"
+                    ))
+            conn.commit()
+
+            tables_now = {row[0] for row in conn.execute(
+                text("SELECT name FROM sqlite_master WHERE type = 'table'")
+            ).fetchall()}
+            if "interview_questions" in tables_now:
+                # Unique indexes are left out of the model-indexes step below, so this
+                # one is created here. Partial: NULLs never collide (§4.3).
+                conn.execute(text(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS uq_interview_questions_source_domain "
+                    "ON interview_questions (source_ref, learning_domain_id) "
+                    "WHERE learning_domain_id IS NOT NULL"
+                ))
+            for table in ONE_CONTEXT_TABLES:
+                if table in tables_now:
+                    for statement in one_context_triggers(table):
+                        conn.execute(text(statement))
+            conn.commit()
+        except Exception as exc:
+            _log_migration_failure("domains: tables, context columns and triggers", exc)
+
+        try:
+            # §9.4 step 4, phase A's part: copy every pin into context_pack_pins,
+            # once, under its marker. The backup was taken before any of this
+            # (prepare_database, step 0).
+            _domains_pins_v1(engine)
+        except Exception as exc:
+            _log_migration_failure(DOMAINS_PINS_STEP, exc)
+
+        try:
             # Every index the models declare, on a database that was upgraded into
             # its schema rather than created with it.
             #
@@ -1090,6 +1152,184 @@ def apply_lightweight_migrations():
             _log_migration_failure("model indexes", exc)
 
     _raise_if_migrations_failed()
+
+
+# ---- Domains: data steps that run once, and the backup taken before them ------------------
+#
+# docs/product/domains-architecture-spec-v1.md §9.3-§9.6. Each data step runs only while
+# its row is absent from schema_migrations, inside one BEGIN IMMEDIATE transaction that
+# verifies its counts and writes the row before committing. Phase B adds `domains_m3_v1`
+# (roadmap enrolments) after this one.
+
+DOMAINS_PINS_STEP = "domains_pins_v1"
+DOMAINS_DATA_STEPS = (DOMAINS_PINS_STEP,)
+
+
+class _StepPreconditionFailed(RuntimeError):
+    """A data step found something it must not move, and moved nothing."""
+
+
+def _domains_pins_v1(target_engine) -> None:
+    """Copy every `subject_content_packs` pin into `context_pack_pins`, unchanged.
+
+    Same subject, pack, version and attached_at; `origin = 'migrated'`. Nothing is
+    upgraded, removed or guessed (§9.1). The old table stays, unread, for one release.
+    """
+    raw = target_engine.raw_connection()
+    dbapi = getattr(raw, "driver_connection", None) or raw.connection
+    previous_isolation = dbapi.isolation_level
+    dbapi.isolation_level = None  # explicit BEGIN / COMMIT below
+    try:
+        cursor = dbapi.cursor()
+        cursor.execute("BEGIN IMMEDIATE")
+        try:
+            done = cursor.execute(
+                "SELECT 1 FROM schema_migrations WHERE name = ?", (DOMAINS_PINS_STEP,)
+            ).fetchone()
+            # A database without preparations (a partial schema some tests build) has
+            # no pins to move and no owner a pin could point at: nothing to do yet.
+            has_subjects = cursor.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'subjects'"
+            ).fetchone() is not None
+            if done or not has_subjects:
+                cursor.execute("ROLLBACK")
+                return
+
+            has_legacy = cursor.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'subject_content_packs'"
+            ).fetchone() is not None
+            pins_in = (
+                cursor.execute("SELECT COUNT(*) FROM subject_content_packs").fetchone()[0]
+                if has_legacy else 0
+            )
+
+            # The marker is what stops a second copy. A pin the app wrote here before
+            # this step ran (only possible on a database built by create_all and
+            # never started, as the test suite's is) is left as it is; a copy that
+            # collides with one fails on the unique constraint and rolls back.
+            if has_legacy:
+                cursor.execute(
+                    "INSERT INTO context_pack_pins "
+                    "(subject_id, learning_domain_id, pack_id, pack_version, origin, attached_at) "
+                    "SELECT subject_id, NULL, pack_id, pack_version, 'migrated', attached_at "
+                    "FROM subject_content_packs ORDER BY id"
+                )
+
+            # Verify before commit: every pin arrived, each one exactly as it was.
+            pins_out = cursor.execute(
+                "SELECT COUNT(*) FROM context_pack_pins WHERE origin = 'migrated'"
+            ).fetchone()[0]
+            unmatched = cursor.execute(
+                "SELECT COUNT(*) FROM subject_content_packs s WHERE NOT EXISTS ("
+                "  SELECT 1 FROM context_pack_pins p WHERE p.subject_id = s.subject_id"
+                "  AND p.learning_domain_id IS NULL AND p.pack_id = s.pack_id"
+                "  AND p.pack_version = s.pack_version AND p.attached_at IS s.attached_at)"
+            ).fetchone()[0] if has_legacy else 0
+            broken = cursor.execute("PRAGMA foreign_key_check(context_pack_pins)").fetchall()
+            if pins_out != pins_in or unmatched or broken:
+                raise _StepPreconditionFailed(
+                    f"{DOMAINS_PINS_STEP} did not verify: {pins_in} pin(s) in, {pins_out} out, "
+                    f"{unmatched} changed, {len(broken)} foreign key problem(s). Nothing was changed."
+                )
+
+            import json
+            from datetime import datetime, UTC
+
+            cursor.execute(
+                "INSERT INTO schema_migrations (name, applied_at, detail) VALUES (?, ?, ?)",
+                (
+                    DOMAINS_PINS_STEP,
+                    datetime.now(UTC).replace(tzinfo=None).isoformat(sep=" "),
+                    json.dumps({"pins_in": pins_in, "pins_out": pins_out}),
+                ),
+            )
+            cursor.execute("COMMIT")
+        except BaseException:
+            cursor.execute("ROLLBACK")
+            raise
+    finally:
+        dbapi.isolation_level = previous_isolation
+        raw.close()
+
+
+def pending_data_steps(target_engine) -> list:
+    """The Domains data steps an existing install has still to run, in order.
+
+    A fresh database (no file yet, or no `subjects` table) has none: there is
+    nothing in it to move or to back up.
+    """
+    from app.core.sqlite_backup import sqlite_file_path
+
+    path = sqlite_file_path(target_engine)
+    if path is None or not path.exists():
+        return []
+    with target_engine.connect() as conn:
+        tables = {row[0] for row in conn.execute(
+            text("SELECT name FROM sqlite_master WHERE type = 'table'")
+        ).fetchall()}
+        if "subjects" not in tables:
+            return []
+        applied = set()
+        if "schema_migrations" in tables:
+            applied = {row[0] for row in conn.execute(text("SELECT name FROM schema_migrations")).fetchall()}
+    return [step for step in DOMAINS_DATA_STEPS if step not in applied]
+
+
+def backup_before_data_steps(target_engine=None):
+    """§9.4 step 0: back up an existing install before any schema change, when a
+    Domains data step has still to run. Returns the backup's path, or None.
+
+    Written to `backups/` next to the database file in use, never a hard-coded
+    path, so tests and the upgrade rehearsal write into their own temporary
+    folders (CLAUDE.md rule 1). Named after the first pending step: recovery from
+    a step restores the oldest backup taken before it (§9.6). If the backup can't
+    be written, startup stops here, before any table, column, trigger or row has
+    changed, and no partial file is left.
+    """
+    from datetime import datetime, UTC
+
+    from app.core.logging_config import logger
+    from app.core.sqlite_backup import backup_raw_connection, sqlite_file_path
+
+    target_engine = target_engine if target_engine is not None else engine
+    pending = pending_data_steps(target_engine)
+    if not pending:
+        return None
+    path = sqlite_file_path(target_engine)
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+    destination = path.parent / "backups" / f"pre-{pending[0].replace('_', '-')}-{stamp}.db"
+    try:
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        raw = target_engine.raw_connection()
+        try:
+            backup_raw_connection(raw, destination)
+        finally:
+            raw.close()
+    except Exception as exc:
+        raise MigrationFailedError(
+            f"PrepBench could not back up the database before upgrading it, so it "
+            f"changed nothing and will not start. The backup was to be written to "
+            f"{destination}. Free some disk space or fix the folder's permissions, then "
+            f"start again. Details -- {exc}"
+        ) from exc
+    logger.info(f"Backed up the database to {destination} before the {pending[0]} upgrade.")
+    return destination
+
+
+def prepare_database() -> None:
+    """Everything a start does to the database, in the order §9.4 requires:
+
+    0. back up an existing install that has a Domains data step still to run;
+    1. create_all (new tables);
+    2-5. apply_lightweight_migrations (columns, triggers, data steps, indexes).
+
+    The backup comes first so that a failed backup really leaves nothing changed.
+    """
+    import app.models  # noqa: F401 -- every table registered before create_all
+
+    backup_before_data_steps(engine)
+    Base.metadata.create_all(bind=engine)
+    apply_lightweight_migrations()
 
 
 def get_db():

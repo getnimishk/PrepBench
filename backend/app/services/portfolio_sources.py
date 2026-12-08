@@ -29,6 +29,7 @@ from app.content import packs as pack_store
 from app.models.interview_question import InterviewQuestion
 from app.models.learning_attempt import LearningAttempt
 from app.models.roadmap import Roadmap
+from app.services.context_resolver import ContextRef, owned_by, owner_of
 
 # ---- ownership --------------------------------------------------------------------------------
 
@@ -39,12 +40,9 @@ def roadmap_owned_by(query: Query, subject_id: Optional[int]) -> Query:
 
 
 def question_owned_by(subject_id: Optional[int]):
-    """An interview question's preparation -- the only owner a recording has."""
-    return (
-        InterviewQuestion.subject_id.is_(None)
-        if subject_id is None
-        else InterviewQuestion.subject_id == subject_id
-    )
+    """An interview question's preparation -- the only owner a recording has. None: the
+    shared library, no Track and no Domain (Domains spec §5)."""
+    return owned_by(InterviewQuestion, ContextRef.track(subject_id))
 
 
 # ---- reading a learning attempt ----------------------------------------------------------------
@@ -126,7 +124,7 @@ def classify(attempt: LearningAttempt) -> AttemptKind:
         title = _scenario_title(pack_id, _pack_version(attempt), scenario_id) or f"Scenario {scenario_id}"
         return AttemptKind("scenario_lens", {"pack_id": pack_id, "scenario_id": scenario_id, "role": role},
                            f"/scenarios/{pack_id}/{scenario_id}", title=title)
-    if attempt.subject_id is None:
+    if owner_of(attempt) is None:
         # The Chart Sandbox is the one writer of attempts with no preparation.
         return AttemptKind("chart_sandbox", {"concept_id": attempt.concept_id}, "/chart-sandbox",
                            title=_humanise(attempt.concept_id))

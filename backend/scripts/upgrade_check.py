@@ -85,8 +85,8 @@ def main() -> int:
     copy_read_only(SOURCE, COPY)
     before = counts(COPY)
 
-    # Importing the app runs create_all; the lifespan runs the migrations, the seeders
-    # and the evidence reconciliation -- the whole of what a real start does.
+    # The lifespan runs prepare_database (the backup, create_all, the migrations), the
+    # seeders and the evidence reconciliation -- the whole of what a real start does.
     from fastapi.testclient import TestClient  # noqa: E402
     from sqlalchemy import create_engine  # noqa: E402
 
@@ -142,6 +142,21 @@ def main() -> int:
         print(f"integrity_check: {ok}; foreign_key_check: {len(broken_keys)} problems")
         print(f"Orphans: {found}")
 
+        # The Domains data steps (spec v1.0 §9.5): each one's verified counts, to compare
+        # with the counts expected on the day of release, and the backup taken before them.
+        from app.core.database import DOMAINS_DATA_STEPS  # noqa: E402
+
+        markers_db = sqlite3.connect(f"file:{COPY.as_posix()}?mode=ro", uri=True)
+        try:
+            markers = dict(markers_db.execute("SELECT name, detail FROM schema_migrations").fetchall())
+        finally:
+            markers_db.close()
+        for step in DOMAINS_DATA_STEPS:
+            print(f"Data step {step}: {markers.get(step, 'NOT RUN')}")
+        missing_steps = [step for step in DOMAINS_DATA_STEPS if step not in markers]
+        backups = sorted(p.name for p in (TMP / "backups").glob("*.db"))
+        print(f"Backups taken before the data steps: {backups or 'none'}")
+
         # And it serves: the screens a start lands on, against the upgraded copy.
         served = {}
         for name, url in (
@@ -164,10 +179,16 @@ def main() -> int:
     failures = (
         bool(lost) or bool(differences) or ok != "ok" or bool(broken_keys)
         or any(v for v in found.values()) or any(code != 200 for code in served.values())
-        or not unchanged
+        or not unchanged or bool(missing_steps)
     )
     print("\n" + ("FAIL" if failures else "PASS"))
+    # The copy holds the learner's data, so it must not outlive the check. On Windows a
+    # file the engine's pool still holds open can't be deleted, and ignore_errors hid
+    # that: dispose first, then say so if anything is left.
+    engine.dispose()
     shutil.rmtree(TMP, ignore_errors=True)
+    if TMP.exists():
+        print(f"WARNING: could not delete {TMP}; it holds a copy of the database. Delete it by hand.")
     return 1 if failures else 0
 
 

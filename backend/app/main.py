@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
-from app.core.database import Base, engine, apply_lightweight_migrations, SessionLocal
+from app.core.database import prepare_database, SessionLocal
 from app.core.chunked_body import ChunkedBodyMiddleware
 from app.api.v1.router import api_router
 from app.core.logging_config import logger
@@ -17,13 +17,11 @@ from app.utils.seed_subjects import seed_subjects
 from app.utils.reconcile_evidence import reconcile_session_kinds
 from app.llm.bootstrap import import_env_provider_if_absent
 
-# Create DB Tables.
-#
-# Guarded because importing this module must not, by itself, reach a database.
-# The test suite imports app.main to get `app`, so an unguarded create_all here
-# ran against the real backend/data/exam_simulator.db during mere collection.
-if settings.RUN_STARTUP_DB_INIT:
-    Base.metadata.create_all(bind=engine)
+# Tables are created at startup (the lifespan below), not at import time: an
+# existing install is backed up before any schema change, and create_all is one
+# (Domains spec §9.4 step 0). Importing this module never reaches a database --
+# the test suite imports it to get `app`, and an import-time create_all once ran
+# against the real backend/data/exam_simulator.db during mere collection.
 
 
 @asynccontextmanager
@@ -39,7 +37,7 @@ async def lifespan(app: FastAPI):
         return
 
     logger.info("Initializing database and applying migrations...")
-    apply_lightweight_migrations()
+    prepare_database()
 
     db = SessionLocal()
     try:

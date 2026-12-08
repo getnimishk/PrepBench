@@ -7,8 +7,8 @@ Built-in content packs: guides and scenarios for a Skill preparation.
 
 A pack is a versioned JSON file, `<pack_id>/v<version>.json`, reviewed through
 PRs like code (skills-and-content-packs-plan.md D3). Nothing here writes to the
-database -- a subject's *link* to a pack is `SubjectContentPack`
-(models/subject_content_pack.py); this module only reads the files.
+database -- a context's *link* to a pack is `ContextPackPin`
+(models/context_pack_pin.py); this module only reads the files.
 
 Loading is forgiving on purpose: a malformed pack file is logged and skipped,
 never fatal, so one bad JSON file cannot take the app down at startup (same

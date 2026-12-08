@@ -220,3 +220,90 @@ def test_no_preparation_cannot_reach_a_preparations_interview_question_by_id(wor
     assert client.put(path, json={"category": "Changed with no preparation"}).status_code == 404
     assert client.delete(path).status_code == 404
     assert client.get(path, params={"subject_id": world["work"][label]["sid"]}).json()["category"] == "Phase 8"
+
+
+# ---- the Domain dimension (Domains spec v1.0 §10.2; phase A: attempts, interview questions, pins) ----
+#
+# Phase A has no Domain API yet, so the Domain and its rows are written straight to the
+# test database, the way phase D's endpoints will write them. What phase A must already
+# guarantee is the read side: "no preparation" means no Track AND no Domain, so a
+# Domain's rows never reach the Chart Sandbox list, the shared interview library, a
+# session plan or the no-preparation Workspace and Evidence panels -- and no preparation
+# ever sees them either.
+
+
+@pytest.fixture(scope="module")
+def domain_world(world):
+    from app.models.context_pack_pin import ContextPackPin
+    from app.models.interview_question import InterviewQuestion, InterviewRoundType
+    from app.models.learning_attempt import LearningAttempt
+    from app.models.learning_domain import LearningDomain
+    from tests.conftest import TestingSessionLocal
+
+    mark = f"MARK-domain-{uuid.uuid4().hex[:8]}"
+    db = TestingSessionLocal()
+    try:
+        domain = LearningDomain(name=f"P8 Domain {mark}")
+        db.add(domain)
+        db.flush()
+        attempt = LearningAttempt(
+            attempt_uid=f"{mark}-attempt", challenge_id="wip-limit-1", concept_id="wip",
+            learning_domain_id=domain.id,
+        )
+        question = InterviewQuestion(
+            round_type=InterviewRoundType.TECHNICAL, question_text=f"{mark} interview question",
+            category=mark, prepared_answer=f"{mark} prepared answer",
+            source_ref=f"adf@3/scenario/{mark}/lens/po", learning_domain_id=domain.id,
+        )
+        db.add_all([attempt, question, ContextPackPin(learning_domain_id=domain.id, pack_id="kafka", pack_version=1)])
+        db.commit()
+        return {"mark": mark, "domain_id": domain.id, "uid": attempt.attempt_uid, "question_id": question.id}
+    finally:
+        db.close()
+
+
+def test_no_preparation_never_includes_a_domains_rows(domain_world):
+    mark = domain_world["mark"]
+    for surface, text in _surfaces(None).items():
+        assert mark not in text, f"a Domain's work appeared with no preparation, in {surface}"
+
+
+@pytest.mark.parametrize("label", list(KINDS))
+def test_no_preparation_sees_a_domains_work(world, domain_world, label):
+    mark = domain_world["mark"]
+    for surface, text in _surfaces(world["preps"][label]["id"]).items():
+        assert mark not in text, f"a Domain's work leaked into {label}'s {surface}"
+
+
+def test_a_domains_attempt_is_unreachable_by_uid_from_any_track_or_none(world, domain_world):
+    uid = domain_world["uid"]
+    assert client.get(f"/api/v1/learning/attempts/{uid}").status_code == 404
+    for prep in world["preps"].values():
+        assert client.get(f"/api/v1/learning/attempts/{uid}", params={"subject_id": prep["id"]}).status_code == 404
+    # A create that names its uid, with no preparation, is refused with none of its data:
+    # "no preparation" does not own a Domain's attempt just because subject_id is NULL.
+    taken = client.post("/api/v1/learning/attempts", json={
+        "attempt_uid": uid, "challenge_id": "wip-limit-1", "concept_id": "wip",
+    })
+    assert taken.status_code == 409
+    assert domain_world["mark"] not in taken.text.replace(uid, "")
+
+
+def test_a_domains_interview_question_is_not_the_shared_librarys(world, domain_world):
+    qid, mark = domain_world["question_id"], domain_world["mark"]
+    assert client.get(f"/api/v1/interview-questions/{qid}").status_code == 404
+    assert client.put(f"/api/v1/interview-questions/{qid}", json={"category": "Changed"}).status_code == 404
+    for prep in world["preps"].values():
+        assert client.get(f"/api/v1/interview-questions/{qid}", params={"subject_id": prep["id"]}).status_code == 404
+    # A session plan in its category draws nothing from it, with or without a preparation.
+    for scope in [{}] + [{"subject_id": p["id"]} for p in world["preps"].values()]:
+        planned = client.get("/api/v1/interview-sessions/plan", params={
+            "round_type": "technical", "category": mark, "question_count": 10, **scope,
+        })
+        assert planned.status_code == 200 and planned.json() == [], scope
+
+
+def test_a_domains_pin_is_never_a_preparations(world, domain_world):
+    for label, prep in world["preps"].items():
+        packs = {p["pack_id"] for p in client.get(f"/api/v1/subjects/{prep['id']}").json()["content_packs"]}
+        assert "kafka" not in packs, label
