@@ -212,8 +212,14 @@ Unique `(enrolment_id, section_id)`. Undo deletes the row.
 **`chapter_reads`**: decision 21.
 
 `id`; `subject_id` / `learning_domain_id` (exactly one, CASCADE); `pack_id`; `pack_version`;
-`chapter_id` (varchar(100)); `read_at`. Unique on the context plus `(pack_id, pack_version,
-chapter_id)`. Undo deletes the row. A tombstoned Domain keeps its rows (read-only).
+`chapter_id` (varchar(100)); `read_at`. Uniqueness is two **partial unique indexes** (PR #125
+review), because SQLite treats NULLs as distinct and one composite index over both context columns
+would let a Domain (or Track) record the same chapter twice:
+- `(subject_id, pack_id, pack_version, chapter_id) WHERE subject_id IS NOT NULL`;
+- `(learning_domain_id, pack_id, pack_version, chapter_id) WHERE learning_domain_id IS NOT NULL`.
+
+"Mark read here" uses the `IntegrityError` pattern, so a repeated or concurrent mark ends as one row.
+Undo deletes the row. A tombstoned Domain keeps its rows (read-only).
 
 **`curriculum_changes`**: the change log (§0.5).
 
@@ -225,7 +231,7 @@ chapter_id)`. Undo deletes the row. A tombstoned Domain keeps its rows (read-onl
 | `field` | e.g. `success_criteria`, `title`, `body`, `retired`, `restored`, `shared` |
 | `old_value`, `new_value` | text |
 | `revision_after` | The topic's or section's revision after the change |
-| `subject_id` / `learning_domain_id` | At most one. NULL/NULL = edited outside any context (the Roadmaps page with nothing chosen) |
+| `subject_id` / `learning_domain_id` | FKs, SET NULL. At most one, enforced by `CHECK (subject_id IS NULL OR learning_domain_id IS NULL)` (PR #125 review; a new table, so a CHECK needs no rebuild). NULL/NULL = edited outside any context (the Roadmaps page with nothing chosen) |
 | `changed_at` | |
 
 PrepBench has no accounts, so the log records the context, not a user (§0.5).
@@ -267,8 +273,12 @@ guarantee with no data movement. New tables use real CHECK constraints.
 
 ### 4.5 Integrity, all enforced by the database
 
-- Exactly one context: CHECK on the new tables.
-- At most one context: triggers on `learning_attempts` and `interview_questions`.
+- Exactly one context: CHECK on the new context-owned tables (pins, associations, enrolments,
+  chapter reads).
+- At most one context: CHECK on `curriculum_changes` (new table); triggers on `learning_attempts` and
+  `interview_questions` (existing tables, no rebuild).
+- One row per context where both context columns are nullable: a separate unique index per side, so
+  NULLs never defeat uniqueness (partial indexes on `chapter_reads` and `interview_questions`).
 - One enrolment per (definition, context): unique indexes.
 - One progress row per (enrolment, topic): unique index.
 - Private section ⇒ learner-written; plan sheet ⇒ has an enrolment: triggers.
@@ -665,16 +675,28 @@ M-3 can't be made idempotent by inspection alone, so it runs under a marker:
 
 ### 9.4 Order at startup
 
+0. **Backup first, before any schema change** (PR #125 review). Today `Base.metadata.create_all`
+   runs at import time in `app/main.py` (guarded by `RUN_STARTUP_DB_INIT`), before
+   `apply_lightweight_migrations`. Phase A moves it into the startup path, after this step. The
+   step runs when the database is an **existing install that hasn't migrated**: it has a `subjects`
+   table, and either no `schema_migrations` table or no `domains_m3_v1` row in it. A fresh install
+   (no `subjects` table) has nothing to back up and skips it.
+   - SQLite's online backup API (the routine `SystemService.backup_to` uses, taken out into a
+     function that works from the engine, because no session exists yet) writes
+     `backups/pre-domains-m3-<UTC timestamp>.db` **next to the database file in use**, never at a
+     hard-coded path. Tests and the rehearsal therefore write into their own temporary folders
+     (CLAUDE.md rule 1). For the learner that is `backend/data/backups/`.
+   - If the backup fails (disk full, permissions), startup fails with the standard migration message,
+     naming the backup failure, and any partial backup file is deleted. **Nothing has changed at that
+     point:** no table, column, trigger or row, because steps 1-4 have not run.
+   - If an earlier start failed in step 4 (rolled back), this start backs up again under a new
+     timestamp. Earlier backups are kept. Recovery uses the **oldest** `pre-domains-m3-*` file, the
+     only one taken before any Domains schema change (§9.6).
 1. `create_all`: the new tables. The existing behaviour is unchanged.
 2. Additive `ALTER TABLE ADD COLUMN` steps (§4.3), each idempotent and wrapped as today.
 3. Triggers, created with `IF NOT EXISTS`.
-4. **The M-3 step**, if its marker is absent:
-   1. **Backup first.** `SystemService.backup_to` (SQLite's online backup API) writes
-      `backups/pre-domains-m3-<UTC timestamp>.db` **next to the database file in use**, never at a
-      hard-coded path, so tests and the rehearsal write into their own temporary folders (CLAUDE.md
-      rule 1). For the learner that is `backend/data/backups/`. If the backup fails (disk full,
-      permissions), the step does not run and startup fails with the standard migration message,
-      naming the backup failure. Nothing has changed at that point.
+4. **The M-3 step**, if its marker is absent (the backup was taken in step 0):
+   1. *(Moved to step 0.)*
    2. **One transaction** (`BEGIN IMMEDIATE`):
       1. Copy `subject_content_packs` into `context_pack_pins` (`origin = 'migrated'`, same version,
          same `attached_at`).
@@ -727,11 +749,11 @@ download (`GET /system/backup`) but no restore. The recovery procedure, written 
 and `docs/wiki`:
 1. Stop PrepBench.
 2. Move `exam_simulator.db`, `-wal` and `-shm` aside.
-3. Copy `backups/pre-domains-m3-<timestamp>.db` to `exam_simulator.db`.
+3. Copy the **oldest** `backups/pre-domains-m3-<timestamp>.db` to `exam_simulator.db`.
 4. Start the **previous** release.
 
-The previous release ignores the new tables and columns it doesn't know: SQLite and SQLAlchemy read
-only declared columns. Because the backup predates the step, the marker is absent there too.
+The backup predates every Domains schema change (§9.4 step 0), so it is exactly the previous release's
+database: no new tables, columns, triggers or marker.
 
 **[Design]** The backup file is kept until the learner deletes it. Settings → Data shows it, with its
 date and size.
@@ -797,9 +819,15 @@ Two pinned cases:
 - **Synthetic old schema** (the pattern of `test_phase2_migrations.py`): a database shaped like
   `66e82cd`, with every case. The step produces exactly §9.4's results.
 - **Idempotent:** a second start does nothing (the marker).
-- **Atomic:** a failure injected at each sub-step leaves the database byte-for-byte unchanged and the
-  marker absent.
-- **Backup:** written before any change. A failing backup stops the step with nothing changed.
+- **Atomic:** a failure injected at each sub-step of step 4 leaves every table's rows exactly as they
+  were after steps 1-3 (compared row by row) and the marker absent. Steps 1-3 are additive and
+  idempotent, so a later start repeats them harmlessly.
+- **Backup:** taken before `create_all` and before any `ALTER TABLE` or trigger. The test uses an
+  old-schema database and checks that the backup has no new table, column or trigger. A failing backup
+  stops startup with the database file byte-for-byte unchanged and no partial backup left behind.
+- **Retry after a failed step 4:** a second start backs up again, keeps the first backup, and recovery
+  names the oldest one.
+- **Fresh install:** no backup is taken.
 - **Preconditions:** progress on an unassociated roadmap stops the step and names the roadmap.
 - **Fresh install:** marker written, zero counts.
 - **The rehearsal (§9.5)** on the day's copy.
@@ -831,7 +859,8 @@ Found by searching `main` @ `66e82cd`. "Scope" = takes a context and filters thr
 
 **Backend: models and schema.** `models/subject.py`, `roadmap.py`, `subject_content_pack.py` (legacy),
 `learning_attempt.py`, `interview_question.py`, new models for §4.2, `core/database.py` (§9), and the
-matching `schemas/*`.
+matching `schemas/*`. `app/main.py` (the startup order of §9.4: backup, then `create_all`, then the
+migrations) and `services/system_service.py` (the backup routine, usable from the engine).
 
 **Backend: services and routers.**
 
@@ -881,7 +910,7 @@ and none changes what the learner sees until phase D.
 
 | Phase | Tickets | Done when |
 |---|---|---|
-| **A: domain model and migration** | A1 `learning_domains`, `subjects.learning_domain_id`, `schema_migrations`. A2 `context_pack_pins` and the pin part of the M-3 step. A3 the resolver and the "no context = both NULL" change in every §5 file. A4 triggers and columns on attempts and interview questions | Migration tests green; the rehearsal passes on a copy; the Phase 8 matrix is extended for pins and attempts; the app behaves exactly as before |
+| **A: domain model and migration** | A0 the startup order of §9.4: the pre-migration backup (step 0), then `create_all` moved from import time in `app/main.py` into the startup path after it. A1 `learning_domains`, `subjects.learning_domain_id`, `schema_migrations`. A2 `context_pack_pins` and the pin part of the M-3 step. A3 the resolver and the "no context = both NULL" change in every §5 file. A4 triggers and columns on attempts and interview questions | Migration tests green; the rehearsal passes on a copy; the Phase 8 matrix is extended for pins and attempts; the app behaves exactly as before |
 | **B: roadmap M-3** | B1 associations, enrolments, `topic_progress`, the M-3 data step. B2 every progress endpoint on enrolments; schedule per enrolment. B3 demonstrations rebuild and snapshots; revisions and the change log. B4 retire and restore. B5 G-1 sections and `section_reads`. B6 the Track delete of decision 22 (delete preview, `preview_token`, the explicit enrolment delete), in the same release as B1: without it, deleting a Track with enrolments fails on the RESTRICT | Tests 1-10, 14-18; isolation for roadmaps; the frontend still shows Tracks only, now through enrolments. The one visible change: the delete confirmation lists the enrolment counts and the archive alternative |
 | **C: resource availability** | C1 effective packs, overrides, followers dialog, the certification refusal. C2 `chapter_reads`. C3 version preview | Tests 11, 13; certification capabilities from effective packs |
 | **D: the Domain experience** (starts only when B's model and isolation tests are stable, §0.2) | D1 context, storage, picker. D2 Domains page (create, assign, tombstone). D3 Domain Home and sidebar. D4 Domain attempts (scenario, lab ids) and Say-it list. D5 Workspace and Evidence for Domains | Test 12; e2e for 2, 5, 12, 14; axe and 390px clean on every new route |
