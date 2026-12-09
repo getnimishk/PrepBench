@@ -47,9 +47,9 @@ beforeEach(() => {
 
 describe('RoadmapCurriculumTools -- title repair (D1)', () => {
   it('offers the repair only when some topic is titled with a bare number', () => {
-    const { rerender } = render(<RoadmapCurriculumTools roadmap={roadmap(['What ADF Is'])} onChanged={vi.fn()} />);
+    const { rerender } = render(<RoadmapCurriculumTools roadmap={roadmap(['What ADF Is'])} subjectId={6} onChanged={vi.fn()} />);
     expect(screen.queryByRole('button', { name: /repair titles/i })).not.toBeInTheDocument();
-    rerender(<RoadmapCurriculumTools roadmap={roadmap(['1', '2', 'Named'])} onChanged={vi.fn()} />);
+    rerender(<RoadmapCurriculumTools roadmap={roadmap(['1', '2', 'Named'])} subjectId={6} onChanged={vi.fn()} />);
     expect(screen.getByText(/2 topics are titled with only a number/)).toBeInTheDocument();
   });
 
@@ -58,7 +58,7 @@ describe('RoadmapCurriculumTools -- title repair (D1)', () => {
     const onChanged = vi.fn();
     api.previewTitleRepair.mockResolvedValue({ roadmap_id: 6, source_filename: 'ADF.xlsx', changes: CHANGES, already_named: 1, problems: [], can_apply: true });
     api.applyTitleRepair.mockResolvedValue({ roadmap_id: 6, repaired: CHANGES });
-    render(<RoadmapCurriculumTools roadmap={roadmap(['1', '2', 'Named'])} onChanged={onChanged} />);
+    render(<RoadmapCurriculumTools roadmap={roadmap(['1', '2', 'Named'])} subjectId={6} onChanged={onChanged} />);
 
     await user.click(screen.getByRole('button', { name: /repair titles/i }));
     const dialog = await screen.findByRole('dialog', { name: 'Repair numbered topic titles' });
@@ -71,7 +71,7 @@ describe('RoadmapCurriculumTools -- title repair (D1)', () => {
     expect(api.applyTitleRepair).not.toHaveBeenCalled();
 
     await user.click(within(dialog).getByRole('button', { name: 'Rename 2 topics' }));
-    await waitFor(() => expect(api.applyTitleRepair).toHaveBeenCalledWith(6, file, [278, 279]));
+    await waitFor(() => expect(api.applyTitleRepair).toHaveBeenCalledWith(6, file, [278, 279], 6));
     expect(await within(dialog).findByText(/Renamed 2 topics/)).toBeInTheDocument();
     expect(onChanged).toHaveBeenCalledTimes(1);
   });
@@ -82,7 +82,7 @@ describe('RoadmapCurriculumTools -- title repair (D1)', () => {
       roadmap_id: 6, source_filename: 'x.xlsx', changes: CHANGES, already_named: 0,
       problems: ['Phase 1 has two rows numbered 2.'], can_apply: false,
     });
-    render(<RoadmapCurriculumTools roadmap={roadmap(['1', '2'])} onChanged={vi.fn()} />);
+    render(<RoadmapCurriculumTools roadmap={roadmap(['1', '2'])} subjectId={6} onChanged={vi.fn()} />);
     await user.click(screen.getByRole('button', { name: /repair titles/i }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(fileInput(dialog), { target: { files: [new File(['x'], 'x.xlsx')] } });
@@ -95,7 +95,7 @@ describe('RoadmapCurriculumTools -- title repair (D1)', () => {
     const onChanged = vi.fn();
     api.previewTitleRepair.mockResolvedValue({ roadmap_id: 6, source_filename: 'x', changes: CHANGES, already_named: 0, problems: [], can_apply: true });
     api.applyTitleRepair.mockRejectedValue({ isAxiosError: true, response: { status: 400, data: { detail: 'The topics changed since the preview.' } } });
-    render(<RoadmapCurriculumTools roadmap={roadmap(['1', '2'])} onChanged={onChanged} />);
+    render(<RoadmapCurriculumTools roadmap={roadmap(['1', '2'])} subjectId={6} onChanged={onChanged} />);
     await user.click(screen.getByRole('button', { name: /repair titles/i }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(fileInput(dialog), { target: { files: [new File(['x'], 'x.xlsx')] } });
@@ -114,7 +114,7 @@ describe('RoadmapCurriculumTools -- course lessons (D2)', () => {
     const matched = [{ section_id: 41, topic_id: 300, topic_title: 'Agents', section_title: 'What an agent is' }];
     api.previewCourseLessons.mockResolvedValue({ roadmap_id: 6, matched, unmatched_written_by_you: 15, already_course: 0, ai_drafts: 2 });
     api.applyCourseLessons.mockResolvedValue({ roadmap_id: 6, relabelled: matched });
-    render(<RoadmapCurriculumTools roadmap={roadmap(['Agents'])} onChanged={onChanged} />);
+    render(<RoadmapCurriculumTools roadmap={roadmap(['Agents'])} subjectId={6} onChanged={onChanged} />);
 
     await user.click(screen.getByRole('button', { name: /label course lessons/i }));
     const dialog = await screen.findByRole('dialog', { name: 'Label course lessons' });
@@ -138,7 +138,7 @@ describe('RoadmapCurriculumTools -- course lessons (D2)', () => {
     expect(api.applyCourseLessons).not.toHaveBeenCalled();
 
     await user.click(within(dialog).getByRole('button', { name: 'Label 1 as course lessons' }));
-    await waitFor(() => expect(api.applyCourseLessons).toHaveBeenCalledWith(6, lessons, [41]));
+    await waitFor(() => expect(api.applyCourseLessons).toHaveBeenCalledWith(6, lessons, [41], 6));
     expect(await within(dialog).findByText(/Labelled 1 section “Course lesson”/)).toBeInTheDocument();
     expect(onChanged).toHaveBeenCalledTimes(1);
   });
@@ -146,7 +146,7 @@ describe('RoadmapCurriculumTools -- course lessons (D2)', () => {
   it('says a roadmap with no guide sections has nothing to label, rather than "0 match"', async () => {
     const user = userEvent.setup();
     api.previewCourseLessons.mockResolvedValue({ roadmap_id: 6, matched: [], unmatched_written_by_you: 0, already_course: 0, ai_drafts: 0 });
-    render(<RoadmapCurriculumTools roadmap={roadmap(['Agents'])} onChanged={vi.fn()} />);
+    render(<RoadmapCurriculumTools roadmap={roadmap(['Agents'])} subjectId={6} onChanged={vi.fn()} />);
     await user.click(screen.getByRole('button', { name: /label course lessons/i }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(fileInput(dialog), { target: { files: [lessonFile('a.json', { sections: [{ title: 'T', body: 'B' }] })] } });
@@ -159,7 +159,7 @@ describe('RoadmapCurriculumTools -- course lessons (D2)', () => {
   it('offers nothing to label when no section matches', async () => {
     const user = userEvent.setup();
     api.previewCourseLessons.mockResolvedValue({ roadmap_id: 6, matched: [], unmatched_written_by_you: 3, already_course: 0, ai_drafts: 0 });
-    render(<RoadmapCurriculumTools roadmap={roadmap(['Agents'])} onChanged={vi.fn()} />);
+    render(<RoadmapCurriculumTools roadmap={roadmap(['Agents'])} subjectId={6} onChanged={vi.fn()} />);
     await user.click(screen.getByRole('button', { name: /label course lessons/i }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(fileInput(dialog), { target: { files: [lessonFile('a.json', { sections: [{ title: 'T', body: 'B' }] })] } });

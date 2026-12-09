@@ -13,6 +13,8 @@ import { getDraftRoadmapSchedule, getRoadmap, saveRoadmapPlan } from '../service
 import { apiErrorMessage } from '../services/apiError';
 import { usePreparation } from '../context/PreparationContext';
 import { ErrorState, LoadingState } from '../components/common/States';
+import { SharedEditConfirm } from '../components/roadmap/SharedEditConfirm';
+import { needsSharedConfirm } from '../services/curriculumEdits';
 import {
   Detail, Eyebrow, Grid, Metric, MetricRow, Note, PageHead, Panel, PanelHead, Section,
 } from '../components/ui/primitives';
@@ -61,7 +63,9 @@ function phasesOf(roadmap: RoadmapDetail): DraftPhase[] {
     key: `p-${phase.id}`,
     id: phase.id,
     name: phase.name,
-    topics: phase.topics.length,
+    // Retired topics move with their phase too (the server counts them), so a phase
+    // holding only retired topics still asks where they go.
+    topics: phase.topics.length + (roadmap.retired_topics ?? []).filter((t) => t.phase_id === phase.id).length,
     completed: phase.topics.filter((t) => t.status === 'completed').length,
     hours: phase.topics.reduce((sum, t) => sum + (t.estimated_hours ?? 0), 0),
     unestimated: phase.topics.filter((t) => t.estimated_hours == null).length,
@@ -134,6 +138,7 @@ export const RoadmapEditorPage: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<{ message: string; stale: boolean } | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [confirmShared, setConfirmShared] = useState(false);
   const [removing, setRemoving] = useState<{ key: string; target: string } | null>(null);
   const [dragKey, setDragKey] = useState<string | null>(null);
 
@@ -190,6 +195,15 @@ export const RoadmapEditorPage: React.FC = () => {
     });
     return now !== was;
   }, [roadmap, title, budgetNumber, startDate, phases, removals]);
+
+  // The title and the phases are the definition, the same for every preparation using it;
+  // the start date and budget are this preparation's own.
+  const definitionDirty = useMemo(() => {
+    if (!roadmap) return false;
+    return title.trim() !== roadmap.title || removals.length > 0
+      || JSON.stringify(phases.map((p) => [p.id, p.name.trim()]))
+        !== JSON.stringify(roadmap.phases.map((p) => [p.id, p.name]));
+  }, [roadmap, title, phases, removals]);
 
   // Leaving the tab with unsaved edits asks first.
   useEffect(() => {
@@ -276,8 +290,14 @@ export const RoadmapEditorPage: React.FC = () => {
 
   // ---- save ---------------------------------------------------------------
 
+  const askToSave = () => {
+    if (roadmap && definitionDirty && needsSharedConfirm(roadmap.used_by)) setConfirmShared(true);
+    else void save();
+  };
+
   const save = async () => {
     if (!roadmap) return;
+    setConfirmShared(false);
     setSaving(true);
     setSaveError(null);
     try {
@@ -291,6 +311,7 @@ export const RoadmapEditorPage: React.FC = () => {
           id: r.id,
           move_topics_to: r.moveTo === null ? null : phases.findIndex((p) => p.key === r.moveTo),
         })),
+        revision: roadmap.revision ?? 1,
       }, selectedId);
       navigate(`/roadmaps/${roadmap.id}`, { state: { notice: 'Plan saved.' } });
     } catch (err) {
@@ -338,7 +359,7 @@ export const RoadmapEditorPage: React.FC = () => {
         actions={(
           <>
             <Button variant="outlined" onClick={leave}>← Cancel</Button>
-            <Button variant="contained" color="ink" onClick={save} disabled={saving || blocked || !dirty}>
+            <Button variant="contained" color="ink" onClick={askToSave} disabled={saving || blocked || !dirty}>
               {saving ? 'Saving…' : 'Save plan'}
             </Button>
           </>
@@ -593,6 +614,15 @@ export const RoadmapEditorPage: React.FC = () => {
           </Button>
         </DialogActions>
       </Dialog>
+
+      <SharedEditConfirm
+        open={confirmShared}
+        usedBy={roadmap.used_by ?? []}
+        what="The title and phases"
+        busy={saving}
+        onCancel={() => setConfirmShared(false)}
+        onConfirm={() => void save()}
+      />
 
       <Dialog open={confirmLeave} onClose={() => setConfirmLeave(false)} maxWidth="xs" fullWidth>
         <DialogTitle>Discard your changes?</DialogTitle>

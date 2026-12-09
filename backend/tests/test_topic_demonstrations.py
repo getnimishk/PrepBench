@@ -19,7 +19,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
-from tests.roadmap_helpers import delete_subject, demonstrate, set_progress
+from tests.roadmap_helpers import delete_subject, demonstrate, set_progress, delete_roadmap
 
 client = TestClient(app)
 
@@ -66,7 +66,7 @@ def topic():
     )
     assert created.status_code == 201, created.text
     yield roadmap_id, created.json()["id"]
-    client.delete(f"/api/v1/roadmaps/{roadmap_id}")
+    delete_roadmap(client, roadmap_id)
 
 
 def _demonstrate(roadmap_id, topic_id, grade, text=GOOD_ANSWER, enrolment_id=None):
@@ -244,8 +244,14 @@ def test_deleting_a_topic_removes_its_demonstrations(topic):
 
     roadmap_id, topic_id = topic
     _demonstrate(roadmap_id, topic_id, "yes")
+    preview = client.get(f"/api/v1/roadmaps/{roadmap_id}/topics/{topic_id}/delete-preview").json()
+    assert preview["has_work"] is True
+    assert preview["contexts"][0]["demonstrations"] == 1
+    # Work on it: refused unless its name is typed (§6.6).
+    assert client.delete(f"/api/v1/roadmaps/{roadmap_id}/topics/{topic_id}").status_code == 409
 
-    assert client.delete(f"/api/v1/roadmaps/{roadmap_id}/topics/{topic_id}").status_code == 204
+    assert client.delete(f"/api/v1/roadmaps/{roadmap_id}/topics/{topic_id}",
+                         params={"confirm_name": preview["name"]}).status_code == 204
 
     db = TestingSessionLocal()
     try:
@@ -265,7 +271,7 @@ def test_demonstrating_a_topic_on_another_roadmap_is_a_404(topic):
         response = _demonstrate(roadmap_id, topic_id, "yes", enrolment_id=ENROLMENTS[other])
         assert response.status_code == 404, response.text
     finally:
-        client.delete(f"/api/v1/roadmaps/{other}")
+        delete_roadmap(client, other)
 
 
 # ---- 5. the criterion it was judged against (Domains spec §4) -------------
@@ -280,13 +286,13 @@ def test_a_demonstration_keeps_the_criterion_as_it_read_then(topic):
     assert first["criterion_revision"] == 1
 
     edited = client.patch(f"/api/v1/roadmaps/{roadmap_id}/topics/{topic_id}",
-                          json={"success_criteria": "Explain ordering, offsets and consumer lag."})
+                          json={"success_criteria": "Explain ordering, offsets and consumer lag.", "revision": 1})
     assert edited.status_code == 200, edited.text
-    assert edited.json()["criterion_revision"] == 2
-    # A change that leaves the criterion as it was is not a new revision.
+    assert (edited.json()["criterion_revision"], edited.json()["revision"]) == (2, 2)
+    # A change that leaves the criterion as it was is not a new criterion revision.
     same = client.patch(f"/api/v1/roadmaps/{roadmap_id}/topics/{topic_id}",
-                        json={"title": "Topics, partitions and offsets"})
-    assert same.json()["criterion_revision"] == 2
+                        json={"title": "Topics, partitions and offsets", "revision": 2})
+    assert (same.json()["criterion_revision"], same.json()["revision"]) == (2, 3)
 
     second = _demonstrate(roadmap_id, topic_id, "yes").json()["demonstration"]
     assert (second["criterion_text"], second["criterion_revision"]) == ("Explain ordering, offsets and consumer lag.", 2)

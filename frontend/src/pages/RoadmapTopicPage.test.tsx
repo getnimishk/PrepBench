@@ -19,6 +19,8 @@ const api = {
   getEvidence: vi.fn(),
   updateTopicProgress: vi.fn(),
   getQuestions: vi.fn(),
+  retireRoadmapTopic: vi.fn(),
+  restoreRoadmapTopic: vi.fn(),
 };
 
 // The preparation picked in the header. Every roadmap below is started there unless its
@@ -40,6 +42,8 @@ vi.mock('../services/api', () => ({
   updateTopicProgress: (...a: any[]) => api.updateTopicProgress(...a),
   getQuestions: (...a: any[]) => api.getQuestions(...a),
   demonstrateTopic: vi.fn(),
+  retireRoadmapTopic: (...a: any[]) => api.retireRoadmapTopic(...a),
+  restoreRoadmapTopic: (...a: any[]) => api.restoreRoadmapTopic(...a),
 }));
 
 const UNREACHABLE = { isAxiosError: true, request: {} };
@@ -384,5 +388,32 @@ describe('a topic\'s curriculum links and evidence', () => {
     expect(screen.queryByRole('region', { name: 'Evidence for this topic' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Watermark/ })).not.toBeInTheDocument();
     expect(api.getEvidence).not.toHaveBeenCalled();
+  });
+});
+
+describe('RoadmapTopicPage: retiring a topic (Domains spec §6.6)', () => {
+  it('retires the topic for the picked preparation, keeping its work', async () => {
+    const user = userEvent.setup();
+    api.retireRoadmapTopic.mockResolvedValue({});
+    renderAt('/roadmaps/3/topics/7');
+
+    await user.click(await screen.findByRole('button', { name: 'Retire topic' }));
+    await waitFor(() => expect(api.retireRoadmapTopic).toHaveBeenCalledWith(3, 7, 1));
+  });
+
+  it('opens a retired topic read-only, with Restore', async () => {
+    const user = userEvent.setup();
+    api.getRoadmap.mockResolvedValue({
+      id: 3, title: 'PSM I plan', phases: [{ id: 1, name: 'Scrum Theory', topics: [] }],
+      retired_topics: [topic({ retired_at: '2026-12-09T09:00:00' })],
+    });
+    api.restoreRoadmapTopic.mockResolvedValue({});
+    renderAt('/roadmaps/3/topics/7');
+
+    expect(await screen.findByRole('heading', { name: 'Sprint Events', level: 1 })).toBeInTheDocument();
+    expect(screen.getByText(/progress, demonstrations and guide sections are kept/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retire topic' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Restore topic' }));
+    await waitFor(() => expect(api.restoreRoadmapTopic).toHaveBeenCalledWith(3, 7, 1));
   });
 });

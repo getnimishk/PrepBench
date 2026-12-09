@@ -977,6 +977,66 @@ What part 1 does differently from the sections above, each settled here and open
   button: Start here, Restore, or Link and start. With no preparation picked, the roadmap is the
   definition with no progress, and the schedule tab says that a schedule belongs to a preparation.
 
+### 12.2 Phase B as built: part 2 (2026-12-09)
+
+Part 2 is the rest of B3 (revisions with their 409s, the change log), B4 (retire and restore) and plan
+sheets per enrolment. With it, phase B is complete. It replaces part 1's interim delete guard.
+
+- **[Fact] Revisions.** `roadmaps`, `roadmap_phases`, `roadmap_topics` and `topic_guide_sections` have a
+  `revision` (from 1). Every shared edit sends the revision it was based on, as a required field (a
+  422 without it): `PUT /roadmaps/{id}`, `PUT /roadmaps/{id}/plan`, `PUT .../phases/{pid}`,
+  `PATCH .../topics/{tid}` and `PUT .../guide/sections/{sid}`. A stale one is a 409 that changes
+  nothing. A criterion edit also moves `criterion_revision` on.
+- **[Design] The 409 carries no text.** §6.5 said the 409 comes with the current text. It says only that
+  the item was changed elsewhere and nothing was saved; the screen offers Reload (the plan editor) or
+  Load the latest (the section editor, which keeps the learner's edit on screen until then). That is
+  one more request, and the reload reads exactly what the page shows.
+- **[Design] What moves a revision on.** A save that changes nothing does not. A plan save moves the
+  roadmap's revision once, however much it changed. A plan save that changes only the start date or the
+  weekly budget does not, because those are the enrolment's, not the definition's. Adding, renaming,
+  removing or retiring a phase or a topic, and the two curriculum repairs, move the roadmap's revision.
+  Editing or sharing a private section moves that section's revision only.
+- **[Fact] The change log.** Every shared edit writes a `curriculum_changes` row: the field, the old and
+  new values, the revision after it, and the context it was made from (`subject_id` or
+  `learning_domain_id`, from the request's context; both NULL with none). An edit to a private section is
+  not logged; sharing it is (`shared`). A deleted topic is logged on its roadmap with its title. Deleting a
+  roadmap deletes its change log (`roadmap_id` is RESTRICT, so this is explicit, in the same
+  transaction).
+- **[Fact] The warning.** `GET /roadmaps/{id}` returns `used_by`, the names of the contexts using the
+  roadmap (associated, or with an active enrolment). With two or more, the plan editor and the section
+  editor ask first, naming them (`SharedEditConfirm`); a schedule-only plan save and a private section
+  don't ask.
+- **[Design] The rename and criterion warnings wait for a topic editor.** No screen edits a topic's
+  title or criterion today (the API has `PATCH .../topics/{tid}`; no page calls it). The criterion
+  sentence and the before-and-after chapters of finding e are part of the screen that first does, in
+  phase D.
+- **[Fact] Retire and restore.** `POST /roadmaps/{id}/retire|restore` and
+  `POST /roadmaps/{id}/topics/{tid}/retire|restore`, each logged. A retired roadmap leaves the lists
+  unless `include_retired=true`; a retired topic leaves progress counts, schedules, Home, notifications,
+  Profile's planned hours and `roadmapNext`. Both are read-only: progress, demonstrations, plan dates,
+  plan saves and section writes are a 409. Nothing is deleted; Restore brings everything back. The
+  client takes retired topics out of every roadmap it reads (`withRetiredApart` in `services/api.ts`,
+  into `retired_topics`), so no screen filters them by hand. The roadmap page lists them under "Retired
+  topics"; the topic page offers Retire, and Restore on a retired one; the roadmap list shows retired
+  roadmaps beside the archived ones, with Restore.
+- **[Design] A phase is not retired.** §6.6 lets a removed phase's topics move or be retired in the plan
+  editor. They move, as today, retired topics included (the editor counts them, so a phase holding only
+  retired topics still asks where they go). A topic is retired from its own page.
+- **[Fact] Delete.** `GET /roadmaps/{id}/delete-preview`, `.../phases/{pid}/delete-preview` and
+  `.../topics/{tid}/delete-preview` list each context's losses: topics in progress and completed,
+  demonstrations, section reads, private sections and plan sheets, stopped enrolments included. With
+  none, `DELETE` deletes. With any, `DELETE` is a 409 unless `confirm_name` is the item's name exactly.
+  The roadmap list's dialog (`CurriculumDeleteDialog`) shows the losses, offers Retire, and enables
+  Delete once the name is typed. Part 1's "two or more contexts" guard is gone.
+- **[Fact] Plan sheets per enrolment.** `roadmap_resources.enrolment_id` (RESTRICT) is set on a plan sheet
+  and NULL on a reference sheet, and triggers refuse anything else. A plan sheet is shown only to its
+  enrolment's context. Making a sheet a plan needs the asking context's enrolment (a 400 without one).
+  Importing with no context keeps a workbook's plan sheets as reference sheets
+  (`plan_sheets_made_reference` in the result), and the import modal says so first. The data step
+  `domains_plans_v1` (after `domains_m3_v1`, same backup, marker and verification rules) gives an
+  existing plan sheet to its roadmap's enrolment, a copy to each when there are several, and makes it a
+  reference sheet when there are none. Deleting a Track lists and deletes its plan sheets.
+
 ---
 
 ## 13. Open items

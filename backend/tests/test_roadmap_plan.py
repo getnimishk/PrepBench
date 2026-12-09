@@ -18,7 +18,7 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.models.roadmap import RoadmapPhase, RoadmapTopic, TopicDemonstration
 from tests.conftest import TestingSessionLocal
-from tests.roadmap_helpers import delete_subject, demonstrate, set_progress
+from tests.roadmap_helpers import delete_subject, demonstrate, set_progress, delete_roadmap
 
 client = TestClient(app)
 
@@ -41,7 +41,7 @@ def roadmap_ids():
     created = []
     yield created
     for roadmap_id in created:
-        client.delete(f"/api/v1/roadmaps/{roadmap_id}")
+        delete_roadmap(client, roadmap_id)
 
 
 def _detail(roadmap_id: int) -> dict:
@@ -72,6 +72,10 @@ def _roadmap(roadmap_ids, phases: dict[str, list[tuple[str, float | None]]], **f
 
 
 def _save(roadmap_id: int, **plan):
+    """Save a plan. Based on the roadmap's current revision unless one is given, as an
+    editor that has just opened it would be (§6.5)."""
+    if "revision" not in plan:
+        plan["revision"] = _detail(roadmap_id)["revision"]
     return client.put(
         f"/api/v1/roadmaps/{roadmap_id}/plan", params=SCOPE,
         json={"enrolment_id": ENROLMENTS.get(roadmap_id), **plan},
@@ -218,6 +222,30 @@ def test_a_phase_the_editor_did_not_know_about_refuses_the_save(roadmap_ids):
     assert [p["name"] for p in after["phases"]] == ["Basics", "Added elsewhere"]
 
 
+def test_a_save_based_on_an_older_revision_is_refused_and_changes_nothing(roadmap_ids):
+    detail = _roadmap(roadmap_ids, {"Basics": [("Topics", 2)]})
+    opened = detail["revision"]
+    phase = {"id": detail["phases"][0]["id"], "name": "Basics"}
+    # Another tab saves first.
+    assert _save(detail["id"], title="Saved elsewhere", phases=[phase]).status_code == 200
+
+    stale = _save(detail["id"], title="Mine", phases=[phase], revision=opened)
+
+    assert stale.status_code == 409
+    assert "changed somewhere else" in stale.json()["detail"]
+    after = _detail(detail["id"])
+    assert after["title"] == "Saved elsewhere"
+    assert after["revision"] == opened + 1
+
+
+def test_a_plan_save_without_a_change_keeps_the_revision(roadmap_ids):
+    detail = _roadmap(roadmap_ids, {"Basics": []})
+    phase = {"id": detail["phases"][0]["id"], "name": "Basics"}
+    assert _save(detail["id"], title="Kafka plan", phases=[phase], weekly_hours_budget=5).status_code == 200
+    # The schedule is the enrolment's alone: not a shared change.
+    assert _detail(detail["id"])["revision"] == detail["revision"]
+
+
 def test_a_phase_listed_twice_or_kept_and_removed_is_refused(roadmap_ids):
     detail = _roadmap(roadmap_ids, {"Basics": [], "Extras": []})
     ids = _phase_ids(detail)
@@ -257,7 +285,7 @@ def test_a_plan_that_makes_no_sense_is_rejected(roadmap_ids, plan):
 
 
 def test_an_unknown_roadmap_is_not_found():
-    assert _save(999999, title="T", phases=[]).status_code == 404
+    assert _save(999999, title="T", phases=[], revision=1).status_code == 404
 
 
 # ---- the draft projection --------------------------------------------------

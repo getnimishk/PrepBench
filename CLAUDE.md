@@ -67,7 +67,7 @@ The recommendation was 2 plus 5. The riskiest open question is whether the learn
 they study, or only to *find* the guide quickly from it (then 5 or 6 alone may do). **The learner decided: no change for
 now.** Don't build any of these, and don't reopen D1, until the learner asks.
 
-**Domains (Learning Areas), approved 2026-12-08; phase A and phase B part 1 built, no Domain on screen yet.** The learner asked for Domains, a grouping of Tracks
+**Domains (Learning Areas), approved 2026-12-08; phases A and B built, no Domain on screen yet.** The learner asked for Domains, a grouping of Tracks
 (today's preparations) that is a learning context of its own. `docs/product/learning-areas-scope-and-roadmaps.md` §0 is the frozen
 decision register (decisions 1-22). `docs/product/domains-architecture-spec-v1.md` is the approved specification (Gates 2
 and 3): schema, migration and recovery, API, tests and phases A-E, one PR each. When Domains ship, its decision 6 replaces D1
@@ -84,9 +84,10 @@ and the CLAUDE.md entries the spec lists (§11) change in the PR that changes th
 
 Startup is `prepare_database()`: an existing install with a data step still to run is backed up to `backups/` next to
 the database in use, before `create_all` (no longer at import time) and every migration. Then the pins are copied once,
-under the marker `domains_pins_v1`, then the roadmaps under `domains_m3_v1` (after the pins). A reset
+under the marker `domains_pins_v1`, then the roadmaps under `domains_m3_v1` (after the pins), then the plan sheets under
+`domains_plans_v1`. A reset
 (`POST /settings/reset-app`) keeps `schema_migrations`, or the next startup would redo the steps and refuse to start.
-**Phase B part 1 (2026-12-08): a roadmap is one definition, and progress is each preparation's own** (spec §12.1):
+**Phase B part 1 (2026-12-08, PR #127): a roadmap is one definition, and progress is each preparation's own** (spec §12.1):
 - `roadmap_associations` say where a roadmap is available. `roadmap_enrolments` hold a context's progress and schedule;
   an enrolment with `archived_at` set is stopped, and Restore brings it back. `topic_progress` holds one row per
   (enrolment, topic), and `section_reads` one per (enrolment, section).
@@ -105,7 +106,18 @@ under the marker `domains_pins_v1`, then the roadmaps under `domains_m3_v1` (aft
   them and offers Archive instead. `DELETE` sends the token back; if anything changed since, it is a 409 and nothing is
   deleted.
 
-Part 2 is still to do: revisions and the change log, retire and restore (B4), and plan sheets per enrolment.
+**Phase B part 2 (2026-12-09): shared edits, retire and restore, plan sheets** (spec §12.2):
+- Every shared edit (roadmap, plan, phase, topic, shared section) sends the `revision` it was based on; a stale one is a
+  409 that changes nothing, and the screen offers to reload. Each is logged in `curriculum_changes` with its context
+  (`services/curriculum_log.py`). With two or more preparations in `used_by`, the plan and section editors ask first,
+  naming them (`SharedEditConfirm`).
+- Retire (`retired_at`) keeps everything and makes a roadmap or topic read-only (409 on writes). Retired topics leave
+  progress, schedules, Home, notifications, planned hours and `roadmapNext`; the client takes them out of every roadmap
+  it reads (`withRetiredApart`), never a per-screen filter. Restore brings everything back.
+- Deleting a roadmap, phase or topic reads its `delete-preview` (each preparation's losses). With work anywhere, the
+  `DELETE` needs `confirm_name`, the exact name, or it is a 409; the dialog offers Retire instead.
+- A plan sheet belongs to one enrolment (`roadmap_resources.enrolment_id`, enforced by triggers) and only its
+  preparation sees it. Imported with no preparation, plan sheets become reference sheets.
 
 **The learning journey (roadmap → topic → guide → practice → demonstration), 2026-10-28.** One rule names
 the next topic everywhere -- Home (skill tracks), the roadmap panel and phase rows, a finished topic's

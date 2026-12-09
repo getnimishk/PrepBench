@@ -38,7 +38,7 @@ from app.models.role import RoleRequirement
 from app.models.context_pack_pin import ContextPackPin
 from app.models.question import Question
 from app.models.roadmap import (
-    RoadmapEnrolment, RoadmapTopicStatus, SectionRead, TopicDemonstration, TopicGuideSection, TopicProgress,
+    RoadmapEnrolment, RoadmapResource, RoadmapTopicStatus, SectionRead, TopicDemonstration, TopicGuideSection, TopicProgress,
 )
 from app.models.subject import Subject
 from app.repositories.subject_repository import SubjectRepository
@@ -264,6 +264,7 @@ class SubjectService:
             demonstrations=on_enrolments(TopicDemonstration),
             section_reads=on_enrolments(SectionRead),
             private_sections=on_enrolments(TopicGuideSection),
+            plan_sheets=on_enrolments(RoadmapResource),
             pins=self.db.query(ContextPackPin).filter(ContextPackPin.subject_id == subject.id).count(),
             learning_attempts_unlinked=self.db.query(LearningAttempt).filter(
                 LearningAttempt.subject_id == subject.id
@@ -301,7 +302,7 @@ class SubjectService:
         The cascade is explicit rather than left to `ondelete`, and in one
         transaction, in this order (Domains spec §6.6, decision 22):
           1. its questions and mocks;
-          2. its private sections, demonstrations, then its roadmap enrolments,
+          2. its private sections, plan sheets, demonstrations, then its roadmap enrolments,
              active and archived (their progress and reads go with them) --
              `roadmap_enrolments.subject_id` is RESTRICT, so a delete that skipped
              this would fail rather than lose progress silently;
@@ -337,9 +338,10 @@ class SubjectService:
 
             enrolments = self._enrolment_ids(subject)
             if enrolments:
-                self.db.query(TopicGuideSection).filter(TopicGuideSection.enrolment_id.in_(enrolments)).delete(
-                    synchronize_session=False
-                )
+                for model in (TopicGuideSection, RoadmapResource):
+                    self.db.query(model).filter(model.enrolment_id.in_(enrolments)).delete(
+                        synchronize_session=False
+                    )
                 self.db.query(TopicDemonstration).filter(TopicDemonstration.enrolment_id.in_(enrolments)).delete(
                     synchronize_session=False
                 )

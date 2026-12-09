@@ -25,7 +25,7 @@ from app.models.practice_recording import PracticeRecording
 from app.models.question import Question
 from app.models.review_check import ReviewCheck
 from app.models.roadmap import (
-    RoadmapEnrolment, RoadmapTopic, RoadmapTopicStatus, SectionRead, TopicDemonstration, TopicProgress,
+    Roadmap, RoadmapEnrolment, RoadmapTopic, RoadmapTopicStatus, SectionRead, TopicDemonstration, TopicProgress,
 )
 from app.models.spaced_repetition import SpacedRepetition
 from app.models.subject import Subject
@@ -100,9 +100,14 @@ class ProfileService:
             .where(TopicProgress.status == RoadmapTopicStatus.COMPLETED, RoadmapEnrolment.archived_at.is_(None))
             .distinct()
         )
-        total = self.db.query(func.sum(RoadmapTopic.estimated_hours)).filter(
+        # Retired topics and roadmaps are out of every active figure (§6.6).
+        total = self.db.query(func.sum(RoadmapTopic.estimated_hours)).join(
+            Roadmap, Roadmap.id == RoadmapTopic.roadmap_id,
+        ).filter(
             RoadmapTopic.id.in_(completed),
             RoadmapTopic.estimated_hours.is_not(None),
+            RoadmapTopic.retired_at.is_(None),
+            Roadmap.retired_at.is_(None),
         ).scalar()
         return round(total or 0.0, 1)
 

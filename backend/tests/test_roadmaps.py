@@ -25,7 +25,7 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.models.roadmap import RoadmapPhase, RoadmapTopic, RoadmapResource, TopicProgress
 from tests.conftest import TestingSessionLocal
-from tests.roadmap_helpers import delete_subject, demonstrate, set_progress
+from tests.roadmap_helpers import delete_subject, demonstrate, set_progress, delete_roadmap
 
 client = TestClient(app)
 
@@ -52,7 +52,7 @@ def roadmap_ids():
     created = []
     yield created
     for roadmap_id in created:
-        client.delete(f"/api/v1/roadmaps/{roadmap_id}")
+        delete_roadmap(client, roadmap_id)
 
 
 def _detail(roadmap_id: int) -> dict:
@@ -855,7 +855,7 @@ def test_a_topic_cannot_be_moved_under_another_roadmaps_phase(roadmap_ids):
     _, topic_ids = _add_topics(first, [1])
     foreign_phase = client.post(f"/api/v1/roadmaps/{second}/phases", json={"name": "Other"}).json()["id"]
 
-    res = client.patch(f"/api/v1/roadmaps/{first}/topics/{topic_ids[0]}", json={"phase_id": foreign_phase})
+    res = client.patch(f"/api/v1/roadmaps/{first}/topics/{topic_ids[0]}", json={"phase_id": foreign_phase, "revision": 1})
     assert res.status_code == 404
 
 

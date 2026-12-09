@@ -16,8 +16,8 @@ from app.schemas.roadmap import (
     RoadmapResourceResponse, RoadmapResourceUpdate, ReferenceSheetResponse,
     RoadmapSchedule, RoadmapImportPreview, RoadmapImportConfirm, RoadmapImportResult,
     TopicDemonstrationCreate, TopicDemonstrationResponse, TopicDemonstrationResult,
-    TopicGuideDraftResult, TopicGuideResponse, TopicGuideSectionResponse, TopicGuideSectionWrite,
-    TopicGuideSectionCreate,
+    TopicGuideDraftResult, TopicGuideResponse, TopicGuideSectionResponse,
+    TopicGuideSectionCreate, TopicGuideSectionUpdate, CurriculumDeletePreview,
     CourseLessonRelabelApply, CourseLessonRelabelPreview, CourseLessonRelabelRequest, CourseLessonRelabelResult,
     TopicTitleRepairPreview, TopicTitleRepairResult,
 )
@@ -101,13 +101,18 @@ def list_roadmaps(
             "preparation chosen asks for these, never for every preparation's."
         ),
     ),
+    include_retired: bool = Query(
+        False, description="Include retired roadmaps (hidden from active lists, kept, read-only).",
+    ),
     ctx: Optional[Context] = Depends(context),
     db: Session = Depends(get_db),
 ):
     """With a context: its roadmaps (own, inherited from its Domain, and those
     associated with no context), each with `status_here` and that context's
     progress. With none: the catalogue of definitions, with no progress."""
-    return RoadmapService(db).list_roadmaps(ctx, include_archived=include_archived, unassigned=unassigned)
+    return RoadmapService(db).list_roadmaps(
+        ctx, include_archived=include_archived, unassigned=unassigned, include_retired=include_retired,
+    )
 
 
 @router.post("", response_model=RoadmapDetailResponse, status_code=status.HTTP_201_CREATED)
@@ -130,9 +135,36 @@ def update_roadmap(
     return RoadmapService(db).update_roadmap(roadmap_id, req, ctx)
 
 
+@router.get("/{roadmap_id}/delete-preview", response_model=CurriculumDeletePreview)
+def preview_roadmap_delete(roadmap_id: int, db: Session = Depends(get_db)):
+    """What deleting the roadmap would remove in each context. Changes nothing."""
+    return RoadmapService(db).delete_preview(roadmap_id)
+
+
 @router.delete("/{roadmap_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_roadmap(roadmap_id: int, db: Session = Depends(get_db)):
-    RoadmapService(db).delete_roadmap(roadmap_id)
+def delete_roadmap(
+    roadmap_id: int,
+    confirm_name: Annotated[Optional[str], Query(
+        description="Its name, typed exactly. Needed only when a context holds work on it (§6.6).",
+    )] = None,
+    ctx: Optional[Context] = Depends(writing_context),
+    db: Session = Depends(get_db),
+):
+    """Delete the definition. With work on it in any context, refused (409, nothing
+    deleted) unless its name is typed: Retire keeps everything instead."""
+    RoadmapService(db).delete_roadmap(roadmap_id, confirm_name, ctx)
+
+
+@router.post("/{roadmap_id}/retire", response_model=RoadmapDetailResponse)
+def retire_roadmap(roadmap_id: int, ctx: Optional[Context] = Depends(writing_context), db: Session = Depends(get_db)):
+    """Hide the roadmap from every active view, read-only, keeping all its work."""
+    return RoadmapService(db).retire_roadmap(roadmap_id, ctx)
+
+
+@router.post("/{roadmap_id}/restore", response_model=RoadmapDetailResponse)
+def restore_roadmap(roadmap_id: int, ctx: Optional[Context] = Depends(writing_context), db: Session = Depends(get_db)):
+    """Bring a retired roadmap back with everything it had."""
+    return RoadmapService(db).restore_roadmap(roadmap_id, ctx)
 
 
 @router.put("/{roadmap_id}/plan", response_model=RoadmapDetailResponse)
@@ -256,35 +288,58 @@ def record_demonstration(
 
 @router.patch("/{roadmap_id}/resources/{resource_id}", response_model=RoadmapResourceResponse)
 def update_resource(
-    roadmap_id: int, resource_id: int, req: RoadmapResourceUpdate, db: Session = Depends(get_db),
+    roadmap_id: int, resource_id: int, req: RoadmapResourceUpdate,
+    ctx: Optional[Context] = Depends(writing_context), db: Session = Depends(get_db),
 ):
-    """Change what an extra sheet is for: "reference" (also in the Study Library)
-    or "plan" (Roadmaps only)."""
-    return RoadmapService(db).update_resource(roadmap_id, resource_id, req)
+    """Change what an extra sheet is for: "reference" (shared with every context,
+    also in the Study Library) or "plan" (this context's own, Roadmaps only)."""
+    return RoadmapService(db).update_resource(roadmap_id, resource_id, req, ctx)
 
 
 # ---------------------------------------------------------------- phases
 
 @router.post("/{roadmap_id}/phases", response_model=RoadmapPhaseResponse, status_code=status.HTTP_201_CREATED)
-def add_phase(roadmap_id: int, req: RoadmapPhaseCreate, db: Session = Depends(get_db)):
-    return RoadmapService(db).add_phase(roadmap_id, req)
+def add_phase(
+    roadmap_id: int, req: RoadmapPhaseCreate,
+    ctx: Optional[Context] = Depends(writing_context), db: Session = Depends(get_db),
+):
+    return RoadmapService(db).add_phase(roadmap_id, req, ctx)
 
 
 @router.put("/{roadmap_id}/phases/{phase_id}", response_model=RoadmapPhaseResponse)
-def update_phase(roadmap_id: int, phase_id: int, req: RoadmapPhaseUpdate, db: Session = Depends(get_db)):
-    return RoadmapService(db).update_phase(roadmap_id, phase_id, req)
+def update_phase(
+    roadmap_id: int, phase_id: int, req: RoadmapPhaseUpdate,
+    ctx: Optional[Context] = Depends(writing_context), db: Session = Depends(get_db),
+):
+    """Rename or move a phase, based on its current `revision` (409 otherwise)."""
+    return RoadmapService(db).update_phase(roadmap_id, phase_id, req, ctx)
+
+
+@router.get("/{roadmap_id}/phases/{phase_id}/delete-preview", response_model=CurriculumDeletePreview)
+def preview_phase_delete(roadmap_id: int, phase_id: int, db: Session = Depends(get_db)):
+    return RoadmapService(db).delete_preview(roadmap_id, phase_id=phase_id)
 
 
 @router.delete("/{roadmap_id}/phases/{phase_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_phase(roadmap_id: int, phase_id: int, db: Session = Depends(get_db)):
-    RoadmapService(db).delete_phase(roadmap_id, phase_id)
+def delete_phase(
+    roadmap_id: int, phase_id: int,
+    confirm_name: Annotated[Optional[str], Query(
+        description="Its name, typed exactly. Needed only when a context holds work on it (§6.6).",
+    )] = None,
+    ctx: Optional[Context] = Depends(writing_context),
+    db: Session = Depends(get_db),
+):
+    RoadmapService(db).delete_phase(roadmap_id, phase_id, confirm_name, ctx)
 
 
 # ---------------------------------------------------------------- topics
 
 @router.post("/{roadmap_id}/topics", response_model=RoadmapTopicResponse, status_code=status.HTTP_201_CREATED)
-def add_topic(roadmap_id: int, req: RoadmapTopicCreate, db: Session = Depends(get_db)):
-    return RoadmapService(db).add_topic(roadmap_id, req)
+def add_topic(
+    roadmap_id: int, req: RoadmapTopicCreate,
+    ctx: Optional[Context] = Depends(writing_context), db: Session = Depends(get_db),
+):
+    return RoadmapService(db).add_topic(roadmap_id, req, ctx)
 
 
 @router.patch("/{roadmap_id}/topics/{topic_id}", response_model=RoadmapTopicResponse)
@@ -295,8 +350,33 @@ def update_topic(
     """The topic's shared fields -- title, objective, criterion, hours, phase --
     which every context using the roadmap sees. Progress is per enrolment:
     PATCH .../enrolments/{enrolment_id}/topics/{topic_id}. The response carries the
-    asking context's progress."""
+    asking context's progress. Based on the topic's current `revision` (409
+    otherwise)."""
     return RoadmapService(db).update_topic(roadmap_id, topic_id, req, ctx)
+
+
+@router.post("/{roadmap_id}/topics/{topic_id}/retire", response_model=RoadmapTopicResponse)
+def retire_topic(
+    roadmap_id: int, topic_id: int,
+    ctx: Optional[Context] = Depends(writing_context), db: Session = Depends(get_db),
+):
+    """Take the topic out of progress, schedules and "next topic" everywhere,
+    keeping every context's work on it."""
+    return RoadmapService(db).retire_topic(roadmap_id, topic_id, ctx)
+
+
+@router.post("/{roadmap_id}/topics/{topic_id}/restore", response_model=RoadmapTopicResponse)
+def restore_topic(
+    roadmap_id: int, topic_id: int,
+    ctx: Optional[Context] = Depends(writing_context), db: Session = Depends(get_db),
+):
+    """Bring a retired topic back with everything it had."""
+    return RoadmapService(db).restore_topic(roadmap_id, topic_id, ctx)
+
+
+@router.get("/{roadmap_id}/topics/{topic_id}/delete-preview", response_model=CurriculumDeletePreview)
+def preview_topic_delete(roadmap_id: int, topic_id: int, db: Session = Depends(get_db)):
+    return RoadmapService(db).delete_preview(roadmap_id, topic_id=topic_id)
 
 
 # ---------------------------------------------------------- study guide
@@ -316,11 +396,12 @@ async def apply_title_repair(
     roadmap_id: int,
     file: UploadFile = File(...),
     topic_ids: str = Form(..., description="The previewed topic ids, comma separated."),
+    ctx: Optional[Context] = Depends(writing_context),
     db: Session = Depends(get_db),
 ):
-    """Rename exactly the previewed topics. Only titles change."""
+    """Rename exactly the previewed topics. Only titles change; each is logged."""
     ids = [int(part) for part in topic_ids.split(",") if part.strip().isdigit()]
-    return TopicTitleRepairService(db).apply(roadmap_id, file.filename, await file.read(), ids)
+    return TopicTitleRepairService(db).apply(roadmap_id, file.filename, await file.read(), ids, ctx)
 
 
 @router.post("/{roadmap_id}/guide/course-lessons/preview", response_model=CourseLessonRelabelPreview)
@@ -330,9 +411,12 @@ def preview_course_lessons(roadmap_id: int, req: CourseLessonRelabelRequest, db:
 
 
 @router.post("/{roadmap_id}/guide/course-lessons/apply", response_model=CourseLessonRelabelResult)
-def apply_course_lessons(roadmap_id: int, req: CourseLessonRelabelApply, db: Session = Depends(get_db)):
+def apply_course_lessons(
+    roadmap_id: int, req: CourseLessonRelabelApply,
+    ctx: Optional[Context] = Depends(writing_context), db: Session = Depends(get_db),
+):
     """Relabel the confirmed matches as course lessons. Only their source changes."""
-    return TopicGuideService(db).apply_course_relabel(roadmap_id, req)
+    return TopicGuideService(db).apply_course_relabel(roadmap_id, req, ctx)
 
 
 @router.get("/{roadmap_id}/topics/{topic_id}/guide", response_model=TopicGuideResponse)
@@ -377,11 +461,11 @@ def add_topic_guide_section(
     response_model=TopicGuideSectionResponse,
 )
 def update_topic_guide_section(
-    roadmap_id: int, topic_id: int, section_id: int, req: TopicGuideSectionWrite,
+    roadmap_id: int, topic_id: int, section_id: int, req: TopicGuideSectionUpdate,
     ctx: Optional[Context] = Depends(writing_context), db: Session = Depends(get_db),
 ):
-    """Edit a section. A shared one is edited for every context; another context's
-    private section is a 404."""
+    """Edit a section, based on its current `revision` (409 otherwise). A shared one
+    is edited for every context; another context's private section is a 404."""
     return TopicGuideService(db).update_section(roadmap_id, topic_id, section_id, req, ctx)
 
 
@@ -426,5 +510,14 @@ def mark_topic_guide_section_read(
 
 
 @router.delete("/{roadmap_id}/topics/{topic_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_topic(roadmap_id: int, topic_id: int, db: Session = Depends(get_db)):
-    RoadmapService(db).delete_topic(roadmap_id, topic_id)
+def delete_topic(
+    roadmap_id: int, topic_id: int,
+    confirm_name: Annotated[Optional[str], Query(
+        description="Its name, typed exactly. Needed only when a context holds work on it (§6.6).",
+    )] = None,
+    ctx: Optional[Context] = Depends(writing_context),
+    db: Session = Depends(get_db),
+):
+    """Delete a topic. With work on it in any context, refused (409, nothing deleted)
+    unless its name is typed: Retire keeps everything instead."""
+    RoadmapService(db).delete_topic(roadmap_id, topic_id, confirm_name, ctx)

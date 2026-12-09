@@ -7,14 +7,15 @@ from collections import defaultdict
 from datetime import date, timedelta
 from typing import Dict, Iterable, List, Optional
 
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import ConflictException, ResourceNotFoundException, InvalidExamStateException
 from app.core.timeutils import local_today, to_local_date, utc_now_naive
 from app.models.roadmap import (
-    Roadmap, RoadmapAssociation, RoadmapEnrolment, RoadmapPhase, RoadmapTopic, RoadmapTopicStatus,
-    TopicDemonstration, TopicGuideSection, TopicProgress,
+    CurriculumChange, Roadmap, RoadmapAssociation, RoadmapEnrolment, RoadmapPhase, RoadmapResource, RoadmapTopic,
+    RoadmapTopicStatus, SectionRead, TopicDemonstration, TopicGuideSection, TopicProgress,
 )
 from app.repositories.roadmap_repository import RoadmapRepository
 from app.schemas.roadmap import (
@@ -25,8 +26,13 @@ from app.schemas.roadmap import (
     RoadmapResourceResponse, RoadmapResourceUpdate, ReferenceSheetResponse, RoadmapSheet,
     RoadmapSchedule, RoadmapScheduleItem, RoadmapPhaseScheduleItem,
     TopicDemonstrationCreate, TopicDemonstrationResponse, TopicDemonstrationResult,
+    CurriculumContextLosses, CurriculumDeletePreview,
 )
 from app.services.context_resolver import ContextRef, owned_by, owns
+from app.services.curriculum_log import bump, check_revision, log_change
+
+# The topic fields every context sees, in the order a change log lists them.
+_SHARED_TOPIC_FIELDS = ("title", "learning_objective", "success_criteria", "estimated_hours", "phase_id")
 
 
 # Two different questions, deliberately answered by two different helpers.
@@ -79,6 +85,8 @@ def topic_response(topic: RoadmapTopic, progress: Optional[TopicProgress] = None
         success_criteria=topic.success_criteria,
         estimated_hours=topic.estimated_hours,
         criterion_revision=topic.criterion_revision or 1,
+        revision=topic.revision or 1,
+        retired_at=topic.retired_at,
         status=state.status,
         progress_percentage=state.progress_percentage,
         started_at=state.started_at,
@@ -158,9 +166,58 @@ class RoadmapService:
         return {row.topic_id: row for row in rows}
 
     def states(self, roadmap_id: int, enrolment: Optional[RoadmapEnrolment]) -> List[TopicState]:
-        """Every topic in curriculum order, with this enrolment's progress."""
+        """Every live topic in curriculum order, with this enrolment's progress. A
+        retired topic is out of progress and the schedule (§6.6); its rows are kept."""
         progress = self._progress_rows(enrolment)
-        return [TopicState(t, progress.get(t.id)) for t in self.repo.list_topics_ordered(roadmap_id)]
+        return [
+            TopicState(t, progress.get(t.id)) for t in self.repo.list_topics_ordered(roadmap_id)
+            if t.retired_at is None
+        ]
+
+    # ============================================================ retirement
+
+    @staticmethod
+    def require_live(roadmap: Roadmap, topic: Optional[RoadmapTopic] = None) -> None:
+        """Refuse (409) a write to a retired roadmap or topic: retired is read-only
+        until restored (§6.6)."""
+        if roadmap.retired_at is not None:
+            raise ConflictException(
+                f'"{roadmap.title}" is retired, so it can\'t be changed. Restore it first; everything it held is kept.'
+            )
+        if topic is not None and topic.retired_at is not None:
+            raise ConflictException(
+                f'"{topic.title}" is retired, so it can\'t be changed. Restore it first; everything it held is kept.'
+            )
+
+    def used_by(self, roadmap_id: int) -> List[str]:
+        """The contexts using the definition: associated with it, inheriting it from a
+        Domain, or with an active enrolment (§6.5). Names, sorted."""
+        from app.models.learning_domain import LearningDomain
+        from app.models.subject import Subject
+
+        names = set()
+        domain_ids = set()
+        for sid, did in self.db.query(RoadmapAssociation.subject_id, RoadmapAssociation.learning_domain_id).filter(
+            RoadmapAssociation.roadmap_id == roadmap_id
+        ):
+            if sid is not None:
+                names.add(("track", sid))
+            else:
+                names.add(("domain", did))
+                domain_ids.add(did)
+        if domain_ids:
+            for (sid,) in self.db.query(Subject.id).filter(Subject.learning_domain_id.in_(domain_ids)):
+                names.add(("track", sid))
+        for sid, did in self.db.query(RoadmapEnrolment.subject_id, RoadmapEnrolment.learning_domain_id).filter(
+            RoadmapEnrolment.roadmap_id == roadmap_id, RoadmapEnrolment.archived_at.is_(None)
+        ):
+            names.add(("track", sid) if sid is not None else ("domain", did))
+        out = []
+        for kind, cid in names:
+            row = self.db.get(Subject if kind == "track" else LearningDomain, cid)
+            if row is not None:
+                out.append(row.name)
+        return sorted(set(out))
 
     def associate(self, roadmap_id: int, ctx: ContextRef) -> RoadmapAssociationResponse:
         """Make the roadmap available in a context. Repeating it is harmless."""
@@ -198,7 +255,7 @@ class RoadmapService:
         """Start the roadmap in this context: create its enrolment, or restore an
         archived one with everything it had (decision 17). One per (roadmap,
         context): two concurrent requests end as one enrolment."""
-        self.get_roadmap_or_404(roadmap_id)
+        self.require_live(self.get_roadmap_or_404(roadmap_id))
         if not self._available_in(roadmap_id, ctx):
             raise ConflictException(
                 "This roadmap isn't available here. Link it to this preparation first, then start it."
@@ -238,6 +295,7 @@ class RoadmapService:
         self, roadmap_id: int, enrolment_id: int, ctx: Optional[ContextRef], req: RoadmapPlanDates,
     ) -> RoadmapEnrolmentResponse:
         enrolment = self.require_enrolment(roadmap_id, enrolment_id, ctx)
+        self.require_live(self.get_roadmap_or_404(roadmap_id))
         enrolment.start_date = req.start_date
         enrolment.weekly_hours_budget = req.weekly_hours_budget
         self.db.commit()
@@ -467,6 +525,8 @@ class RoadmapService:
             weekly_hours_budget=enrolment.weekly_hours_budget if enrolment else None,
             created_at=roadmap.created_at,
             updated_at=roadmap.updated_at,
+            revision=roadmap.revision or 1,
+            retired_at=roadmap.retired_at,
             linked_pack_id=linked_pack[0] if linked_pack else None,
             linked_pack_title=linked_pack[1] if linked_pack else None,
             linked_pack_version=linked_pack[2] if linked_pack else None,
@@ -498,7 +558,7 @@ class RoadmapService:
 
         enrolment = self._enrolment_for(roadmap.id, ctx)
         progress = self._progress_rows(enrolment)
-        topics = self.repo.list_topics_ordered(roadmap.id)
+        live = self.states(roadmap.id, enrolment)
         associated = self._associated_subject_ids([roadmap.id]).get(roadmap.id, [])
         fields = self._summary_fields(roadmap, ctx, enrolment, associated)
         alignments = (
@@ -519,21 +579,25 @@ class RoadmapService:
                 roadmap_id=phase.roadmap_id,
                 name=phase.name,
                 order_index=phase.order_index,
+                revision=phase.revision or 1,
                 topics=[to_response(t) for t in sorted(phase.topics, key=lambda t: (t.order_index, t.id))],
             )
             for phase in sorted(roadmap.phases, key=lambda p: (p.order_index, p.id))
         ]
+        # Reference sheets, and this context's own plan sheets (decision 18).
         resources = [
             RoadmapResourceResponse.model_validate(r)
             for r in sorted(roadmap.resources, key=lambda r: (r.order_index, r.id))
+            if r.enrolment_id is None or (enrolment is not None and r.enrolment_id == enrolment.id)
         ]
         return RoadmapDetailResponse(
             **fields,
             phase_count=len(phases),
-            progress=self.build_progress([TopicState(t, progress.get(t.id)) for t in topics]),
+            progress=self.build_progress(live),
             phases=phases,
             resources=resources,
-            sheets=self._build_sheets(roadmap, bool(topics), resources),
+            sheets=self._build_sheets(roadmap, bool(roadmap.topics), resources),
+            used_by=self.used_by(roadmap.id),
         )
 
     @staticmethod
@@ -549,10 +613,16 @@ class RoadmapService:
         stored = roadmap.sheet_layout
         if stored:
             live_ids = {r.id for r in resources}
-            return [
+            sheets = [
                 RoadmapSheet(**entry) for entry in stored
                 if entry.get("kind") != "resource" or entry.get("resource_id") in live_ids
             ]
+            # A sheet this context can see that the stored layout doesn't name (a
+            # plan sheet's own copy for another enrolment) goes after the others.
+            named = {entry.get("resource_id") for entry in stored if entry.get("kind") == "resource"}
+            sheets += [RoadmapSheet(name=r.title, kind="resource", resource_id=r.id)
+                       for r in resources if r.id not in named]
+            return sheets
         if not has_topics and not resources:
             return []
         return [RoadmapSheet(name="Syllabus", kind="syllabus")] + [
@@ -566,6 +636,7 @@ class RoadmapService:
         ctx: Optional[ContextRef] = None,
         include_archived: bool = False,
         unassigned: bool = False,
+        include_retired: bool = False,
     ) -> List[RoadmapSummaryResponse]:
         """The roadmaps a context can see, or the catalogue (§6.3).
 
@@ -583,6 +654,9 @@ class RoadmapService:
                 "Ask for one preparation's roadmaps or for the unassigned ones, not both."
             )
         roadmaps = self.repo.list_roadmaps()
+        if not include_retired:
+            # Retired (§6.6): hidden from active lists, shown under "Retired".
+            roadmaps = [r for r in roadmaps if r.retired_at is None]
         if unassigned:
             any_association = self._roadmaps_with_associations()
             roadmaps = [r for r in roadmaps if r.id not in any_association]
@@ -698,63 +772,135 @@ class RoadmapService:
         return enrolment
 
     def update_roadmap(self, roadmap_id: int, req: RoadmapUpdate, ctx: Optional[ContextRef] = None) -> RoadmapDetailResponse:
+        """The definition's title and description, for every context (§6.5): based on
+        the current revision, or refused; each change logged with the context."""
         roadmap = self.get_roadmap_or_404(roadmap_id)
-        for field, value in req.model_dump(exclude_unset=True).items():
-            setattr(roadmap, field, value)
-        self.repo.save(roadmap)
+        self.require_live(roadmap)
+        check_revision(roadmap.revision, req.revision, f'"{roadmap.title}"')
+        changes = {
+            field: value for field, value in req.model_dump(exclude_unset=True, exclude={"revision"}).items()
+            if not (field == "title" and value is None) and getattr(roadmap, field) != value
+        }
+        if changes:
+            try:
+                revision = bump(roadmap)
+                for field, value in changes.items():
+                    log_change(self.db, roadmap.id, field, getattr(roadmap, field), value, revision, ctx)
+                    setattr(roadmap, field, value)
+                self.db.commit()
+            except Exception:
+                self.db.rollback()
+                raise
         return self.to_detail(self.repo.get_roadmap(roadmap_id), ctx)
 
-    def _contexts_with_evidence(self, topic_ids: List[int]) -> List[str]:
-        """The names of the contexts holding evidence on these topics (§6.6: progress
-        beyond not started, demonstrations, reads or private sections), in any of their
-        enrolments, archived ones included -- a stopped roadmap's work is kept work."""
+    def retire_roadmap(self, roadmap_id: int, ctx: Optional[ContextRef] = None) -> RoadmapDetailResponse:
+        """Hide the definition from every active view, read-only, keeping everything
+        every context holds on it (§6.6). Retiring a retired one changes nothing."""
+        roadmap = self.get_roadmap_or_404(roadmap_id)
+        if roadmap.retired_at is None:
+            roadmap.retired_at = _now()
+            log_change(self.db, roadmap.id, "retired", None, roadmap.title, bump(roadmap), ctx)
+            self.db.commit()
+        return self.to_detail(self.get_roadmap_or_404(roadmap_id), ctx)
+
+    def restore_roadmap(self, roadmap_id: int, ctx: Optional[ContextRef] = None) -> RoadmapDetailResponse:
+        """Bring a retired definition back with everything it had; nothing is recreated."""
+        roadmap = self.get_roadmap_or_404(roadmap_id)
+        if roadmap.retired_at is not None:
+            roadmap.retired_at = None
+            log_change(self.db, roadmap.id, "restored", None, roadmap.title, bump(roadmap), ctx)
+            self.db.commit()
+        return self.to_detail(self.get_roadmap_or_404(roadmap_id), ctx)
+
+    def _losses(self, topic_ids: List[int], roadmap_id: Optional[int] = None) -> List[CurriculumContextLosses]:
+        """Each context's work on these topics, in any of its enrolments, archived ones
+        included -- a stopped roadmap's work is kept work (§6.6). With `roadmap_id`,
+        the roadmap's plan sheets too: deleting the roadmap deletes them."""
         from app.models.learning_domain import LearningDomain
-        from app.models.roadmap import SectionRead
         from app.models.subject import Subject
 
-        sections = self.db.query(TopicGuideSection.id).filter(TopicGuideSection.topic_id.in_(topic_ids))
-        enrolment_ids = {
-            eid for query in (
-                self.db.query(TopicProgress.enrolment_id).filter(
-                    TopicProgress.topic_id.in_(topic_ids), TopicProgress.status != RoadmapTopicStatus.NOT_STARTED,
-                ),
-                self.db.query(TopicDemonstration.enrolment_id).filter(TopicDemonstration.topic_id.in_(topic_ids)),
-                self.db.query(SectionRead.enrolment_id).filter(SectionRead.section_id.in_(sections)),
-                self.db.query(TopicGuideSection.enrolment_id).filter(
-                    TopicGuideSection.topic_id.in_(topic_ids), TopicGuideSection.enrolment_id.isnot(None),
-                ),
-            )
-            for (eid,) in query.distinct().all()
-        }
-        if not enrolment_ids:
-            return []
-        contexts = {
-            (sid, did) for sid, did in self.db.query(RoadmapEnrolment.subject_id, RoadmapEnrolment.learning_domain_id)
-            .filter(RoadmapEnrolment.id.in_(enrolment_ids)).distinct().all()
-        }
-        names = []
-        for sid, did in contexts:
-            row = self.db.get(Subject, sid) if sid is not None else self.db.get(LearningDomain, did)
-            names.append(row.name if row is not None else "a preparation")
-        return sorted(names)
+        per_enrolment: Dict[int, Dict[str, int]] = defaultdict(lambda: defaultdict(int))
 
-    def delete_topics_evidence(self, topic_ids: List[int], what: str = "This") -> None:
+        def tally(key: str, rows) -> None:
+            for eid, count in rows:
+                per_enrolment[eid][key] += count
+
+        if topic_ids:
+            for key, status in (("topics_in_progress", RoadmapTopicStatus.IN_PROGRESS),
+                                ("topics_completed", RoadmapTopicStatus.COMPLETED)):
+                tally(key, self.db.query(TopicProgress.enrolment_id, func.count(TopicProgress.id)).filter(
+                    TopicProgress.topic_id.in_(topic_ids), TopicProgress.status == status,
+                ).group_by(TopicProgress.enrolment_id))
+            tally("demonstrations", self.db.query(
+                TopicDemonstration.enrolment_id, func.count(TopicDemonstration.id),
+            ).filter(TopicDemonstration.topic_id.in_(topic_ids)).group_by(TopicDemonstration.enrolment_id))
+            sections = self.db.query(TopicGuideSection.id).filter(TopicGuideSection.topic_id.in_(topic_ids))
+            tally("section_reads", self.db.query(SectionRead.enrolment_id, func.count(SectionRead.id)).filter(
+                SectionRead.section_id.in_(sections),
+            ).group_by(SectionRead.enrolment_id))
+            tally("private_sections", self.db.query(
+                TopicGuideSection.enrolment_id, func.count(TopicGuideSection.id),
+            ).filter(
+                TopicGuideSection.topic_id.in_(topic_ids), TopicGuideSection.enrolment_id.isnot(None),
+            ).group_by(TopicGuideSection.enrolment_id))
+        if roadmap_id is not None:
+            tally("plan_sheets", self.db.query(RoadmapResource.enrolment_id, func.count(RoadmapResource.id)).filter(
+                RoadmapResource.roadmap_id == roadmap_id, RoadmapResource.enrolment_id.isnot(None),
+            ).group_by(RoadmapResource.enrolment_id))
+
+        by_context: Dict[tuple, Dict[str, int]] = {}
+        for enrolment in self.db.query(RoadmapEnrolment).filter(RoadmapEnrolment.id.in_(list(per_enrolment))):
+            counts = by_context.setdefault((enrolment.subject_id, enrolment.learning_domain_id), defaultdict(int))
+            for key, value in per_enrolment[enrolment.id].items():
+                counts[key] += value
+        out = []
+        for (sid, did), counts in by_context.items():
+            if not any(counts.values()):
+                continue
+            row = self.db.get(Subject, sid) if sid is not None else self.db.get(LearningDomain, did)
+            out.append(CurriculumContextLosses(
+                context_name=row.name if row is not None else "a preparation",
+                subject_id=sid, learning_domain_id=did, **counts,
+            ))
+        return sorted(out, key=lambda c: c.context_name)
+
+    def delete_preview(self, roadmap_id: int, phase_id: Optional[int] = None,
+                       topic_id: Optional[int] = None) -> CurriculumDeletePreview:
+        """What deleting the roadmap, one of its phases or one of its topics would
+        remove in each context (§6.6). Nothing is changed."""
+        roadmap = self.get_roadmap_or_404(roadmap_id)
+        if topic_id is not None:
+            topic = self._get_topic_or_404(roadmap_id, topic_id)
+            kind, item_id, name, topic_ids, plans = "topic", topic.id, topic.title, [topic.id], None
+        elif phase_id is not None:
+            phase = self._get_phase_or_404(roadmap_id, phase_id)
+            kind, item_id, name, topic_ids, plans = "phase", phase.id, phase.name, [t.id for t in phase.topics], None
+        else:
+            kind, item_id, name, topic_ids, plans = (
+                "roadmap", roadmap.id, roadmap.title, [t.id for t in roadmap.topics], roadmap.id,
+            )
+        contexts = self._losses(topic_ids, plans)
+        return CurriculumDeletePreview(kind=kind, id=item_id, name=name, has_work=bool(contexts), contexts=contexts)
+
+    @staticmethod
+    def _confirm_hard_delete(preview: CurriculumDeletePreview, confirm_name: Optional[str]) -> None:
+        """No work anywhere: delete. Work somewhere: only with the name typed exactly,
+        after the screen listed each context's losses; Retire keeps everything (§6.6)."""
+        if not preview.has_work or (confirm_name or "").strip() == preview.name:
+            return
+        names = [c.context_name for c in preview.contexts]
+        where = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+        raise ConflictException(
+            f'"{preview.name}" holds work in {where}, so nothing was deleted. Retire it to keep everything, '
+            "or type its name to delete it and that work."
+        )
+
+    def _delete_topics_work(self, topic_ids: List[int]) -> None:
         """Stage the delete of every context's demonstrations and progress on these
         topics -- what RESTRICT protects -- so the topics themselves can go. Their
-        sections and reads go with the topics (CASCADE).
-
-        Refused (409, nothing deleted) when two or more contexts hold evidence on them:
-        a delete asked for in one preparation must never take another's work with it
-        (§6.6). Retire, which keeps everything, is the way out (phase B part 2); until
-        then a learner can archive the roadmap to take it off their list."""
+        sections, private ones included, and the reads go with the topics (CASCADE)."""
         if not topic_ids:
             return
-        holders = self._contexts_with_evidence(topic_ids)
-        if len(holders) > 1:
-            raise ConflictException(
-                f"{what} holds work in {', '.join(holders[:-1])} and {holders[-1]}, and deleting it would delete "
-                "all of it. Nothing was deleted. Archive it instead to take it off your list; its progress is kept."
-            )
         self.db.query(TopicDemonstration).filter(TopicDemonstration.topic_id.in_(topic_ids)).delete(
             synchronize_session=False
         )
@@ -762,23 +908,31 @@ class RoadmapService:
             synchronize_session=False
         )
 
-    def delete_roadmap(self, roadmap_id: int) -> None:
+    def delete_roadmap(self, roadmap_id: int, confirm_name: Optional[str] = None,
+                       ctx: Optional[ContextRef] = None) -> None:
         """Delete the definition and every context's work on it, explicitly: the
-        demonstrations and progress, each enrolment's private sections, then the
-        enrolments (their reads go with them), then the roadmap."""
+        demonstrations and progress, each enrolment's private sections and plan sheets,
+        then the enrolments (their reads go with them), its change log, then the
+        roadmap. With work anywhere, only with the name typed (§6.6)."""
+        self._confirm_hard_delete(self.delete_preview(roadmap_id), confirm_name)
         roadmap = self.get_roadmap_or_404(roadmap_id)
         try:
-            self.delete_topics_evidence([t.id for t in roadmap.topics], "This roadmap")
+            self._delete_topics_work([t.id for t in roadmap.topics])
             enrolment_ids = [
                 eid for (eid,) in self.db.query(RoadmapEnrolment.id).filter(RoadmapEnrolment.roadmap_id == roadmap_id)
             ]
             if enrolment_ids:
-                self.db.query(TopicGuideSection).filter(TopicGuideSection.enrolment_id.in_(enrolment_ids)).delete(
-                    synchronize_session=False
-                )
+                for model in (TopicGuideSection, RoadmapResource):
+                    self.db.query(model).filter(model.enrolment_id.in_(enrolment_ids)).delete(
+                        synchronize_session=False
+                    )
                 self.db.query(RoadmapEnrolment).filter(RoadmapEnrolment.id.in_(enrolment_ids)).delete(
                     synchronize_session=False
                 )
+            # The log goes only with its definition (roadmap_id is RESTRICT).
+            self.db.query(CurriculumChange).filter(CurriculumChange.roadmap_id == roadmap_id).delete(
+                synchronize_session=False
+            )
             self.db.flush()
             self.db.expire_all()
             self.db.delete(self.get_roadmap_or_404(roadmap_id))
@@ -804,6 +958,8 @@ class RoadmapService:
         any of it.
         """
         roadmap = self.get_roadmap_or_404(roadmap_id)
+        self.require_live(roadmap)
+        check_revision(roadmap.revision, plan.revision, f'"{roadmap.title}"')
         enrolment = (
             self.require_enrolment(roadmap_id, plan.enrolment_id, ctx) if plan.enrolment_id is not None else None
         )
@@ -834,6 +990,12 @@ class RoadmapService:
                 )
 
         try:
+            # Shared changes (title, phases, moved topics) are logged with the
+            # context and move the roadmap's revision on once; the schedule is the
+            # enrolment's alone (§6.5).
+            changes: List[dict] = []
+            if roadmap.title != plan.title:
+                changes.append(dict(field="title", old_value=roadmap.title, new_value=plan.title))
             roadmap.title = plan.title
             if enrolment is not None:
                 enrolment.start_date = plan.start_date
@@ -844,8 +1006,18 @@ class RoadmapService:
                 if item.id is None:
                     phase = RoadmapPhase(roadmap_id=roadmap.id, name=item.name, order_index=position)
                     self.db.add(phase)
+                    changes.append(dict(field="phase_added", new_value=item.name))
                 else:
                     phase = current[item.id]
+                    if phase.name != item.name or phase.order_index != position:
+                        if phase.name != item.name:
+                            changes.append(dict(field="phase_name", old_value=phase.name, new_value=item.name,
+                                                phase_id=phase.id, revision_after=(phase.revision or 1) + 1))
+                        elif phase.order_index != position:
+                            changes.append(dict(field="phase_position", old_value=phase.order_index,
+                                                new_value=position, phase_id=phase.id,
+                                                revision_after=(phase.revision or 1) + 1))
+                        bump(phase)
                     phase.name = item.name
                     phase.order_index = position
                 ordered.append(phase)
@@ -864,9 +1036,17 @@ class RoadmapService:
                         topic.phase = destination
                         topic.order_index = position
                         position += 1
+                        changes.append(dict(field="phase_id", old_value=source.name, new_value=destination.name,
+                                            topic_id=topic.id, revision_after=bump(topic)))
                     self.db.flush()
+                changes.append(dict(field="phase_removed", old_value=source.name))
                 self.db.delete(source)
 
+            if changes:
+                revision = bump(roadmap)
+                for change in changes:
+                    change.setdefault("revision_after", revision)
+                    log_change(self.db, roadmap.id, ctx=ctx, **change)
             self.db.commit()
         except Exception:
             self.db.rollback()
@@ -877,18 +1057,24 @@ class RoadmapService:
 
     # -------------------------------------------------------------- phases
 
-    def add_phase(self, roadmap_id: int, req: RoadmapPhaseCreate) -> RoadmapPhaseResponse:
-        self.get_roadmap_or_404(roadmap_id)
+    def add_phase(self, roadmap_id: int, req: RoadmapPhaseCreate,
+                  ctx: Optional[ContextRef] = None) -> RoadmapPhaseResponse:
+        roadmap = self.get_roadmap_or_404(roadmap_id)
+        self.require_live(roadmap)
         phase = RoadmapPhase(
             roadmap_id=roadmap_id,
             name=req.name,
             order_index=req.order_index if req.order_index is not None
             else self.repo.next_phase_order_index(roadmap_id),
         )
-        saved = self.repo.add_phase(phase)
+        self.db.add(phase)
+        self.db.flush()
+        log_change(self.db, roadmap_id, "phase_added", None, phase.name, bump(roadmap), ctx, phase_id=phase.id)
+        self.db.commit()
+        self.db.refresh(phase)
         return RoadmapPhaseResponse(
-            id=saved.id, roadmap_id=saved.roadmap_id, name=saved.name,
-            order_index=saved.order_index, topics=[],
+            id=phase.id, roadmap_id=phase.roadmap_id, name=phase.name,
+            order_index=phase.order_index, revision=phase.revision or 1, topics=[],
         )
 
     def _get_phase_or_404(self, roadmap_id: int, phase_id: int) -> RoadmapPhase:
@@ -897,22 +1083,47 @@ class RoadmapService:
             raise ResourceNotFoundException("RoadmapPhase", phase_id)
         return phase
 
-    def update_phase(self, roadmap_id: int, phase_id: int, req: RoadmapPhaseUpdate) -> RoadmapPhaseResponse:
+    def update_phase(self, roadmap_id: int, phase_id: int, req: RoadmapPhaseUpdate,
+                     ctx: Optional[ContextRef] = None) -> RoadmapPhaseResponse:
         phase = self._get_phase_or_404(roadmap_id, phase_id)
-        for field, value in req.model_dump(exclude_unset=True).items():
-            setattr(phase, field, value)
-        self.repo.save(phase)
+        roadmap = self.get_roadmap_or_404(roadmap_id)
+        self.require_live(roadmap)
+        check_revision(phase.revision, req.revision, f'The phase "{phase.name}"')
+        changes = {
+            field: value for field, value in req.model_dump(exclude_unset=True, exclude={"revision"}).items()
+            if value is not None and getattr(phase, field) != value
+        }
+        if changes:
+            try:
+                revision = bump(phase)
+                bump(roadmap)
+                for field, value in changes.items():
+                    log_change(self.db, roadmap_id, "phase_name" if field == "name" else "phase_position",
+                               getattr(phase, field), value, revision, ctx, phase_id=phase.id)
+                    setattr(phase, field, value)
+                self.db.commit()
+            except Exception:
+                self.db.rollback()
+                raise
+            self.db.refresh(phase)
         return RoadmapPhaseResponse(
             id=phase.id, roadmap_id=phase.roadmap_id, name=phase.name,
-            order_index=phase.order_index,
+            order_index=phase.order_index, revision=phase.revision or 1,
             # The phase's shape: no context named here, so no progress.
             topics=[topic_response(t) for t in sorted(phase.topics, key=lambda t: (t.order_index, t.id))],
         )
 
-    def delete_phase(self, roadmap_id: int, phase_id: int) -> None:
+    def delete_phase(self, roadmap_id: int, phase_id: int, confirm_name: Optional[str] = None,
+                     ctx: Optional[ContextRef] = None) -> None:
+        """Delete a phase and its topics. With work on them anywhere, only with the
+        phase's name typed; the plan editor moves topics to another phase instead."""
+        self._confirm_hard_delete(self.delete_preview(roadmap_id, phase_id=phase_id), confirm_name)
         phase = self._get_phase_or_404(roadmap_id, phase_id)
+        roadmap = self.get_roadmap_or_404(roadmap_id)
+        self.require_live(roadmap)
         try:
-            self.delete_topics_evidence([t.id for t in phase.topics], "This phase")
+            self._delete_topics_work([t.id for t in phase.topics])
+            log_change(self.db, roadmap_id, "phase_removed", phase.name, None, bump(roadmap), ctx)
             self.db.flush()
             self.db.delete(phase)
             self.db.commit()
@@ -922,8 +1133,10 @@ class RoadmapService:
 
     # -------------------------------------------------------------- topics
 
-    def add_topic(self, roadmap_id: int, req: RoadmapTopicCreate) -> RoadmapTopicResponse:
-        self.get_roadmap_or_404(roadmap_id)
+    def add_topic(self, roadmap_id: int, req: RoadmapTopicCreate,
+                  ctx: Optional[ContextRef] = None) -> RoadmapTopicResponse:
+        roadmap = self.get_roadmap_or_404(roadmap_id)
+        self.require_live(roadmap)
         phase = self._get_phase_or_404(roadmap_id, req.phase_id)
 
         topic = RoadmapTopic(
@@ -936,7 +1149,12 @@ class RoadmapService:
             order_index=req.order_index if req.order_index is not None
             else self.repo.next_topic_order_index(phase.id),
         )
-        return topic_response(self.repo.add_topic(topic))
+        self.db.add(topic)
+        self.db.flush()
+        log_change(self.db, roadmap_id, "added", None, topic.title, bump(roadmap), ctx, topic_id=topic.id)
+        self.db.commit()
+        self.db.refresh(topic)
+        return topic_response(topic)
 
     def _get_topic_or_404(self, roadmap_id: int, topic_id: int) -> RoadmapTopic:
         topic = self.repo.get_topic(topic_id)
@@ -951,6 +1169,9 @@ class RoadmapService:
         A changed success criterion moves `criterion_revision` on; demonstrations
         keep the criterion they were graded against (decision 14)."""
         topic = self._get_topic_or_404(roadmap_id, topic_id)
+        roadmap = self.get_roadmap_or_404(roadmap_id)
+        self.require_live(roadmap, topic)
+        check_revision(topic.revision, req.revision, f'"{topic.title}"')
 
         if req.phase_id is not None and req.phase_id != topic.phase_id:
             # Validate the destination belongs to the same roadmap, otherwise a
@@ -958,16 +1179,55 @@ class RoadmapService:
             # with roadmap_id and phase_id pointing at different roadmaps.
             self._get_phase_or_404(roadmap_id, req.phase_id)
 
-        data = req.model_dump(exclude_unset=True)
-        if "success_criteria" in data and data["success_criteria"] != topic.success_criteria:
-            topic.criterion_revision = (topic.criterion_revision or 1) + 1
-        for field, value in data.items():
-            if field in ("phase_id", "order_index", "title") and value is None:
-                continue  # required columns: an explicit null changes nothing
-            setattr(topic, field, value)
-        saved = self.repo.save(topic)
+        data = {
+            field: value for field, value in req.model_dump(exclude_unset=True, exclude={"revision"}).items()
+            # required columns: an explicit null changes nothing
+            if not (field in ("phase_id", "order_index", "title") and value is None)
+            and getattr(topic, field) != value
+        }
+        if data:
+            try:
+                if "success_criteria" in data:
+                    topic.criterion_revision = (topic.criterion_revision or 1) + 1
+                revision = bump(topic)
+                bump(roadmap)
+                for field, value in data.items():
+                    if field in _SHARED_TOPIC_FIELDS:
+                        log_change(self.db, roadmap_id, field, getattr(topic, field), value, revision, ctx,
+                                   topic_id=topic.id)
+                    setattr(topic, field, value)
+                self.db.commit()
+            except Exception:
+                self.db.rollback()
+                raise
+            self.db.refresh(topic)
         enrolment = self._enrolment_for(roadmap_id, ctx)
-        return topic_response(saved, self._progress_rows(enrolment).get(topic_id))
+        return topic_response(topic, self._progress_rows(enrolment).get(topic_id))
+
+    def _set_topic_retired(self, roadmap_id: int, topic_id: int, retired: bool,
+                           ctx: Optional[ContextRef]) -> RoadmapTopicResponse:
+        topic = self._get_topic_or_404(roadmap_id, topic_id)
+        roadmap = self.get_roadmap_or_404(roadmap_id)
+        self.require_live(roadmap)
+        if (topic.retired_at is not None) != retired:
+            topic.retired_at = _now() if retired else None
+            revision = bump(topic)
+            bump(roadmap)
+            log_change(self.db, roadmap_id, "retired" if retired else "restored", None, topic.title, revision, ctx,
+                       topic_id=topic.id)
+            self.db.commit()
+            self.db.refresh(topic)
+        enrolment = self._enrolment_for(roadmap_id, ctx)
+        return topic_response(topic, self._progress_rows(enrolment).get(topic_id))
+
+    def retire_topic(self, roadmap_id: int, topic_id: int, ctx: Optional[ContextRef] = None) -> RoadmapTopicResponse:
+        """Take a topic out of every context's progress, schedule and "next topic",
+        keeping its progress, demonstrations, sections and reads (§6.6)."""
+        return self._set_topic_retired(roadmap_id, topic_id, True, ctx)
+
+    def restore_topic(self, roadmap_id: int, topic_id: int, ctx: Optional[ContextRef] = None) -> RoadmapTopicResponse:
+        """Bring a retired topic back with everything it had; nothing is recreated."""
+        return self._set_topic_retired(roadmap_id, topic_id, False, ctx)
 
     def _existing_progress(self, enrolment_id: int, topic_id: int) -> Optional[TopicProgress]:
         return (
@@ -1003,6 +1263,7 @@ class RoadmapService:
         demonstration, never set here."""
         enrolment = self.require_enrolment(roadmap_id, enrolment_id, ctx)
         topic = self._get_topic_or_404(roadmap_id, topic_id)
+        self.require_live(topic.roadmap, topic)
         row = self._progress_row(enrolment, topic_id)
         try:
             self._apply_progress_update(row, req)
@@ -1019,15 +1280,34 @@ class RoadmapService:
     # ------------------------------------------------------------ resources
 
     def update_resource(
-        self, roadmap_id: int, resource_id: int, req: RoadmapResourceUpdate,
+        self, roadmap_id: int, resource_id: int, req: RoadmapResourceUpdate, ctx: Optional[ContextRef] = None,
     ) -> RoadmapResourceResponse:
+        """Make an extra sheet a plan sheet (this context's own, decision 18) or a
+        reference sheet (shared with every context). Another context's plan sheet is
+        the same 404 as an unknown one."""
         resource = self.repo.get_resource(resource_id)
+        enrolment = self._enrolment_for(roadmap_id, ctx)
         # A resource that exists but belongs to another roadmap is a 404 here,
         # the same as for topics: the URL names both, and they must agree.
-        if not resource or resource.roadmap_id != roadmap_id:
+        if (not resource or resource.roadmap_id != roadmap_id
+                or (resource.enrolment_id is not None
+                    and (enrolment is None or resource.enrolment_id != enrolment.id))):
             raise ResourceNotFoundException("RoadmapResource", resource_id)
-        resource.purpose = req.purpose
-        return RoadmapResourceResponse.model_validate(self.repo.save(resource))
+        self.require_live(self.get_roadmap_or_404(roadmap_id))
+        if req.purpose != resource.purpose:
+            if req.purpose == "plan" and enrolment is None:
+                raise InvalidExamStateException(
+                    "A plan sheet's hours and dates belong to a preparation. Start this roadmap in one first."
+                )
+            old = resource.purpose
+            resource.purpose = req.purpose
+            resource.enrolment_id = enrolment.id if req.purpose == "plan" else None
+            # A reference sheet is every context's: turning one into a plan, or a
+            # plan into one, is a shared change.
+            log_change(self.db, roadmap_id, "purpose", f"{old}: {resource.title}", req.purpose, None, ctx)
+            self.db.commit()
+            self.db.refresh(resource)
+        return RoadmapResourceResponse.model_validate(resource)
 
     def list_reference_sheets(self, ctx: ContextRef) -> List[ReferenceSheetResponse]:
         """A context's reference sheets, for the Study Library: those of the roadmaps
@@ -1044,11 +1324,17 @@ class RoadmapService:
             for rid, name, roadmap_id, roadmap_title in self.repo.list_reference_sheets(visible)
         ]
 
-    def delete_topic(self, roadmap_id: int, topic_id: int) -> None:
-        """Delete a topic and every context's progress, demonstrations and reads on it."""
+    def delete_topic(self, roadmap_id: int, topic_id: int, confirm_name: Optional[str] = None,
+                     ctx: Optional[ContextRef] = None) -> None:
+        """Delete a topic and every context's progress, demonstrations and reads on it.
+        With work anywhere, only with its name typed; Retire keeps everything (§6.6)."""
+        self._confirm_hard_delete(self.delete_preview(roadmap_id, topic_id=topic_id), confirm_name)
         topic = self._get_topic_or_404(roadmap_id, topic_id)
+        roadmap = self.get_roadmap_or_404(roadmap_id)
         try:
-            self.delete_topics_evidence([topic.id], "This topic")
+            self._delete_topics_work([topic.id])
+            # Logged with the definition; the row keeps the title once the topic is gone.
+            log_change(self.db, roadmap_id, "deleted", topic.title, None, bump(roadmap), ctx, topic_id=topic.id)
             self.db.flush()
             self.db.delete(topic)
             self.db.commit()
@@ -1104,6 +1390,7 @@ class RoadmapService:
         """
         enrolment = self.require_enrolment(roadmap_id, enrolment_id, ctx)
         topic = self._get_topic_or_404(roadmap_id, topic_id)
+        self.require_live(topic.roadmap, topic)
 
         previous = (
             self.db.query(TopicDemonstration)

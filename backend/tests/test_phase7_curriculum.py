@@ -318,9 +318,11 @@ def test_a_course_section_is_created_as_course_and_stays_course_when_edited():
     made = client.post(base, json={"title": "Lesson", "body": "Course text.", "source": "course"}).json()
     assert made["source"] == "course" and made["edited_at"] is None
 
-    same = client.put(f"{base}/{made['id']}", json={"title": "Lesson", "body": "Course text."}).json()
+    same = client.put(f"{base}/{made['id']}", json={"title": "Lesson", "body": "Course text.", "revision": 1}).json()
     assert same["source"] == "course" and same["edited_at"] is None  # saving unchanged is not an edit
-    edited = client.put(f"{base}/{made['id']}", json={"title": "Lesson", "body": "Course text, my wording."}).json()
+    assert same["revision"] == 1  # nor a new revision
+    edited = client.put(f"{base}/{made['id']}",
+                        json={"title": "Lesson", "body": "Course text, my wording.", "revision": 1}).json()
     assert edited["source"] == "course" and edited["edited_at"] is not None
 
     mine = client.post(base, json={"title": "Mine", "body": "My words."}).json()
@@ -336,7 +338,7 @@ def test_relabel_proposes_only_exact_six_field_matches_and_changes_only_source()
     original = client.get(f"/api/v1/roadmaps/{rid}/topics/{tid}/guide").json()["sections"][0]
     client.put(f"/api/v1/roadmaps/{rid}/topics/{tid}/guide/sections/{changed_id}",
                json={**{k: original[k] for k in ("title", "body", "example", "common_mistake", "check_question", "check_answer")},
-                     "body": original["body"] + " Edited."})
+                     "body": original["body"] + " Edited.", "revision": original["revision"]})
 
     preview = client.post(f"/api/v1/roadmaps/{rid}/guide/course-lessons/preview", json={"lessons": lessons})
     assert preview.status_code == 200, preview.text
@@ -376,7 +378,8 @@ def test_one_unmatched_section_can_be_confirmed_on_its_own_and_an_ai_draft_never
     base = f"/api/v1/roadmaps/{rid}/topics/{tid}/guide/sections"
     section = client.post(base, json={"title": "Lesson", "body": "Course text, edited once."}).json()
     confirmed = client.put(f"{base}/{section['id']}",
-                           json={"title": "Lesson", "body": "Course text, edited once.", "source": "course"}).json()
+                           json={"title": "Lesson", "body": "Course text, edited once.", "source": "course",
+                                 "revision": section["revision"]}).json()
     assert confirmed["source"] == "course" and confirmed["edited_at"] is None
 
     db = TestingSessionLocal()
@@ -388,7 +391,7 @@ def test_one_unmatched_section_can_be_confirmed_on_its_own_and_an_ai_draft_never
         draft_id = draft.id
     finally:
         db.close()
-    refused = client.put(f"{base}/{draft_id}", json={"title": "Draft", "body": "AI text", "source": "course"})
+    refused = client.put(f"{base}/{draft_id}", json={"title": "Draft", "body": "AI text", "source": "course", "revision": 1})
     assert refused.status_code == 400
 
 

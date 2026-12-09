@@ -32,6 +32,7 @@ from sqlalchemy import (
 
 from app.core.database import Base
 from tests.conftest import TestingSessionLocal, test_engine
+from tests.roadmap_helpers import delete_roadmap
 
 # Emptied and then repopulated, exactly as a first boot would: the settings
 # singleton, the built-in practice content, and a provider row rebuilt from
@@ -194,7 +195,7 @@ def test_reset_keeps_the_migration_markers_so_startup_does_not_redo_them(client)
     try:
         apply_lightweight_migrations()  # raises MigrationFailedError if a step re-ran and refused
     finally:
-        client.delete(f"/api/v1/roadmaps/{roadmap}")
+        delete_roadmap(client, roadmap)
 
 
 def test_reset_does_not_keep_the_configured_ai_provider(client):

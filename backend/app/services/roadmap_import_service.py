@@ -873,14 +873,23 @@ class RoadmapImportService:
                     self.db.add(progress)
 
             resource_ids: Dict[str, int] = {}
+            plans_made_reference = 0
             for index, resource in enumerate(req.resources):
+                # A plan sheet is one context's (decision 18): it goes to the new
+                # enrolment. With no preparation it comes in as a reference sheet,
+                # kept and shared, never dropped; a preparation can make it a plan.
+                purpose = resource.purpose
+                if purpose == "plan" and enrolment is None:
+                    purpose = "reference"
+                    plans_made_reference += 1
                 row = RoadmapResource(
                     roadmap_id=roadmap.id,
                     title=resource.title,
                     order_index=index,
                     columns=resource.columns,
                     rows=resource.rows,
-                    purpose=resource.purpose,
+                    purpose=purpose,
+                    enrolment_id=enrolment.id if purpose == "plan" else None,
                 )
                 self.db.add(row)
                 self.db.flush()
@@ -909,6 +918,7 @@ class RoadmapImportService:
                 phase_count=len(phases),
                 topic_count=len(req.topics),
                 resource_count=len(req.resources),
+                plan_sheets_made_reference=plans_made_reference,
             )
         except Exception as exc:
             self.db.rollback()

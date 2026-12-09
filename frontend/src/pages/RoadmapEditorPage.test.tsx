@@ -136,6 +136,7 @@ describe('RoadmapEditorPage', () => {
         { id: null, name: 'Operations' },
       ],
       removed_phases: [],
+      revision: 1,
     }, null));
     expect(await screen.findByTestId('where')).toHaveTextContent('/roadmaps/3|Plan saved.');
   });
@@ -207,5 +208,65 @@ describe('RoadmapEditorPage', () => {
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Discard' }));
     expect(await screen.findByTestId('where')).toHaveTextContent('/roadmaps/3|');
     expect(api.saveRoadmapPlan).not.toHaveBeenCalled();
+  });
+});
+
+describe('RoadmapEditorPage: a shared roadmap (Domains spec §6.5)', () => {
+  it('asks first, naming every preparation, when the title or phases change', async () => {
+    const user = userEvent.setup();
+    api.getRoadmap.mockResolvedValue({ ...ROADMAP, revision: 4, used_by: ['ADF', 'Azure'] });
+    renderEditor();
+
+    const title = await screen.findByLabelText('Title');
+    await user.type(title, ' 2');
+    await user.click(screen.getByRole('button', { name: 'Save plan' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Change it for every preparation?' });
+    expect(within(dialog).getByText('ADF and Azure use this roadmap. The title and phases changes for all of them.'))
+      .toBeInTheDocument();
+    expect(api.saveRoadmapPlan).not.toHaveBeenCalled();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Save for all' }));
+    await waitFor(() => expect(api.saveRoadmapPlan).toHaveBeenCalledWith(3, expect.objectContaining({
+      title: 'Kafka plan 2', revision: 4,
+    }), null));
+  });
+
+  it('saves only the schedule without asking: it is this preparation’s own', async () => {
+    const user = userEvent.setup();
+    api.getRoadmap.mockResolvedValue({ ...ROADMAP, used_by: ['ADF', 'Azure'] });
+    renderEditor();
+
+    await user.type(await screen.findByLabelText('Weekly hours budget'), '5');
+    await user.click(screen.getByRole('button', { name: 'Save plan' }));
+
+    await waitFor(() => expect(api.saveRoadmapPlan).toHaveBeenCalled());
+    expect(screen.queryByRole('dialog', { name: 'Change it for every preparation?' })).not.toBeInTheDocument();
+  });
+
+  it('a stale save says so and offers to reload', async () => {
+    const user = userEvent.setup();
+    api.saveRoadmapPlan.mockRejectedValue({
+      isAxiosError: true,
+      response: { status: 409, data: { detail: 'This roadmap was changed somewhere else after you opened it, so your change was not saved. Reload to see it.' } },
+    });
+    renderEditor();
+
+    await user.type(await screen.findByLabelText('Title'), ' 2');
+    await user.click(screen.getByRole('button', { name: 'Save plan' }));
+
+    expect(await screen.findByText(/changed somewhere else after you opened it/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument();
+  });
+
+  it('a phase holding only retired topics still asks where they go', async () => {
+    api.getRoadmap.mockResolvedValue({
+      ...ROADMAP,
+      retired_topics: [{ ...topic(9), phase_id: 12, retired_at: '2026-12-09T09:00:00' }],
+    });
+    renderEditor();
+
+    const rows = await waitFor(() => phaseRows());
+    expect(within(rows[2]).getByText(/^1 topic/)).toBeInTheDocument();
   });
 });

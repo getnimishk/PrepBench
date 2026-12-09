@@ -55,3 +55,12 @@ def delete_subject(client, subject_id: int, name: str):
         "DELETE", f"/api/v1/subjects/{subject_id}",
         json={"confirm_name": name, "preview_token": preview.json()["preview_token"]},
     )
+
+
+def delete_roadmap(client, roadmap_id: int):
+    """Delete a roadmap whatever work it holds, the way a learner confirms it: read
+    the preview, then type its name (§6.6). For cleanup; returns the response."""
+    preview = client.get(f"/api/v1/roadmaps/{roadmap_id}/delete-preview")
+    if preview.status_code != 200:
+        return preview
+    return client.delete(f"/api/v1/roadmaps/{roadmap_id}", params={"confirm_name": preview.json()["name"]})

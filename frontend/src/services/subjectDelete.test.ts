@@ -8,7 +8,7 @@ import type { SubjectDeleteCounts } from '../types/subject';
 
 const none: SubjectDeleteCounts = {
   questions: 0, exam_sessions: 0, enrolments_active: 0, enrolments_archived: 0, topics_in_progress: 0,
-  topics_completed: 0, demonstrations: 0, section_reads: 0, private_sections: 0, pins: 0,
+  topics_completed: 0, demonstrations: 0, section_reads: 0, private_sections: 0, plan_sheets: 0, pins: 0,
   learning_attempts_unlinked: 0, interview_questions_unlinked: 0,
 };
 
@@ -24,7 +24,7 @@ describe('deleteSummary', () => {
     const summary = deleteSummary({
       ...none, questions: 1, exam_sessions: 2, enrolments_active: 1, enrolments_archived: 1,
       topics_in_progress: 2, topics_completed: 1, demonstrations: 1, private_sections: 3, section_reads: 1,
-      pins: 1, learning_attempts_unlinked: 4, interview_questions_unlinked: 1,
+      plan_sheets: 2, pins: 1, learning_attempts_unlinked: 4, interview_questions_unlinked: 1,
     });
     expect(summary.removed).toEqual([
       '1 question',
@@ -34,6 +34,7 @@ describe('deleteSummary', () => {
       '1 demonstration',
       '3 private guide sections',
       '1 section marked read',
+      '2 plan sheets',
       '1 attached study guide',
     ]);
     expect(summary.unlinked).toEqual(['4 lab or scenario attempts', '1 saved interview answer']);

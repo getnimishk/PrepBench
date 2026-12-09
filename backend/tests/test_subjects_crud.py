@@ -25,7 +25,7 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.models.roadmap import Roadmap
 from app.models.subject import Subject
-from tests.roadmap_helpers import delete_subject
+from tests.roadmap_helpers import delete_subject, delete_roadmap
 
 client = TestClient(app)
 
@@ -377,7 +377,7 @@ def test_delete_keeps_the_roadmap_definition(db):
     )
     listed = {r["id"]: r for r in client.get("/api/v1/roadmaps", params={"unassigned": "true"}).json()}
     assert roadmap_id in listed
-    client.delete(f"/api/v1/roadmaps/{roadmap_id}")
+    delete_roadmap(client, roadmap_id)
 
 
 def test_a_wrong_confirmation_name_deletes_nothing():

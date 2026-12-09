@@ -547,11 +547,11 @@ describe('RoadmapDetailPage sheet purpose and deep links', () => {
     await user.click(screen.getByRole('tab', { name: 'Glossary' }));
     await user.click(stateOf('Show in Study Library'));
 
-    await waitFor(() => expect(mockUpdateRoadmapResource).toHaveBeenCalledWith(1, 12, 'plan'));
+    await waitFor(() => expect(mockUpdateRoadmapResource).toHaveBeenCalledWith(1, 12, 'plan', null));
     await waitFor(() => expect(stateOf('Show in Study Library')).not.toBeChecked());
 
     await user.click(stateOf('Show in Study Library'));
-    await waitFor(() => expect(mockUpdateRoadmapResource).toHaveBeenLastCalledWith(1, 12, 'reference'));
+    await waitFor(() => expect(mockUpdateRoadmapResource).toHaveBeenLastCalledWith(1, 12, 'reference', null));
     await waitFor(() => expect(stateOf('Show in Study Library')).toBeChecked());
   });
 
@@ -582,7 +582,7 @@ describe('RoadmapDetailPage sheet purpose and deep links', () => {
     expect(switches).toHaveLength(2);
 
     await user.click(switches[1]);
-    await waitFor(() => expect(mockUpdateRoadmapResource).toHaveBeenCalledWith(1, 12, 'plan'));
+    await waitFor(() => expect(mockUpdateRoadmapResource).toHaveBeenCalledWith(1, 12, 'plan', null));
   });
 
   it('opens a multi-sheet roadmap on the linked resource’s tab', async () => {

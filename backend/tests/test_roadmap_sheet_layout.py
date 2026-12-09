@@ -20,7 +20,7 @@ from app.core.database import apply_lightweight_migrations
 from app.main import app
 from app.models.roadmap import Roadmap, RoadmapPhase, RoadmapResource, RoadmapTopic
 from tests.conftest import TestingSessionLocal
-from tests.roadmap_helpers import delete_subject
+from tests.roadmap_helpers import delete_subject, delete_roadmap
 
 client = TestClient(app)
 
@@ -46,7 +46,7 @@ def roadmap_ids():
     created = []
     yield created
     for roadmap_id in created:
-        client.delete(f"/api/v1/roadmaps/{roadmap_id}")
+        delete_roadmap(client, roadmap_id)
 
 
 def _workbook(sheets: dict) -> bytes:

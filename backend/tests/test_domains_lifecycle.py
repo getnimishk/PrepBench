@@ -26,7 +26,7 @@ from app.models.roadmap import (
     Roadmap, RoadmapEnrolment, RoadmapResource, SectionRead, TopicDemonstration, TopicGuideSection, TopicProgress,
 )
 from tests.conftest import TestingSessionLocal
-from tests.roadmap_helpers import delete_subject, demonstrate, set_progress, start_here
+from tests.roadmap_helpers import delete_subject, demonstrate, set_progress, start_here, delete_roadmap
 
 client = TestClient(app)
 ANSWER = "A trigger starts a pipeline run on a schedule, a window or an event."
@@ -85,6 +85,9 @@ def world(db):
 
     assert client.post(f"/api/v1/subjects/{azure['id']}/content-packs", json={"pack_id": "adf"}).status_code in (200, 201)
     db.add(RoadmapResource(roadmap_id=rid, title="Cheat sheet", columns=["a"], rows=[["b"]]))
+    # Azure's own plan sheet (decision 18), which goes with Azure.
+    db.add(RoadmapResource(roadmap_id=rid, title="Azure's plan", columns=["Hours"], rows=[["3"]],
+                           purpose="plan", enrolment_id=azure_eid))
     db.add(LearningAttempt(attempt_uid=f"t:{uuid.uuid4().hex}", subject_id=azure["id"],
                            challenge_id="c", concept_id="k"))
     db.add(InterviewQuestion(round_type=InterviewRoundType.BEHAVIORAL, question_text="Why?", subject_id=azure["id"]))
@@ -95,8 +98,8 @@ def world(db):
         "azure_eid": azure_eid, "adf_eid": adf_eid, "old_eid": old_eid,
         "shared_section": shared_section, "private": private,
     }
-    client.delete(f"/api/v1/roadmaps/{rid}")
-    client.delete(f"/api/v1/roadmaps/{old_rid}")
+    delete_roadmap(client, rid)
+    delete_roadmap(client, old_rid)
     delete_subject(client, adf["id"], adf["name"])
     delete_subject(client, azure["id"], azure["name"])
 
@@ -114,7 +117,7 @@ def _delete(subject: dict, token: str):
 
 COUNTS = (
     "questions", "exam_sessions", "enrolments_active", "enrolments_archived", "topics_in_progress",
-    "topics_completed", "demonstrations", "section_reads", "private_sections", "pins",
+    "topics_completed", "demonstrations", "section_reads", "private_sections", "plan_sheets", "pins",
     "learning_attempts_unlinked", "interview_questions_unlinked",
 )
 
@@ -128,7 +131,7 @@ def test_16_deleting_a_track_removes_its_own_work_and_keeps_the_rest(world, db):
     assert {k: shown[k] for k in COUNTS} == {
         "questions": 0, "exam_sessions": 0, "enrolments_active": 1, "enrolments_archived": 1,
         "topics_in_progress": 2, "topics_completed": shown["topics_completed"], "demonstrations": 1,
-        "section_reads": 1, "private_sections": 1, "pins": 1,
+        "section_reads": 1, "private_sections": 1, "plan_sheets": 1, "pins": 1,
         "learning_attempts_unlinked": 1, "interview_questions_unlinked": 1,
     }
 
@@ -149,7 +152,8 @@ def test_16_deleting_a_track_removes_its_own_work_and_keeps_the_rest(world, db):
     # Kept: both definitions, the shared section, the reference sheet, ADF's enrolment and progress.
     assert db.query(Roadmap).filter(Roadmap.id.in_([world["rid"], world["old_rid"]])).count() == 2
     assert db.query(TopicGuideSection).filter(TopicGuideSection.id == world["shared_section"]).count() == 1
-    assert db.query(RoadmapResource).filter(RoadmapResource.roadmap_id == world["rid"]).count() == 1
+    assert [r.title for r in db.query(RoadmapResource).filter(RoadmapResource.roadmap_id == world["rid"])] == [
+        "Cheat sheet"]
     adf = db.query(RoadmapEnrolment).filter(RoadmapEnrolment.id == world["adf_eid"]).one()
     assert adf.archived_at is None
     assert db.query(TopicProgress).filter(TopicProgress.enrolment_id == adf.id).count() == 1

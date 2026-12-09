@@ -5,7 +5,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link as RouterLink, useNavigate, useParams } from 'react-router-dom';
 import { Alert, Box, Button, Link, TextField, Typography } from '@mui/material';
-import { getContentPack, getEvidence, getRoadmap, getTopicDemonstrations, updateTopicProgress } from '../services/api';
+import {
+  getContentPack, getEvidence, getRoadmap, getTopicDemonstrations, restoreRoadmapTopic, retireRoadmapTopic,
+  updateTopicProgress,
+} from '../services/api';
 import { usePreparation } from '../context/PreparationContext';
 import { apiErrorMessage, loadFailed } from '../services/apiError';
 import { evidenceForTopic, topicLinks } from '../services/curriculumLinks';
@@ -67,6 +70,7 @@ export const RoadmapTopicPage: React.FC = () => {
   const [savingNotes, setSavingNotes] = useState(false);
   const [notesSaved, setNotesSaved] = useState(false);
   const [busyStatus, setBusyStatus] = useState(false);
+  const [busyRetire, setBusyRetire] = useState(false);
   // The roadmap's linked pack at the version its preparation pins, for the topic's scenarios.
   const [pack, setPack] = useState<ContentPackDetail | null>(null);
   // The roadmap's own preparation's Evidence; null until read, 'failed' when it could not be.
@@ -156,6 +160,21 @@ export const RoadmapTopicPage: React.FC = () => {
     }
   };
 
+  // Retiring takes the topic out of progress, schedules and "next topic" for every
+  // preparation using the roadmap, and keeps everything it holds (Domains spec §6.6).
+  const setRetired = async (retire: boolean) => {
+    setBusyRetire(true);
+    setActionError(null);
+    try {
+      await (retire ? retireRoadmapTopic : restoreRoadmapTopic)(rid, tid, selectedId);
+      await load();
+    } catch (err) {
+      setActionError(apiErrorMessage(err, retire ? 'Could not retire this topic.' : 'Could not restore this topic.'));
+    } finally {
+      setBusyRetire(false);
+    }
+  };
+
   const saveNotes = async () => {
     if (!topic || enrolmentId == null) return;
     setSavingNotes(true);
@@ -177,6 +196,28 @@ export const RoadmapTopicPage: React.FC = () => {
   }
   if (!roadmap) {
     return <LoadingState label="Loading this topic…" />;
+  }
+  const retired = !topic ? roadmap.retired_topics?.find((t) => t.id === tid) ?? null : null;
+  if (retired) {
+    return (
+      <Box>
+        <PageHead eyebrow={`Retired topic · ${roadmap.title}`} title={retired.title} />
+        {actionError && <Alert severity="error" sx={{ mb: 2 }}>{actionError}</Alert>}
+        <Panel component="section" aria-labelledby="retired-topic">
+          <Eyebrow component="h2" id="retired-topic">Retired</Eyebrow>
+          <Note>
+            This topic is out of progress, schedules and the next-topic suggestion for every preparation using
+            this roadmap. Its progress, demonstrations and guide sections are kept; restoring it brings them back.
+          </Note>
+          <Actions>
+            <Button variant="contained" onClick={() => void setRetired(false)} disabled={busyRetire}>
+              {busyRetire ? 'Restoring…' : 'Restore topic'}
+            </Button>
+            <Button variant="outlined" component={RouterLink} to={`/roadmaps/${rid}`}>Back to the roadmap</Button>
+          </Actions>
+        </Panel>
+      </Box>
+    );
   }
   if (!topic || !current) {
     return (
@@ -637,6 +678,23 @@ export const RoadmapTopicPage: React.FC = () => {
                 )}
             />
           ))}
+        </Panel>
+      </Section>
+
+      <Section>
+        <Panel component="section" aria-labelledby="topic-retire">
+          <Eyebrow component="h2" id="topic-retire">No longer part of this plan?</Eyebrow>
+          <Row
+            title="Retire this topic"
+            detail={`Takes it out of progress, schedules and the next-topic suggestion${
+              (roadmap.used_by?.length ?? 0) >= 2 ? ` for ${roadmap.used_by!.join(', ')}` : ''
+            }. Everything it holds is kept, and you can restore it from the roadmap.`}
+            action={(
+              <Button variant="outlined" onClick={() => void setRetired(true)} disabled={busyRetire}>
+                {busyRetire ? 'Retiring…' : 'Retire topic'}
+              </Button>
+            )}
+          />
         </Panel>
       </Section>
     </Box>

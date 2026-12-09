@@ -129,8 +129,8 @@ class SubjectDeleteCounts(BaseModel):
     """What deleting a Track removes and unlinks (Domains spec §6.6, decision 22).
 
     Deleted: its questions and mocks; every roadmap enrolment it has, active or
-    archived, with the progress, demonstrations, section reads and private
-    sections on them; its pinned guides. Unlinked, and kept: its learning attempts
+    archived, with the progress, demonstrations, section reads, private
+    sections and plan sheets on them; its pinned guides. Unlinked, and kept: its learning attempts
     and Say-it answers. Roadmap definitions, shared sections and reference sheets
     are never deleted, and other contexts' enrolments are untouched.
     """
@@ -144,6 +144,7 @@ class SubjectDeleteCounts(BaseModel):
     demonstrations: int
     section_reads: int
     private_sections: int
+    plan_sheets: int
     pins: int
     learning_attempts_unlinked: int
     interview_questions_unlinked: int

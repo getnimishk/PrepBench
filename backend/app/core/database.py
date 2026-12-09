@@ -1161,6 +1161,50 @@ def apply_lightweight_migrations():
             _log_migration_failure(DOMAINS_M3_STEP, exc)
 
         try:
+            # Domains, phase B part 2 (spec §4.2, §4.3): revisions and retirement on the
+            # definition, plan sheets per enrolment and their trigger, the change log.
+            # Additive and idempotent.
+            from app.core.context_triggers import plan_sheet_triggers
+            from app.models.roadmap import CurriculumChange
+
+            tables_now = {row[0] for row in conn.execute(
+                text("SELECT name FROM sqlite_master WHERE type = 'table'")
+            ).fetchall()}
+            if {"roadmaps", "roadmap_phases", "roadmap_topics", "roadmap_enrolments"} <= tables_now:
+                additions = (
+                    ("roadmaps", "retired_at", "DATETIME"),
+                    ("roadmaps", "revision", "INTEGER NOT NULL DEFAULT 1"),
+                    ("roadmap_phases", "revision", "INTEGER NOT NULL DEFAULT 1"),
+                    ("roadmap_topics", "retired_at", "DATETIME"),
+                    ("roadmap_topics", "revision", "INTEGER NOT NULL DEFAULT 1"),
+                    ("topic_guide_sections", "revision", "INTEGER NOT NULL DEFAULT 1"),
+                    ("roadmap_resources", "enrolment_id",
+                     "INTEGER REFERENCES roadmap_enrolments(id) ON DELETE RESTRICT"),
+                )
+                for table, column, ddl in additions:
+                    if table not in tables_now:
+                        continue
+                    columns = [row[1] for row in conn.execute(text(f"PRAGMA table_info({table})")).fetchall()]
+                    if column not in columns:
+                        conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}"))
+                if "roadmap_resources" in tables_now:
+                    for statement in plan_sheet_triggers():
+                        conn.execute(text(statement))
+                conn.commit()
+                if {"subjects", "learning_domains", "topic_guide_sections"} <= tables_now:
+                    Base.metadata.create_all(bind=conn, tables=[CurriculumChange.__table__])
+                    conn.commit()
+        except Exception as exc:
+            _log_migration_failure("domains: revisions, retirement, plan sheets and the change log", exc)
+
+        try:
+            # Plan sheets, which had no owner, each go to an enrolment. Once, under
+            # its marker, after the M-3 step.
+            _domains_plans_v1(engine)
+        except Exception as exc:
+            _log_migration_failure(DOMAINS_PLANS_STEP, exc)
+
+        try:
             # Every index the models declare, on a database that was upgraded into
             # its schema rather than created with it.
             #
@@ -1212,7 +1256,8 @@ def apply_lightweight_migrations():
 
 DOMAINS_PINS_STEP = "domains_pins_v1"
 DOMAINS_M3_STEP = "domains_m3_v1"
-DOMAINS_DATA_STEPS = (DOMAINS_PINS_STEP, DOMAINS_M3_STEP)
+DOMAINS_PLANS_STEP = "domains_plans_v1"
+DOMAINS_DATA_STEPS = (DOMAINS_PINS_STEP, DOMAINS_M3_STEP, DOMAINS_PLANS_STEP)
 
 
 class _StepPreconditionFailed(RuntimeError):
@@ -1543,6 +1588,111 @@ def _domains_m3_v1(target_engine) -> None:
                         "private_sections": private,
                         "section_reads": reads,
                         "demonstrations": demonstrations_out,
+                    }),
+                ),
+            )
+            cursor.execute("COMMIT")
+        except BaseException:
+            cursor.execute("ROLLBACK")
+            raise
+    finally:
+        dbapi.isolation_level = previous_isolation
+        raw.close()
+
+
+def _domains_plans_v1(target_engine) -> None:
+    """Plan sheets become per enrolment (spec §4.3, decision 18; phase B part 2).
+
+    Before Domains a plan sheet (a roadmap's extra sheet with planning columns) had no
+    owner. Its hours, status and dates are one context's, so each now belongs to an
+    enrolment. In one BEGIN IMMEDIATE transaction, verified before commit, recorded by
+    its marker, for each plan sheet with no enrolment:
+      - the roadmap has enrolments: the sheet goes to the first (active before
+        archived, then oldest), and each other enrolment gets its own copy, so no
+        context loses the plan it could see;
+      - it has none: no context could own it, so it becomes a reference sheet, kept
+        and shared, and the learner can make it a plan again from a preparation.
+    Nothing is deleted. Waits for the M-3 step, which makes the enrolments.
+    """
+    raw = target_engine.raw_connection()
+    dbapi = getattr(raw, "driver_connection", None) or raw.connection
+    previous_isolation = dbapi.isolation_level
+    dbapi.isolation_level = None  # explicit BEGIN / COMMIT below
+    try:
+        cursor = dbapi.cursor()
+        cursor.execute("BEGIN IMMEDIATE")
+        try:
+            tables = {row[0] for row in cursor.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+            if not {"roadmap_resources", "roadmap_enrolments", "schema_migrations"} <= tables:
+                cursor.execute("ROLLBACK")
+                return
+            columns = {row[1] for row in cursor.execute("PRAGMA table_info(roadmap_resources)")}
+            done = cursor.execute(
+                "SELECT 1 FROM schema_migrations WHERE name = ?", (DOMAINS_PLANS_STEP,)
+            ).fetchone()
+            m3_done = cursor.execute(
+                "SELECT 1 FROM schema_migrations WHERE name = ?", (DOMAINS_M3_STEP,)
+            ).fetchone()
+            if done or not m3_done or "enrolment_id" not in columns:
+                cursor.execute("ROLLBACK")
+                return
+
+            from datetime import datetime, UTC
+
+            sheets_before = cursor.execute("SELECT COUNT(*) FROM roadmap_resources").fetchone()[0]
+            orphans = cursor.execute(
+                "SELECT id, roadmap_id, title, order_index, columns, rows, created_at FROM roadmap_resources "
+                "WHERE purpose = 'plan' AND enrolment_id IS NULL ORDER BY id"
+            ).fetchall()
+            assigned = copies = to_reference = 0
+            for sheet_id, roadmap_id, title, order_index, cols, rows, created_at in orphans:
+                enrolments = [eid for (eid,) in cursor.execute(
+                    "SELECT id FROM roadmap_enrolments WHERE roadmap_id = ? "
+                    "ORDER BY archived_at IS NOT NULL, id", (roadmap_id,)
+                )]
+                if not enrolments:
+                    cursor.execute("UPDATE roadmap_resources SET purpose = 'reference' WHERE id = ?", (sheet_id,))
+                    to_reference += 1
+                    continue
+                cursor.execute("UPDATE roadmap_resources SET enrolment_id = ? WHERE id = ?", (enrolments[0], sheet_id))
+                assigned += 1
+                for eid in enrolments[1:]:
+                    cursor.execute(
+                        "INSERT INTO roadmap_resources "
+                        "(roadmap_id, title, order_index, columns, rows, purpose, enrolment_id, created_at) "
+                        "VALUES (?, ?, ?, ?, ?, 'plan', ?, ?)",
+                        (roadmap_id, title, order_index, cols, rows, eid, created_at),
+                    )
+                    copies += 1
+
+            problems = []
+            left = cursor.execute(
+                "SELECT COUNT(*) FROM roadmap_resources WHERE (purpose = 'plan') <> (enrolment_id IS NOT NULL)"
+            ).fetchone()[0]
+            if left:
+                problems.append(f"{left} sheet(s) still with a plan/owner mismatch")
+            sheets_after = cursor.execute("SELECT COUNT(*) FROM roadmap_resources").fetchone()[0]
+            if sheets_after != sheets_before + copies:
+                problems.append(f"sheets {sheets_before} + {copies} copies != {sheets_after}")
+            broken = cursor.execute("PRAGMA foreign_key_check(roadmap_resources)").fetchall()
+            if broken:
+                problems.append(f"{len(broken)} foreign key problem(s) in roadmap_resources")
+            if problems:
+                raise _StepPreconditionFailed(
+                    f"{DOMAINS_PLANS_STEP} did not verify, so nothing was changed: " + "; ".join(problems)
+                )
+
+            import json
+
+            cursor.execute(
+                "INSERT INTO schema_migrations (name, applied_at, detail) VALUES (?, ?, ?)",
+                (
+                    DOMAINS_PLANS_STEP,
+                    datetime.now(UTC).replace(tzinfo=None).isoformat(sep=" "),
+                    json.dumps({
+                        "plan_sheets_assigned": assigned,
+                        "plan_sheet_copies": copies,
+                        "plan_sheets_made_reference": to_reference,
                     }),
                 ),
             )
