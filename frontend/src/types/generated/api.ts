@@ -96,6 +96,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/chapter-reads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Chapter Reads
+         * @description One context's chapter marks for one pack version. No context: none.
+         */
+        get: operations["list_chapter_reads_api_v1_chapter_reads_get"];
+        /**
+         * Mark Chapter Read
+         * @description Mark a chapter read here, in the version this context reads.
+         */
+        put: operations["mark_chapter_read_api_v1_chapter_reads_put"];
+        post?: never;
+        /**
+         * Unmark Chapter Read
+         * @description Undo a mark.
+         */
+        delete: operations["unmark_chapter_read_api_v1_chapter_reads_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/content-packs": {
         parameters: {
             query?: never;
@@ -128,6 +156,27 @@ export interface paths {
          * @description The full pack -- its latest version, or a specific one.
          */
         get: operations["get_content_pack_api_v1_content_packs__pack_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/contexts/pack-followers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Pack Followers
+         * @description The upgrade dialog's lists: Tracks that move with the Domain, and Tracks
+         *     with their own pin that don't.
+         */
+        get: operations["get_pack_followers_api_v1_contexts_pack_followers_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1184,6 +1233,51 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/learning-domains/{learning_domain_id}/content-packs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Domain Content Packs
+         * @description The packs a Domain pins. Its Tracks follow these unless they pin their own.
+         */
+        get: operations["list_domain_content_packs_api_v1_learning_domains__learning_domain_id__content_packs_get"];
+        put?: never;
+        /**
+         * Attach Domain Content Pack
+         * @description Pin a pack to a Domain, at its latest version or the one asked for.
+         */
+        post: operations["attach_domain_content_pack_api_v1_learning_domains__learning_domain_id__content_packs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/learning-domains/{learning_domain_id}/content-packs/{pack_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Upgrade Domain Content Pack
+         * @description Move a Domain's pin. Following Tracks move too; read `pack-followers` first.
+         */
+        put: operations["upgrade_domain_content_pack_api_v1_learning_domains__learning_domain_id__content_packs__pack_id__put"];
+        post?: never;
+        /** Detach Domain Content Pack */
+        delete: operations["detach_domain_content_pack_api_v1_learning_domains__learning_domain_id__content_packs__pack_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2921,7 +3015,8 @@ export interface paths {
         put?: never;
         /**
          * Attach Content Pack
-         * @description Attach a built-in pack to a Skill preparation, at its latest version.
+         * @description Attach a built-in pack to a skill Track, at its latest version or the one
+         *     asked for. A certification is refused: it reads guides through its Domain.
          */
         post: operations["attach_content_pack_api_v1_subjects__subject_id__content_packs_post"];
         delete?: never;
@@ -3679,6 +3774,38 @@ export interface components {
             title: string;
         };
         /**
+         * ChapterReadRequest
+         * @description Mark a built-in chapter read here, or undo it (§6.8, decision 21).
+         *
+         *     Exactly one context: a chapter is read in a Track or a Domain, never in none.
+         */
+        ChapterReadRequest: {
+            /** Chapter Id */
+            chapter_id: string;
+            /** Learning Domain Id */
+            learning_domain_id?: number | null;
+            /** Pack Id */
+            pack_id: string;
+            /** Pack Version */
+            pack_version: number;
+            /** Subject Id */
+            subject_id?: number | null;
+        };
+        /** ChapterReadResponse */
+        ChapterReadResponse: {
+            /** Chapter Id */
+            chapter_id: string;
+            /** Pack Id */
+            pack_id: string;
+            /** Pack Version */
+            pack_version: number;
+            /**
+             * Read At
+             * Format: date-time
+             */
+            read_at: string;
+        };
+        /**
          * CheckQuestion
          * @description One different question on the same concept.
          *
@@ -3840,6 +3967,8 @@ export interface components {
         ContentPackAttachRequest: {
             /** Pack Id */
             pack_id: string;
+            /** Version */
+            version?: number | null;
         };
         /**
          * ContentPackDetail
@@ -5772,6 +5901,42 @@ export interface components {
             key: string;
             /** Label */
             label: string;
+        };
+        /**
+         * PackFollower
+         * @description A Track in a Domain, as a change to the Domain's pin affects it.
+         */
+        PackFollower: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "certification" | "skill";
+            /** Name */
+            name: string;
+            /** Own Version */
+            own_version?: number | null;
+            /** Subject Id */
+            subject_id: number;
+        };
+        /**
+         * PackFollowersResponse
+         * @description `GET /contexts/pack-followers`: who a change to a Domain's pin moves (§6.2).
+         *
+         *     `following` moves with the Domain; `overriding` keeps its own pin and is not
+         *     affected. The one place a Track's version changes because of another context.
+         */
+        PackFollowersResponse: {
+            /** Domain Version */
+            domain_version?: number | null;
+            /** Following */
+            following: components["schemas"]["PackFollower"][];
+            /** Learning Domain Id */
+            learning_domain_id: number;
+            /** Overriding */
+            overriding: components["schemas"]["PackFollower"][];
+            /** Pack Id */
+            pack_id: string;
         };
         /** PlannedQuestion */
         PlannedQuestion: {
@@ -7810,12 +7975,28 @@ export interface components {
              * @default 0
              */
             chapter_count: number;
+            /** Domain Name */
+            domain_name?: string | null;
+            /** Domain Version */
+            domain_version?: number | null;
             /** Latest Version */
             latest_version: number;
+            /**
+             * Origin
+             * @default learner
+             * @enum {string}
+             */
+            origin: "migrated" | "learner";
             /** Pack Id */
             pack_id: string;
             /** Pack Version */
             pack_version: number;
+            /**
+             * Source
+             * @default own
+             * @enum {string}
+             */
+            source: "own" | "domain";
             /** Title */
             title: string;
             /**
@@ -7867,6 +8048,8 @@ export interface components {
          * @description The counts the delete confirmation lists, and the token that pins them.
          */
         SubjectDeletePreview: {
+            /** Chapter Reads */
+            chapter_reads: number;
             /** Demonstrations */
             demonstrations: number;
             /** Enrolments Active */
@@ -7923,6 +8106,8 @@ export interface components {
          *     the same counts the preview listed, after the fact.
          */
         SubjectDeleteResult: {
+            /** Chapter Reads */
+            chapter_reads: number;
             /** Deleted Subject Id */
             deleted_subject_id: number;
             /** Deleted Subject Name */
@@ -8845,6 +9030,104 @@ export interface operations {
             };
         };
     };
+    list_chapter_reads_api_v1_chapter_reads_get: {
+        parameters: {
+            query: {
+                pack_id: string;
+                pack_version: number;
+                subject_id?: number | null;
+                learning_domain_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChapterReadResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_chapter_read_api_v1_chapter_reads_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChapterReadRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChapterReadResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unmark_chapter_read_api_v1_chapter_reads_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChapterReadRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_content_packs_api_v1_content_packs_get: {
         parameters: {
             query?: never;
@@ -8885,6 +9168,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ContentPackDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_pack_followers_api_v1_contexts_pack_followers_get: {
+        parameters: {
+            query: {
+                learning_domain_id: number;
+                pack_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackFollowersResponse"];
                 };
             };
             /** @description Validation Error */
@@ -10754,6 +11069,138 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SourceIndexRow"][];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_domain_content_packs_api_v1_learning_domains__learning_domain_id__content_packs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                learning_domain_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubjectContentPackResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    attach_domain_content_pack_api_v1_learning_domains__learning_domain_id__content_packs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                learning_domain_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContentPackAttachRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubjectContentPackResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upgrade_domain_content_pack_api_v1_learning_domains__learning_domain_id__content_packs__pack_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                learning_domain_id: number;
+                pack_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContentPackUpgradeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubjectContentPackResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    detach_domain_content_pack_api_v1_learning_domains__learning_domain_id__content_packs__pack_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                learning_domain_id: number;
+                pack_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

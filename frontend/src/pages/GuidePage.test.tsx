@@ -4,13 +4,14 @@
 
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { GuidePage } from './GuidePage';
 
-const api = { getContentPack: vi.fn() };
+const api = { getContentPack: vi.fn(), getChapterReads: vi.fn() };
 vi.mock('../services/api', () => ({
   getContentPack: (...a: any[]) => api.getContentPack(...a),
+  getChapterReads: (...a: any[]) => api.getChapterReads(...a),
 }));
 
 let selected: any = null;
@@ -26,14 +27,15 @@ const PACK_V1 = {
 };
 const PACK_V2 = { ...PACK_V1, version: 2 };
 
-const renderPage = () => render(
-  <MemoryRouter initialEntries={['/learn/guides/adf']}>
+const renderPage = (path = '/learn/guides/adf') => render(
+  <MemoryRouter initialEntries={[path]}>
     <Routes><Route path="/learn/guides/:packId" element={<GuidePage />} /></Routes>
   </MemoryRouter>,
 );
 
 beforeEach(() => {
   api.getContentPack.mockReset();
+  api.getChapterReads.mockReset().mockResolvedValue([]);
   selected = null;
 });
 
@@ -67,5 +69,69 @@ describe('GuidePage: version selection', () => {
     renderPage();
 
     expect(await screen.findByText(/No preparation selected/)).toBeInTheDocument();
+  });
+});
+
+describe('GuidePage: source, read marks and preview (Domains spec §6.2, decisions 20 and 21)', () => {
+  const reading = (extra: Record<string, unknown> = {}) => ({
+    id: 1, name: 'Audit Skill',
+    content_packs: [{ pack_id: 'adf', pack_version: 1, latest_version: 2, title: 'Azure Data Factory', ...extra }],
+  });
+
+  it('names where the version comes from', async () => {
+    selected = reading({ source: 'domain', domain_name: 'Azure', domain_version: 1 });
+    api.getContentPack.mockResolvedValue(PACK_V1);
+    renderPage();
+    expect(await screen.findByText('Version: from Azure · v1')).toBeInTheDocument();
+  });
+
+  it('marks the chapters read here, in the version read here', async () => {
+    selected = reading();
+    api.getContentPack.mockResolvedValue(PACK_V1);
+    api.getChapterReads.mockResolvedValue([{ pack_id: 'adf', pack_version: 1, chapter_id: 'what-it-is', read_at: '2026-12-09T10:00:00' }]);
+    renderPage();
+    expect(await screen.findByText('Read here')).toBeInTheDocument();
+    expect(api.getChapterReads).toHaveBeenCalledWith(1, 'adf', 1);
+  });
+
+  it('previews another version read-only: no marks are read, and chapter links stay in the preview', async () => {
+    selected = reading();
+    api.getContentPack.mockResolvedValue(PACK_V2);
+    renderPage('/learn/guides/adf?preview=2');
+    expect(await screen.findByText(/Preview of version 2, read-only/)).toBeInTheDocument();
+    expect(api.getContentPack).toHaveBeenCalledWith('adf', 2);
+    expect(screen.getByRole('link', { name: /Read chapter 1/ })).toHaveAttribute('href', '/learn/guides/adf/what-it-is?preview=2');
+    expect(screen.getByRole('link', { name: 'Back to version 1' })).toHaveAttribute('href', '/learn/guides/adf');
+    await waitFor(() => expect(api.getContentPack).toHaveBeenCalled());
+    expect(api.getChapterReads).not.toHaveBeenCalled();
+  });
+
+  it('treats a preview of the version already read as reading it', async () => {
+    selected = reading();
+    api.getContentPack.mockResolvedValue(PACK_V1);
+    renderPage('/learn/guides/adf?preview=1');
+    expect(await screen.findByText('Version: v1')).toBeInTheDocument();
+    expect(screen.queryByText(/Preview of version/)).not.toBeInTheDocument();
+  });
+
+  it('applies only the latest marks answer when the preparation changes', async () => {
+    let releaseOld: (v: unknown) => void = () => {};
+    api.getChapterReads
+      .mockImplementationOnce(() => new Promise((r) => { releaseOld = r; }))
+      .mockResolvedValueOnce([]);
+    api.getContentPack.mockResolvedValue(PACK_V1);
+    selected = reading();
+    const view = renderPage();
+    await screen.findByRole('heading', { name: 'Azure Data Factory' });
+    selected = { ...reading(), id: 2, name: 'Other Skill' };
+    view.rerender(
+      <MemoryRouter initialEntries={['/learn/guides/adf']}>
+        <Routes><Route path="/learn/guides/:packId" element={<GuidePage />} /></Routes>
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(api.getChapterReads).toHaveBeenCalledWith(2, 'adf', 1));
+    releaseOld([{ pack_id: 'adf', pack_version: 1, chapter_id: 'what-it-is', read_at: '2026-12-09T10:00:00' }]);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.queryByText('Read here')).not.toBeInTheDocument();
   });
 });

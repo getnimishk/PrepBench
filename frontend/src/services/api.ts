@@ -55,6 +55,8 @@ import {
   SubjectDeleteResult,
   SubjectDeletePreview,
   SubjectContentPack,
+  PackFollowers,
+  ChapterRead,
   DailyGoals,
   HomeSummary,
   ActivityItem,
@@ -1286,13 +1288,48 @@ export const getContentPack = async (packId: string, version?: number) => {
   return res.data;
 };
 
-/** Attach a built-in pack to a Skill preparation, at its latest version (D5). */
-export const attachContentPack = async (subjectId: number, packId: string) => {
+/** Attach a built-in pack to a skill preparation: its latest version, or the one
+ *  given -- how a preparation in a Domain keeps its own version (an override, §6.2).
+ *  A certification is refused: it reads guides through its Domain. */
+export const attachContentPack = async (subjectId: number, packId: string, version?: number) => {
   const res = await api.post<SubjectContentPack>(
     `/subjects/${subjectId}/content-packs`,
-    { pack_id: packId },
+    version === undefined ? { pack_id: packId } : { pack_id: packId, version },
   );
   return res.data;
+};
+
+/** Who moving a Domain's pin of `packId` moves, and who keeps its own (§6.2). */
+export const getPackFollowers = async (learningDomainId: number, packId: string) => {
+  const res = await api.get<PackFollowers>('/contexts/pack-followers', {
+    params: { learning_domain_id: learningDomainId, pack_id: packId },
+  });
+  return res.data;
+};
+
+/** The chapters one preparation marked read in one pack version. None chosen: none. */
+export const getChapterReads = async (subjectId: number | null, packId: string, packVersion: number) => {
+  if (subjectId === null) return [] as ChapterRead[];
+  const res = await api.get<ChapterRead[]>('/chapter-reads', {
+    params: { subject_id: subjectId, pack_id: packId, pack_version: packVersion },
+  });
+  return res.data;
+};
+
+/** Mark a chapter read here, in the version this preparation reads. A mark is
+ *  activity, never evidence: it changes no topic's status. */
+export const markChapterRead = async (subjectId: number, packId: string, packVersion: number, chapterId: string) => {
+  const res = await api.put<ChapterRead>('/chapter-reads', {
+    subject_id: subjectId, pack_id: packId, pack_version: packVersion, chapter_id: chapterId,
+  });
+  return res.data;
+};
+
+/** Undo a chapter mark. */
+export const unmarkChapterRead = async (subjectId: number, packId: string, packVersion: number, chapterId: string) => {
+  await api.delete('/chapter-reads', {
+    data: { subject_id: subjectId, pack_id: packId, pack_version: packVersion, chapter_id: chapterId },
+  });
 };
 
 /** Move the pin to a newer version. Never silent -- the learner asked for this. */

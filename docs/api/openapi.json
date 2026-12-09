@@ -877,6 +877,87 @@
         "title": "Chapter",
         "type": "object"
       },
+      "ChapterReadRequest": {
+        "additionalProperties": false,
+        "description": "Mark a built-in chapter read here, or undo it (§6.8, decision 21).\n\nExactly one context: a chapter is read in a Track or a Domain, never in none.",
+        "properties": {
+          "chapter_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Chapter Id",
+            "type": "string"
+          },
+          "learning_domain_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Learning Domain Id"
+          },
+          "pack_id": {
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Pack Id",
+            "type": "string"
+          },
+          "pack_version": {
+            "minimum": 1.0,
+            "title": "Pack Version",
+            "type": "integer"
+          },
+          "subject_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject Id"
+          }
+        },
+        "required": [
+          "pack_id",
+          "pack_version",
+          "chapter_id"
+        ],
+        "title": "ChapterReadRequest",
+        "type": "object"
+      },
+      "ChapterReadResponse": {
+        "properties": {
+          "chapter_id": {
+            "title": "Chapter Id",
+            "type": "string"
+          },
+          "pack_id": {
+            "title": "Pack Id",
+            "type": "string"
+          },
+          "pack_version": {
+            "title": "Pack Version",
+            "type": "integer"
+          },
+          "read_at": {
+            "format": "date-time",
+            "title": "Read At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pack_id",
+          "pack_version",
+          "chapter_id",
+          "read_at"
+        ],
+        "title": "ChapterReadResponse",
+        "type": "object"
+      },
       "CheckQuestion": {
         "description": "One different question on the same concept.\n\nSent with the miss rather than fetched afterwards, so the check appears the\ninstant the explanation has been read instead of after a spinner. `None` on\na ReviewItem is a real answer, not a failure: a topic with one question in\nthe bank cannot be checked, and saying so is better than asking about\nsomething else and calling it verification.",
         "properties": {
@@ -1326,6 +1407,18 @@
             "minLength": 1,
             "title": "Pack Id",
             "type": "string"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
           }
         },
         "required": [
@@ -6483,6 +6576,91 @@
           "href"
         ],
         "title": "OtherPreparationItem",
+        "type": "object"
+      },
+      "PackFollower": {
+        "description": "A Track in a Domain, as a change to the Domain's pin affects it.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "certification",
+              "skill"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "own_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Own Version"
+          },
+          "subject_id": {
+            "title": "Subject Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "subject_id",
+          "name",
+          "kind"
+        ],
+        "title": "PackFollower",
+        "type": "object"
+      },
+      "PackFollowersResponse": {
+        "description": "`GET /contexts/pack-followers`: who a change to a Domain's pin moves (§6.2).\n\n`following` moves with the Domain; `overriding` keeps its own pin and is not\naffected. The one place a Track's version changes because of another context.",
+        "properties": {
+          "domain_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Domain Version"
+          },
+          "following": {
+            "items": {
+              "$ref": "#/components/schemas/PackFollower"
+            },
+            "title": "Following",
+            "type": "array"
+          },
+          "learning_domain_id": {
+            "title": "Learning Domain Id",
+            "type": "integer"
+          },
+          "overriding": {
+            "items": {
+              "$ref": "#/components/schemas/PackFollower"
+            },
+            "title": "Overriding",
+            "type": "array"
+          },
+          "pack_id": {
+            "title": "Pack Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "learning_domain_id",
+          "pack_id",
+          "following",
+          "overriding"
+        ],
+        "title": "PackFollowersResponse",
         "type": "object"
       },
       "PlannedQuestion": {
@@ -12313,9 +12491,40 @@
             "title": "Chapter Count",
             "type": "integer"
           },
+          "domain_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Domain Name"
+          },
+          "domain_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Domain Version"
+          },
           "latest_version": {
             "title": "Latest Version",
             "type": "integer"
+          },
+          "origin": {
+            "default": "learner",
+            "enum": [
+              "migrated",
+              "learner"
+            ],
+            "title": "Origin",
+            "type": "string"
           },
           "pack_id": {
             "title": "Pack Id",
@@ -12324,6 +12533,15 @@
           "pack_version": {
             "title": "Pack Version",
             "type": "integer"
+          },
+          "source": {
+            "default": "own",
+            "enum": [
+              "own",
+              "domain"
+            ],
+            "title": "Source",
+            "type": "string"
           },
           "title": {
             "title": "Title",
@@ -12474,6 +12692,10 @@
       "SubjectDeletePreview": {
         "description": "The counts the delete confirmation lists, and the token that pins them.",
         "properties": {
+          "chapter_reads": {
+            "title": "Chapter Reads",
+            "type": "integer"
+          },
           "demonstrations": {
             "title": "Demonstrations",
             "type": "integer"
@@ -12550,6 +12772,7 @@
           "section_reads",
           "private_sections",
           "plan_sheets",
+          "chapter_reads",
           "pins",
           "learning_attempts_unlinked",
           "interview_questions_unlinked",
@@ -12584,6 +12807,10 @@
       "SubjectDeleteResult": {
         "description": "What was actually destroyed, and what was only unlinked.\n\nReturned so a surface can report the truth rather than a rehearsed sentence:\nthe same counts the preview listed, after the fact.",
         "properties": {
+          "chapter_reads": {
+            "title": "Chapter Reads",
+            "type": "integer"
+          },
           "deleted_subject_id": {
             "title": "Deleted Subject Id",
             "type": "integer"
@@ -12656,6 +12883,7 @@
           "section_reads",
           "private_sections",
           "plan_sheets",
+          "chapter_reads",
           "pins",
           "learning_attempts_unlinked",
           "interview_questions_unlinked",
@@ -14867,6 +15095,169 @@
         ]
       }
     },
+    "/api/v1/chapter-reads": {
+      "delete": {
+        "description": "Undo a mark.",
+        "operationId": "unmark_chapter_read_api_v1_chapter_reads_delete",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChapterReadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Unmark Chapter Read",
+        "tags": [
+          "Content Packs"
+        ]
+      },
+      "get": {
+        "description": "One context's chapter marks for one pack version. No context: none.",
+        "operationId": "list_chapter_reads_api_v1_chapter_reads_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "pack_id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "title": "Pack Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pack_version",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Pack Version",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "subject_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Subject Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "learning_domain_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Learning Domain Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ChapterReadResponse"
+                  },
+                  "title": "Response List Chapter Reads Api V1 Chapter Reads Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Chapter Reads",
+        "tags": [
+          "Content Packs"
+        ]
+      },
+      "put": {
+        "description": "Mark a chapter read here, in the version this context reads.",
+        "operationId": "mark_chapter_read_api_v1_chapter_reads_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChapterReadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChapterReadResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mark Chapter Read",
+        "tags": [
+          "Content Packs"
+        ]
+      }
+    },
     "/api/v1/content-packs": {
       "get": {
         "description": "Every shipped pack, for the \"start from a built-in guide\" step.",
@@ -14948,6 +15339,59 @@
           }
         },
         "summary": "Get Content Pack",
+        "tags": [
+          "Content Packs"
+        ]
+      }
+    },
+    "/api/v1/contexts/pack-followers": {
+      "get": {
+        "description": "The upgrade dialog's lists: Tracks that move with the Domain, and Tracks\nwith their own pin that don't.",
+        "operationId": "get_pack_followers_api_v1_contexts_pack_followers_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "learning_domain_id",
+            "required": true,
+            "schema": {
+              "title": "Learning Domain Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pack_id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "title": "Pack Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackFollowersResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Pack Followers",
         "tags": [
           "Content Packs"
         ]
@@ -17881,6 +18325,208 @@
         "summary": "Source Index",
         "tags": [
           "Lakehouse Lab"
+        ]
+      }
+    },
+    "/api/v1/learning-domains/{learning_domain_id}/content-packs": {
+      "get": {
+        "description": "The packs a Domain pins. Its Tracks follow these unless they pin their own.",
+        "operationId": "list_domain_content_packs_api_v1_learning_domains__learning_domain_id__content_packs_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "learning_domain_id",
+            "required": true,
+            "schema": {
+              "title": "Learning Domain Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SubjectContentPackResponse"
+                  },
+                  "title": "Response List Domain Content Packs Api V1 Learning Domains  Learning Domain Id  Content Packs Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Domain Content Packs",
+        "tags": [
+          "Content Packs"
+        ]
+      },
+      "post": {
+        "description": "Pin a pack to a Domain, at its latest version or the one asked for.",
+        "operationId": "attach_domain_content_pack_api_v1_learning_domains__learning_domain_id__content_packs_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "learning_domain_id",
+            "required": true,
+            "schema": {
+              "title": "Learning Domain Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContentPackAttachRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubjectContentPackResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Attach Domain Content Pack",
+        "tags": [
+          "Content Packs"
+        ]
+      }
+    },
+    "/api/v1/learning-domains/{learning_domain_id}/content-packs/{pack_id}": {
+      "delete": {
+        "operationId": "detach_domain_content_pack_api_v1_learning_domains__learning_domain_id__content_packs__pack_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "learning_domain_id",
+            "required": true,
+            "schema": {
+              "title": "Learning Domain Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "pack_id",
+            "required": true,
+            "schema": {
+              "title": "Pack Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Detach Domain Content Pack",
+        "tags": [
+          "Content Packs"
+        ]
+      },
+      "put": {
+        "description": "Move a Domain's pin. Following Tracks move too; read `pack-followers` first.",
+        "operationId": "upgrade_domain_content_pack_api_v1_learning_domains__learning_domain_id__content_packs__pack_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "learning_domain_id",
+            "required": true,
+            "schema": {
+              "title": "Learning Domain Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "pack_id",
+            "required": true,
+            "schema": {
+              "title": "Pack Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContentPackUpgradeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubjectContentPackResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upgrade Domain Content Pack",
+        "tags": [
+          "Content Packs"
         ]
       }
     },
@@ -24415,7 +25061,7 @@
     },
     "/api/v1/subjects/{subject_id}/content-packs": {
       "post": {
-        "description": "Attach a built-in pack to a Skill preparation, at its latest version.",
+        "description": "Attach a built-in pack to a skill Track, at its latest version or the one\nasked for. A certification is refused: it reads guides through its Domain.",
         "operationId": "attach_content_pack_api_v1_subjects__subject_id__content_packs_post",
         "parameters": [
           {

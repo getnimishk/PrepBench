@@ -139,6 +139,39 @@ export interface SubjectContentPack {
    *  when some are written (ADLS has chapters and no scenarios). */
   chapter_count?: number;
   written_scenario_count?: number;
+  /** Where this version comes from (Domains spec §6.2): the preparation's own pin,
+   *  or its Domain's. Missing in an older payload: its own. */
+  source?: 'own' | 'domain';
+  /** `migrated`: pinned before Domains; `learner`: attached since. */
+  origin?: 'migrated' | 'learner';
+  /** The Domain the preparation is in, and the version it pins, when it pins this pack. */
+  domain_name?: string | null;
+  domain_version?: number | null;
+}
+
+/** Who a change to a Domain's pin moves (`GET /contexts/pack-followers`). */
+export interface PackFollower {
+  subject_id: number;
+  name: string;
+  kind: 'certification' | 'skill';
+  /** Set for a preparation with its own pin: the version it keeps. */
+  own_version?: number | null;
+}
+
+export interface PackFollowers {
+  learning_domain_id: number;
+  pack_id: string;
+  domain_version?: number | null;
+  following: PackFollower[];
+  overriding: PackFollower[];
+}
+
+/** A built-in chapter marked "read here" (decision 21): per preparation, per pack version. */
+export interface ChapterRead {
+  pack_id: string;
+  pack_version: number;
+  chapter_id: string;
+  read_at: string;
 }
 
 /** Create payload. No `slug`: the server derives it from the name.
@@ -198,6 +231,7 @@ export interface SubjectDeleteCounts {
   section_reads: number;
   private_sections: number;
   plan_sheets: number;
+  chapter_reads: number;
   pins: number;
   learning_attempts_unlinked: number;
   interview_questions_unlinked: number;

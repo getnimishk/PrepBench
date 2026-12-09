@@ -597,3 +597,43 @@ describe('Lakehouse Lab P1-1: interview capability from saved lab questions', ()
     expect(getSubjectCapabilities(customEmpty).interview).toBe(false);
   });
 });
+describe('A certification reads its Domain\'s packs (Domains spec §6.13, decision 6)', () => {
+  const kafkaFromDomain = [{
+    pack_id: 'kafka', pack_version: 2, latest_version: 2, title: 'Apache Kafka', chapter_count: 21,
+    written_scenario_count: 18, source: 'domain', origin: 'learner', domain_name: 'Apache Kafka', domain_version: 2,
+  }] as NonNullable<Subject['content_packs']>;
+  const cert = (over: Partial<Subject>): Subject => ({
+    id: 77, name: 'My CCDAK', slug: 'my-ccdak', kind: 'certification', is_archived: false,
+    display_order: 100, has_exam_profile: true, question_count: 312, content_packs: [],
+    readiness: { state: 'needs_evaluation', mock_count: 0, recent_scores: [] } as unknown as Subject['readiness'],
+    ...over,
+  });
+
+  it('gains the guide, scenarios, lab and Interview hub from the Domain, and keeps its certification', () => {
+    const caps = getSubjectCapabilities(cert({ content_packs: kafkaFromDomain }));
+    expect(caps.studyGuide).toBe(true);
+    expect(caps.scenarios).toBe(true);
+    expect(caps.learningLab).toBe(true);
+    expect(caps.interview).toBe(true);
+    expect(caps.certification).toBe(true);
+    expect(caps.questionCount).toBe(312);
+  });
+
+  it('reads none of them standalone', () => {
+    const caps = getSubjectCapabilities(cert({}));
+    expect(caps.studyGuide).toBe(false);
+    expect(caps.scenarios).toBe(false);
+    expect(caps.learningLab).toBe(false);
+    expect(caps.interview).toBe(false);
+  });
+
+  it('the seeded CCDAK, matched by its slug, gains them the same way', () => {
+    const seeded = cert({ id: 4, slug: 'confluent-certified-developer-for-apache-kafka', content_packs: kafkaFromDomain });
+    const caps = getSubjectCapabilities(seeded);
+    expect(caps.studyGuide).toBe(true);
+    expect(caps.scenarios).toBe(true);
+    expect(caps.learningLab).toBe(true);
+    expect(caps.interview).toBe(true);
+    expect(caps.certification).toBe(true);
+  });
+});

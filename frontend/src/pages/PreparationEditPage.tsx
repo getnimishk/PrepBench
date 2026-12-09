@@ -3,7 +3,7 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import React, { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link as RouterLink, useNavigate, useParams } from 'react-router-dom';
 import {
   Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, TextField, Typography,
 } from '@mui/material';
@@ -13,6 +13,8 @@ import {
 } from '../services/api';
 import { loadFailed } from '../services/apiError';
 import { deleteSummary } from '../services/subjectDelete';
+import { guidePreviewPath } from '../services/packSource';
+import { PackVersionDialog, type PackChange } from '../components/preparation/PackVersionDialog';
 import { usePreparation } from '../context/PreparationContext';
 import type { Subject, SubjectDeletePreview, SubjectUpdate } from '../types/subject';
 import type { ContentPackSummary } from '../types/contentPack';
@@ -210,14 +212,28 @@ export const PreparationEditPage: React.FC = () => {
     if (!prep) return;
     const updated = await getSubject(prep.id);
     setPrep(updated);
+    // The chosen preparation's record carries its packs: the guide's version and the
+    // capabilities read from them follow at once, not after a reload.
+    await refresh();
   };
 
-  const attachPack = async (packId: string) => {
+  // A version change waiting for the learner's confirmation (Domains spec §6.2).
+  const [packChange, setPackChange] = useState<PackChange | null>(null);
+
+  const confirmPackChange = async () => {
+    if (!packChange) return;
+    const change = packChange;
+    if (change.kind === 'upgrade') await upgradePack(change.packId, change.toVersion);
+    else await detachPack(change.packId);
+    setPackChange(null);
+  };
+
+  const attachPack = async (packId: string, version?: number) => {
     if (!prep) return;
     setPackBusyId(packId);
     setPackError(null);
     try {
-      await attachContentPack(prep.id, packId);
+      await attachContentPack(prep.id, packId, version);
       await reloadPrep();
     } catch (e: unknown) {
       setPackError(serverDetail(e) ?? 'Could not attach that guide.');
@@ -358,7 +374,7 @@ export const PreparationEditPage: React.FC = () => {
         </Box>
       </Panel>
 
-      {!isCertification && (
+      {(!isCertification || contentPacks.length > 0) && (
         <Section>
           <Panel component="section" aria-label="Content packs" sx={{ maxWidth: 880 }}>
             <Eyebrow component="h2">Content packs</Eyebrow>
@@ -370,42 +386,92 @@ export const PreparationEditPage: React.FC = () => {
               </Note>
             )}
 
-            {contentPacks.map((cp) => (
-              <Row
-                key={cp.pack_id}
-                title={cp.title}
-                detail={
-                  cp.pack_version < cp.latest_version
-                    ? `Pinned at version ${cp.pack_version}; version ${cp.latest_version} is available.`
-                    : `Pinned at version ${cp.pack_version} (the latest).`
-                }
-                action={(
-                  <>
-                    {cp.pack_version < cp.latest_version && (
+            {contentPacks.map((cp) => {
+              const busy = packBusyId === cp.pack_id;
+              const newer = cp.pack_version < cp.latest_version;
+              if (cp.source === 'domain') {
+                // The Domain's pin, followed: changed from the Domain, never from here. A skill can
+                // keep its own version instead (an override, decision 5); a certification can't.
+                return (
+                  <Row
+                    key={cp.pack_id}
+                    title={cp.title}
+                    detail={`From ${cp.domain_name ?? 'its Domain'}: version ${cp.pack_version}. It follows the Domain's pin.`}
+                    action={!isCertification && (
                       <Button
                         variant="outlined"
                         size="small"
-                        disabled={packBusyId === cp.pack_id}
-                        onClick={() => void upgradePack(cp.pack_id, cp.latest_version)}
+                        disabled={busy}
+                        onClick={() => void attachPack(cp.pack_id, cp.pack_version)}
                       >
-                        Update to version {cp.latest_version}
+                        Keep version {cp.pack_version} here
                       </Button>
                     )}
-                    <Button
-                      variant="outlined"
-                      size="small"
-                      color="error"
-                      disabled={packBusyId === cp.pack_id}
-                      onClick={() => void detachPack(cp.pack_id)}
-                    >
-                      Detach
-                    </Button>
-                  </>
-                )}
-              />
-            ))}
+                  />
+                );
+              }
+              const overrides = cp.domain_version !== null && cp.domain_version !== undefined;
+              const detail = overrides
+                ? `Its own pin, version ${cp.pack_version}; ${cp.domain_name ?? 'its Domain'} pins version ${cp.domain_version}.`
+                : newer
+                  ? `Pinned at version ${cp.pack_version}; version ${cp.latest_version} is available.`
+                  : `Pinned at version ${cp.pack_version} (the latest).`;
+              return (
+                <Row
+                  key={cp.pack_id}
+                  title={cp.title}
+                  detail={detail}
+                  action={(
+                    <>
+                      {newer && (
+                        <Button variant="text" size="small" component={RouterLink} to={guidePreviewPath(cp.pack_id, cp.latest_version)}>
+                          Preview version {cp.latest_version}
+                        </Button>
+                      )}
+                      {newer && (
+                        <Button
+                          variant="outlined"
+                          size="small"
+                          disabled={busy}
+                          onClick={() => setPackChange({
+                            kind: 'upgrade', packId: cp.pack_id, title: cp.title,
+                            fromVersion: cp.pack_version, toVersion: cp.latest_version, contextName: prep.name,
+                          })}
+                        >
+                          Update to version {cp.latest_version}
+                        </Button>
+                      )}
+                      {overrides ? (
+                        <Button
+                          variant="outlined"
+                          size="small"
+                          disabled={busy}
+                          onClick={() => setPackChange({
+                            kind: 'follow-domain', packId: cp.pack_id, title: cp.title,
+                            fromVersion: cp.pack_version, toVersion: cp.domain_version!, contextName: prep.name,
+                            domainName: cp.domain_name,
+                          })}
+                        >
+                          Follow {cp.domain_name ?? 'the Domain'}
+                        </Button>
+                      ) : (
+                        <Button
+                          variant="outlined"
+                          size="small"
+                          color="error"
+                          disabled={busy}
+                          onClick={() => void detachPack(cp.pack_id)}
+                        >
+                          Detach
+                        </Button>
+                      )}
+                    </>
+                  )}
+                />
+              );
+            })}
 
-            {availablePacks
+            {!isCertification && availablePacks
               .filter((p) => !contentPacks.some((cp) => cp.pack_id === p.pack_id))
               .map((p) => (
                 <Row
@@ -425,6 +491,12 @@ export const PreparationEditPage: React.FC = () => {
                 />
               ))}
           </Panel>
+          <PackVersionDialog
+            change={packChange}
+            busy={packChange !== null && packBusyId === packChange.packId}
+            onCancel={() => setPackChange(null)}
+            onConfirm={() => void confirmPackChange()}
+          />
         </Section>
       )}
 

@@ -186,14 +186,14 @@ def test_a_double_attached_pack_is_already_attached_not_a_500(db, monkeypatch):
     attached = client.post(f"/api/v1/subjects/{subject_id}/content-packs", json={"pack_id": "adf"})
     assert attached.status_code == 201, attached.text
 
-    real = content_pack_service._attached
+    real = content_pack_service._pin_of
     calls = {"n": 0}
 
     def misses_once(*args, **kwargs):
         calls["n"] += 1
         return None if calls["n"] == 1 else real(*args, **kwargs)
 
-    monkeypatch.setattr(content_pack_service, "_attached", misses_once)
+    monkeypatch.setattr(content_pack_service, "_pin_of", misses_once)
     with pytest.raises(ConflictException, match="already has"):
         content_pack_service.attach(db, subject_id, "adf")
     assert db.query(ContextPackPin).filter_by(subject_id=subject_id, pack_id="adf").count() == 1
