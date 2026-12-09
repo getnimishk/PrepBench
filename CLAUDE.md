@@ -67,7 +67,7 @@ The recommendation was 2 plus 5. The riskiest open question is whether the learn
 they study, or only to *find* the guide quickly from it (then 5 or 6 alone may do). **The learner decided: no change for
 now.** Don't build any of these, and don't reopen D1, until the learner asks.
 
-**Domains (Learning Areas), approved 2026-12-08; phases A and B built, no Domain on screen yet.** The learner asked for Domains, a grouping of Tracks
+**Domains (Learning Areas), approved 2026-12-08; phases A, B and C built, no Domain on screen yet.** The learner asked for Domains, a grouping of Tracks
 (today's preparations) that is a learning context of its own. `docs/product/learning-areas-scope-and-roadmaps.md` §0 is the frozen
 decision register (decisions 1-22). `docs/product/domains-architecture-spec-v1.md` is the approved specification (Gates 2
 and 3): schema, migration and recovery, API, tests and phases A-E, one PR each. When Domains ship, its decision 6 replaces D1
@@ -118,6 +118,20 @@ under the marker `domains_pins_v1`, then the roadmaps under `domains_m3_v1` (aft
   `DELETE` needs `confirm_name`, the exact name, or it is a 409; the dialog offers Retire instead.
 - A plan sheet belongs to one enrolment (`roadmap_resources.enrolment_id`, enforced by triggers) and only its
   preparation sees it. Imported with no preparation, plan sheets become reference sheets.
+
+**Phase C (2026-12-09): packs per context, chapter marks, version preview** (spec §12.3). The code follows decision 6
+now; a learner sees the Domain side only from phase D, when a preparation can join a Domain, so D1 still describes what
+they can do today.
+- One rule gives the packs a context reads: `content_pack_service.effective_pins` (a skill's own pin, else its Domain's;
+  a certification only its Domain's; no context none). A preparation's `content_packs` are its effective packs, each with
+  `source`, `origin`, `domain_name` and `domain_version`, so capabilities, guides, scenarios, labs and the roadmap's
+  chapter links all read them. Never read `context_pack_pins` by hand for "what does this preparation read".
+- Domains pin packs (`/learning-domains/{id}/content-packs`); `GET /contexts/pack-followers` lists who moves with a
+  Domain's upgrade and who keeps an own pin. A certification attaching a pack is a 400.
+- Every pack upgrade asks first (`PackVersionDialog`), with a read-only preview (`?preview=<n>` on a guide or chapter:
+  nothing recorded, no mark, no practice links).
+- "Mark read here" on a chapter writes `chapter_reads`, per preparation and pack version: activity, never evidence,
+  never a topic's status. Deleting a preparation lists and deletes its marks.
 
 **The learning journey (roadmap → topic → guide → practice → demonstration), 2026-10-28.** One rule names
 the next topic everywhere -- Home (skill tracks), the roadmap panel and phase rows, a finished topic's

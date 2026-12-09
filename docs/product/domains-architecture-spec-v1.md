@@ -1037,6 +1037,58 @@ sheets per enrolment. With it, phase B is complete. It replaces part 1's interim
   existing plan sheet to its roadmap's enrolment, a copy to each when there are several, and makes it a
   reference sheet when there are none. Deleting a Track lists and deletes its plan sheets.
 
+### 12.3 Phase C as built (2026-12-09)
+
+Phase C is C1 (effective packs, overrides, the followers lists, the certification refusal), C2
+(`chapter_reads`) and C3 (version preview), in one PR. No data step: the table is new and nothing is
+migrated.
+
+- **[Fact] Effective packs, one rule.** `content_pack_service.effective_pins(db, ctx)`: a Domain reads its
+  own pins; a skill Track its own pin of a pack, else its Domain's; a certification only its Domain's (a
+  pin row of its own is never read); no context nothing. A tombstoned Domain's pins are never read.
+  Every reader goes through it: a Track's `content_packs` (so capabilities, guides, scenarios and labs),
+  the roadmap's topic → chapter link (§6.3) and chapter marks. `Context.effective_packs()` (§5) lives
+  here rather than on the resolver.
+- **[Fact] The source on every pack.** `SubjectContentPackResponse` gains `source` (`own` | `domain`),
+  `origin` (`migrated` | `learner`), `domain_name` and `domain_version` (the Domain's version when it pins
+  the pack: an own pin with one is an override). The guide, chapter and alignment views show it as
+  "Version: from Azure · v2", "own pin v2 (Domain: v3)", "v2 · kept from before Domains" or "v2"
+  (`services/packSource.ts`).
+- **[Fact] Pins on Domains.** `GET/POST /learning-domains/{id}/content-packs`,
+  `PUT/DELETE .../{pack_id}`, and `GET /contexts/pack-followers` (who follows, who overrides with which
+  version). A tombstoned Domain's pins are 409 to change. `POST /subjects/{id}/content-packs` and the
+  Domain route take an optional `version`, so a Track can keep a version while its Domain moves on.
+  A certification is refused with 400 ("reads guides through its Domain").
+- **[Design] Overrides are made by keeping a version.** A Track that follows its Domain's pin shows it
+  read-only, with **Keep version N here** (a skill only): that pins the same version as its own. Its own
+  pin then reads "Its own pin, version 1; Azure pins version 3", and **Follow Azure** removes it after a
+  dialog naming the version it follows next. A Domain's pin can't be upgraded or detached from a Track
+  (404, as an unknown link).
+- **[Fact] The version dialog.** `PackVersionDialog` confirms every upgrade (a Track's own pin was one
+  click before): scenario checks start fresh, older attempts and lab runs stay readable as history,
+  chapter marks are per version, with a link to preview first. Given the followers lists it names who
+  moves and who keeps their own pin. The Domain pin screen that passes them arrives in phase D; the
+  component and its tests are here.
+- **[Fact] Chapter marks.** `chapter_reads` as §4.2 (CHECK one context, a partial unique index per side,
+  CASCADE). `GET /chapter-reads` (one context and version; none with no context), `PUT` (mark) and
+  `DELETE` (undo), with the `IntegrityError` pattern. A mark needs a context (400), a pack the context
+  reads at exactly that version (400) and a real chapter (404); a tombstoned Domain is 409. The chapter
+  page offers **Mark read here** / Undo and says a mark completes no topic; the guide's chapter list shows
+  "Read here". Deleting a Track lists and deletes its marks (`chapter_reads` in the delete preview).
+- **[Fact] Preview.** `?preview=<n>` on a guide or chapter reads that version read-only: a note says
+  nothing is recorded, there is no mark, no practice or lab link, and previous/next keep the preview.
+  The preparation settings offer **Preview version N** beside an update. A preview of the version
+  already read is just reading it.
+- **[Design] Not yet: the standalone certification notice.** "Add it to a Domain to read a guide" (§6.2)
+  waits for phase D, when a learner can add one to a Domain. Until then a certification's settings show
+  its Domain's packs read-only, and nothing to attach.
+- **[Fact] Tests.** `test_domains_packs.py` holds tests 11 and 13, the chapter half of test 10, the
+  followers lists, Domain pins, the tombstone, the roadmap link through a Domain's pin, marks per context
+  and version, the concurrent mark and the Track delete. The Phase 8 matrix gains chapter reads and pins
+  (§10.2). Frontend: capabilities for a certification with its Domain's packs (and standalone), the
+  source labels, the dialog's lists, marks and preview on both guide pages, and an e2e in
+  `guides.spec.ts`.
+
 ---
 
 ## 13. Open items

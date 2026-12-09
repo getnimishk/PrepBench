@@ -325,3 +325,61 @@ def test_a_domains_pin_is_never_a_preparations(world, domain_world):
     for label, prep in world["preps"].items():
         packs = {p["pack_id"] for p in client.get(f"/api/v1/subjects/{prep['id']}").json()["content_packs"]}
         assert "kafka" not in packs, label
+
+
+# ---- phase C: chapter reads and pins (§10.2) -----------------------------------------
+
+
+PACKED = [label for label, (_, pack, _) in KINDS.items() if pack]
+
+
+@pytest.fixture(scope="module")
+def chapter_world(world, domain_world):
+    """Each Track with a pack marks a different chapter read; the Domain marks one of its own."""
+    from app.content import packs as pack_store
+    from app.models.chapter_read import ChapterRead
+    from tests.conftest import TestingSessionLocal
+
+    own = {}
+    for i, label in enumerate(PACKED):
+        pack_id = KINDS[label][1]
+        version = pack_store.latest(pack_id).version
+        chapter = pack_store.get(pack_id, version).chapters[i].id
+        res = client.put("/api/v1/chapter-reads", json={
+            "subject_id": world["preps"][label]["id"], "pack_id": pack_id, "pack_version": version, "chapter_id": chapter,
+        })
+        assert res.status_code == 200, res.text
+        own[label] = (pack_id, version, chapter)
+    db = TestingSessionLocal()
+    try:
+        db.add(ChapterRead(learning_domain_id=domain_world["domain_id"], pack_id="adf",
+                           pack_version=pack_store.latest("adf").version, chapter_id="domain-only"))
+        db.commit()
+    finally:
+        db.close()
+    return own
+
+
+def _chapter_reads(pack_id, version, **ctx):
+    res = client.get("/api/v1/chapter-reads", params={"pack_id": pack_id, "pack_version": version, **ctx})
+    assert res.status_code == 200, res.text
+    return {r["chapter_id"] for r in res.json()}
+
+
+@pytest.mark.parametrize("reader", PACKED)
+def test_a_track_sees_only_its_own_chapter_reads(world, chapter_world, reader):
+    for owner, (pack_id, version, chapter) in chapter_world.items():
+        seen = _chapter_reads(pack_id, version, subject_id=world["preps"][reader]["id"])
+        assert (chapter in seen) == (owner == reader), (owner, reader)
+        assert "domain-only" not in seen
+
+
+def test_no_context_and_the_domain_see_no_tracks_chapter_reads(world, domain_world, chapter_world):
+    for pack_id, version, chapter in chapter_world.values():
+        assert _chapter_reads(pack_id, version) == set()
+        assert chapter not in _chapter_reads(pack_id, version, learning_domain_id=domain_world["domain_id"])
+
+
+def test_a_tracks_pin_is_never_its_domains(world, domain_world):
+    listed = client.get(f"/api/v1/learning-domains/{domain_world['domain_id']}/content-packs").json()
+    assert [p["pack_id"] for p in listed] == ["kafka"]

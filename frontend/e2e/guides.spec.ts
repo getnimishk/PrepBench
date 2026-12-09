@@ -54,3 +54,44 @@ test('a guide chapter shows the latest version and says so, for a preparation th
   await expect(page.getByText(`Not attached to ${prep.name}`, { exact: false })).toBeVisible();
   await expect(page.getByRole('heading', { name: /1 · Introduction to Azure Data Factory/ })).toBeVisible();
 });
+
+test('a chapter is marked read in the version read, a newer version is previewed read-only, and an update asks first', async ({ page, request }) => {
+  // Domains spec §6.2, decisions 20 and 21.
+  const name = `Guides Versions ${Date.now().toString(36)}`;
+  const created = await request.post('/api/v1/subjects', { data: { name, kind: 'skill' } });
+  expect(created.status(), await created.text()).toBe(201);
+  const prep = await created.json();
+  const pinned = await request.post(`/api/v1/subjects/${prep.id}/content-packs`, { data: { pack_id: 'adf', version: 2 } });
+  expect(pinned.status(), await pinned.text()).toBe(201);
+
+  await page.goto('/');
+  await pickPreparation(page, name);
+  await page.goto('/learn/guides/adf/what-it-is');
+  await expect(page.getByText('Version: v2')).toBeVisible();
+  await page.getByRole('button', { name: 'Mark read here' }).click();
+  await expect(page.getByText('Read here', { exact: true })).toBeVisible();
+  await page.goto('/learn/guides/adf');
+  await expect(page.getByText('Read here', { exact: true })).toHaveCount(1);
+
+  // Preview version 3 from the preparation's settings: read-only, nothing to record.
+  await page.goto(`/preparations/${prep.id}/edit`);
+  await page.getByRole('link', { name: 'Preview version 3' }).click();
+  await expect(page).toHaveURL('/learn/guides/adf?preview=3');
+  await expect(page.getByText(/Preview of version 3, read-only/)).toBeVisible();
+  await expect(page.getByText('Read here', { exact: true })).toHaveCount(0);
+  await page.getByRole('link', { name: /Read chapter 1:/ }).click();
+  await expect(page).toHaveURL('/learn/guides/adf/what-it-is?preview=3');
+  await expect(page.getByRole('heading', { name: /1 · / })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Mark read here' })).toHaveCount(0);
+
+  // The update asks first; afterwards version 3's chapters are unread, and version 2's mark is history.
+  await page.goto(`/preparations/${prep.id}/edit`);
+  await page.getByRole('button', { name: 'Update to version 3' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Update Azure Data Factory to version 3?' });
+  await expect(dialog.getByText(/Scenario checks start fresh under version 3/)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Update to version 3' }).click();
+  await expect(page.getByText('Pinned at version 3 (the latest).')).toBeVisible();
+  await page.goto('/learn/guides/adf');
+  await expect(page.getByText('Version: v3')).toBeVisible();
+  await expect(page.getByText('Read here', { exact: true })).toHaveCount(0);
+});

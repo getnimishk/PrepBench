@@ -5,9 +5,10 @@
 import React, { useEffect, useState } from 'react';
 import { Link as RouterLink, useParams, useSearchParams } from 'react-router-dom';
 import {
-  Box, Button, Tab, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tabs,
+  Alert, Box, Button, Tab, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tabs,
 } from '@mui/material';
-import { getContentPack } from '../services/api';
+import { getChapterReads, getContentPack, markChapterRead, unmarkChapterRead } from '../services/api';
+import { packSourceLabel, readPreviewVersion, withPreview } from '../services/packSource';
 import { apiErrorMessage } from '../services/apiError';
 import { usePreparation } from '../context/PreparationContext';
 import { guideChapterPath, readTopicContext } from '../services/topicContext';
@@ -18,7 +19,7 @@ import { DATABRICKS_LAB } from '../services/databricksLab/lab';
 import type { ContentPackDetail } from '../types/contentPack';
 import { Explanation } from '../components/common/Explanation';
 import { ErrorState, LoadingState } from '../components/common/States';
-import { Actions, Detail, Good, Note, PageHead, Panel, PanelHead, Section } from '../components/ui/primitives';
+import { Actions, Detail, Good, Note, PageHead, Panel, PanelHead, Pill, Section } from '../components/ui/primitives';
 
 const ALIGNMENT_HEADING = 'Roadmap alignment';
 
@@ -28,6 +29,12 @@ const ALIGNMENT_HEADING = 'Roadmap alignment';
  * A chapter links to the Learning Lab scenarios that practise it: the ones
  * written for this chapter, and any the pack names in its practice links.
  * Only written scenarios are linked -- a planned one can't be opened.
+ *
+ * "Mark read here" records the chapter as read in the active preparation, in the
+ * version it reads (decision 21): another preparation, or another version, shows
+ * it unread. A mark is activity, never evidence, and never changes a topic.
+ * Under `?preview=<n>` (decision 20) nothing is recorded and nothing that records
+ * is offered: no mark, no practice links.
  */
 export const GuideChapterPage: React.FC = () => {
   const { packId, chapterId } = useParams<{ packId: string; chapterId: string }>();
@@ -35,7 +42,14 @@ export const GuideChapterPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   // The topic this chapter was opened from, if any; carried through previous/next.
   const topicContext = readTopicContext(searchParams);
-  const linkedVersion = selected?.content_packs?.find((cp) => cp.pack_id === packId)?.pack_version ?? null;
+  const reads = selected?.content_packs?.find((cp) => cp.pack_id === packId) ?? null;
+  const linkedVersion = reads?.pack_version ?? null;
+  const asked = readPreviewVersion(searchParams);
+  const preview = asked !== null && asked !== linkedVersion ? asked : null;
+  const shownVersion = preview ?? linkedVersion;
+  const subjectId = selected?.id ?? null;
+  // A mark is possible only in a preparation that reads this guide, at the version it reads.
+  const canMark = preview === null && linkedVersion !== null && subjectId !== null;
 
   const [pack, setPack] = useState<ContentPackDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -68,11 +82,42 @@ export const GuideChapterPage: React.FC = () => {
     let cancelled = false;
     setPack(null);
     setError(null);
-    getContentPack(packId, linkedVersion ?? undefined)
+    getContentPack(packId, shownVersion ?? undefined)
       .then((result) => { if (!cancelled) setPack(result); })
       .catch((err) => { if (!cancelled) setError(apiErrorMessage(err, '')); });
     return () => { cancelled = true; };
-  }, [packId, linkedVersion, attempt]);
+  }, [packId, shownVersion, attempt]);
+
+  // Whether this chapter is marked read here: null while unknown. Only the latest
+  // request's answer is applied (a slow answer for the last chapter or preparation is dropped).
+  const [isRead, setIsRead] = useState<boolean | null>(null);
+  const [markBusy, setMarkBusy] = useState(false);
+  const [markError, setMarkError] = useState<string | null>(null);
+  useEffect(() => {
+    setIsRead(null);
+    setMarkError(null);
+    if (!packId || !chapterId || !canMark || linkedVersion === null || subjectId === null) return undefined;
+    let cancelled = false;
+    getChapterReads(subjectId, packId, linkedVersion)
+      .then((rows) => { if (!cancelled) setIsRead(rows.some((r) => r.chapter_id === chapterId)); })
+      .catch(() => { /* unknown: offer nothing rather than guess */ });
+    return () => { cancelled = true; };
+  }, [packId, chapterId, canMark, linkedVersion, subjectId]);
+
+  const toggleRead = async () => {
+    if (!packId || !chapterId || linkedVersion === null || subjectId === null || isRead === null) return;
+    setMarkBusy(true);
+    setMarkError(null);
+    try {
+      if (isRead) await unmarkChapterRead(subjectId, packId, linkedVersion, chapterId);
+      else await markChapterRead(subjectId, packId, linkedVersion, chapterId);
+      setIsRead(!isRead);
+    } catch (err) {
+      setMarkError(apiErrorMessage(err, 'Could not save the mark. Nothing changed.'));
+    } finally {
+      setMarkBusy(false);
+    }
+  };
 
   if (error !== null) {
     return (
@@ -133,7 +178,7 @@ export const GuideChapterPage: React.FC = () => {
         eyebrow={<RouterLink to={`/learn/guides/${pack.pack_id}`} style={{ color: 'inherit' }}>{pack.title}</RouterLink>}
         title={`${index + 1} · ${chapter.title}`}
         sub={chapter.summary}
-        actions={practice.length > 0 && (
+        actions={preview === null && practice.length > 0 && (
           <Button variant="contained" color="ink" component={RouterLink} to={scenarioPath(practice[0].id)}>Practise this</Button>
         )}
       />
@@ -142,7 +187,18 @@ export const GuideChapterPage: React.FC = () => {
         <ChapterTopicContext packId={packId} chapterId={chapterId} context={topicContext} sectionAnchors={sectionAnchors} onOpenSection={openSection} />
       )}
 
-      {linkedVersion === null && (
+      {preview !== null && (
+        <Note sx={{ mb: '16px' }}>
+          Preview of version {pack.version}, read-only. Nothing is recorded while you preview: no chapter marks, no attempts.
+          {reads && <> {selected?.name} reads {packSourceLabel(reads)}.</>}
+        </Note>
+      )}
+
+      {preview === null && reads && (
+        <Detail sx={{ mb: '16px' }}>Version: {packSourceLabel(reads)}</Detail>
+      )}
+
+      {preview === null && linkedVersion === null && (
         <Note sx={{ mb: '16px' }}>
           {selected
             ? `Not attached to ${selected.name} — attach it to keep your place. Showing version ${pack.version} (the latest).`
@@ -206,7 +262,21 @@ export const GuideChapterPage: React.FC = () => {
       </Box>
 
       <Section>
-        {practice.length > 0 && (
+        {canMark && isRead !== null && (
+          <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px', mb: '14px' }}>
+            {isRead ? (
+              <>
+                <Pill tone="success">Read here</Pill>
+                <Button variant="text" size="small" disabled={markBusy} onClick={() => void toggleRead()}>Undo</Button>
+              </>
+            ) : (
+              <Button variant="outlined" size="small" disabled={markBusy} onClick={() => void toggleRead()}>Mark read here</Button>
+            )}
+            <Detail>A note for you only: marking a chapter read doesn&apos;t complete a topic.</Detail>
+          </Box>
+        )}
+        {markError && <Alert severity="error" sx={{ mb: '14px' }}>{markError}</Alert>}
+        {preview === null && practice.length > 0 && (
           <Good sx={{ mb: '14px' }}>
             Practise it in the Learning Lab:{' '}
             {practice.map((s, i) => (
@@ -217,7 +287,7 @@ export const GuideChapterPage: React.FC = () => {
             ))}.
           </Good>
         )}
-        {experiments.length > 0 && (
+        {preview === null && experiments.length > 0 && (
           <Good sx={{ mb: '14px' }}>
             Explore it in the {lab?.name}:{' '}
             {experiments.map((e, i) => (
@@ -229,9 +299,9 @@ export const GuideChapterPage: React.FC = () => {
           </Good>
         )}
         <Actions>
-          {prev && <Button variant="outlined" component={RouterLink} to={guideChapterPath(pack.pack_id, prev.id, topicContext)}>Previous: {prev.title}</Button>}
-          {next && <Button variant="outlined" component={RouterLink} to={guideChapterPath(pack.pack_id, next.id, topicContext)}>Next: {next.title}</Button>}
-          <Button variant="text" component={RouterLink} to={`/learn/guides/${pack.pack_id}`}>All chapters</Button>
+          {prev && <Button variant="outlined" component={RouterLink} to={withPreview(guideChapterPath(pack.pack_id, prev.id, topicContext), preview)}>Previous: {prev.title}</Button>}
+          {next && <Button variant="outlined" component={RouterLink} to={withPreview(guideChapterPath(pack.pack_id, next.id, topicContext), preview)}>Next: {next.title}</Button>}
+          <Button variant="text" component={RouterLink} to={withPreview(`/learn/guides/${pack.pack_id}`, preview)}>All chapters</Button>
         </Actions>
         <Detail sx={{ mt: '8px' }}>Source: {pack.docs_url}</Detail>
       </Section>

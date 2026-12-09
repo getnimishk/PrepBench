@@ -37,6 +37,7 @@ from app.models.llm_config import LLMProviderConfig, LLMTaskBinding
 from app.models.learning_attempt import LearningAttempt
 from app.models.learning_domain import LearningDomain
 from app.models.context_pack_pin import ContextPackPin
+from app.models.chapter_read import ChapterRead
 from app.models.schema_migration import SchemaMigration
 from app.models.role import Role, RoleDiagnosticAttempt, RoleRequirement
 from app.models.lab_journal_entry import LabJournalEntry
@@ -85,6 +86,7 @@ __all__ = [
     "LearningAttempt",
     "LearningDomain",
     "ContextPackPin",
+    "ChapterRead",
     "SchemaMigration",
     "Role",
     "RoleRequirement",

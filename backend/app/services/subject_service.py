@@ -35,6 +35,7 @@ from app.models.exam_session import ExamSession
 from app.models.interview_question import InterviewQuestion
 from app.models.learning_attempt import LearningAttempt
 from app.models.role import RoleRequirement
+from app.models.chapter_read import ChapterRead
 from app.models.context_pack_pin import ContextPackPin
 from app.models.question import Question
 from app.models.roadmap import (
@@ -265,6 +266,7 @@ class SubjectService:
             section_reads=on_enrolments(SectionRead),
             private_sections=on_enrolments(TopicGuideSection),
             plan_sheets=on_enrolments(RoadmapResource),
+            chapter_reads=self.db.query(ChapterRead).filter(ChapterRead.subject_id == subject.id).count(),
             pins=self.db.query(ContextPackPin).filter(ContextPackPin.subject_id == subject.id).count(),
             learning_attempts_unlinked=self.db.query(LearningAttempt).filter(
                 LearningAttempt.subject_id == subject.id
@@ -307,7 +309,7 @@ class SubjectService:
              `roadmap_enrolments.subject_id` is RESTRICT, so a delete that skipped
              this would fail rather than lose progress silently;
           3. its learning attempts, role requirements and Say-it answers unlinked;
-          4. the preparation (its pins and roadmap associations go with it).
+          4. the preparation (its pins, chapter reads and roadmap associations go with it).
         Roadmap definitions, shared sections and reference sheets are never
         deleted, and other contexts' enrolments are untouched.
         """

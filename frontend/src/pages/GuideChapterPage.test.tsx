@@ -9,10 +9,16 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { GuideChapterPage } from './GuideChapterPage';
 
-const api = { getContentPack: vi.fn(), getRoadmap: vi.fn() };
+const api = {
+  getContentPack: vi.fn(), getRoadmap: vi.fn(),
+  getChapterReads: vi.fn(), markChapterRead: vi.fn(), unmarkChapterRead: vi.fn(),
+};
 vi.mock('../services/api', () => ({
   getContentPack: (...a: any[]) => api.getContentPack(...a),
   getRoadmap: (...a: any[]) => api.getRoadmap(...a),
+  getChapterReads: (...a: any[]) => api.getChapterReads(...a),
+  markChapterRead: (...a: any[]) => api.markChapterRead(...a),
+  unmarkChapterRead: (...a: any[]) => api.unmarkChapterRead(...a),
 }));
 
 let selected: any = null;
@@ -59,6 +65,9 @@ const renderPage = (path: string) => render(
 beforeEach(() => {
   api.getContentPack.mockReset().mockResolvedValue(PACK);
   api.getRoadmap.mockReset().mockResolvedValue(ROADMAP);
+  api.getChapterReads.mockReset().mockResolvedValue([]);
+  api.markChapterRead.mockReset().mockResolvedValue({});
+  api.unmarkChapterRead.mockReset().mockResolvedValue(undefined);
   selected = null;
 });
 
@@ -182,6 +191,16 @@ describe('GuideChapterPage: practising a chapter', () => {
   it('shows no practice at all for a chapter nothing practises', async () => {
     renderPage('/learn/guides/adf/what-it-is');
     expect(await screen.findByRole('heading', { name: /1 · What it is/ })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Practise this' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Practise it in the Learning Lab/)).not.toBeInTheDocument();
+  });
+
+  it('offers no practice while previewing another version: a preview records nothing', async () => {
+    selected = { id: 1, name: 'Audit Skill', content_packs: [{ pack_id: 'adf', pack_version: 1, latest_version: 2, title: 'Azure Data Factory' }] };
+    api.getContentPack.mockResolvedValue(withScenarios);
+    renderPage('/learn/guides/adf/what-it-is?preview=2');
+
+    expect(await screen.findByText(/Preview of version 2, read-only/)).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Practise this' })).not.toBeInTheDocument();
     expect(screen.queryByText(/Practise it in the Learning Lab/)).not.toBeInTheDocument();
   });
@@ -319,9 +338,73 @@ describe('GuideChapterPage: roadmap topic context', () => {
     expect(screen.queryByRole('navigation', { name: 'Roadmap topic' })).not.toBeInTheDocument();
   });
 
-  it('only reads: the chapter page has no way to write progress or mastery', async () => {
+  it('writes no progress or mastery: its only write is a chapter read mark', async () => {
     renderPage(`${CHAPTER}?roadmap=7&topic=12`);
     await strip();
-    expect(Object.keys(api).sort()).toEqual(['getContentPack', 'getRoadmap']);
+    expect(Object.keys(api).sort()).toEqual(['getChapterReads', 'getContentPack', 'getRoadmap', 'markChapterRead', 'unmarkChapterRead']);
+  });
+});
+
+describe('GuideChapterPage: mark read here (decision 21) and preview (decision 20)', () => {
+  const CHAPTER = '/learn/guides/adf/what-it-is';
+  const reading = (extra: Record<string, unknown> = {}) => ({
+    id: 1, name: 'Audit Skill',
+    content_packs: [{ pack_id: 'adf', pack_version: 2, latest_version: 3, title: 'Azure Data Factory', ...extra }],
+  });
+
+  it('marks the chapter read in this preparation, at the version it reads, and undoes it', async () => {
+    selected = reading();
+    renderPage(CHAPTER);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Mark read here' }));
+    expect(api.markChapterRead).toHaveBeenCalledWith(1, 'adf', 2, 'what-it-is');
+    expect(await screen.findByText('Read here')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(api.unmarkChapterRead).toHaveBeenCalledWith(1, 'adf', 2, 'what-it-is');
+    expect(await screen.findByRole('button', { name: 'Mark read here' })).toBeInTheDocument();
+  });
+
+  it('shows a chapter already marked here as read, and says a mark completes no topic', async () => {
+    selected = reading();
+    api.getChapterReads.mockResolvedValue([{ pack_id: 'adf', pack_version: 2, chapter_id: 'what-it-is', read_at: '2026-12-09T10:00:00' }]);
+    renderPage(CHAPTER);
+    expect(await screen.findByText('Read here')).toBeInTheDocument();
+    expect(screen.getByText(/doesn.t complete a topic/)).toBeInTheDocument();
+    expect(api.getChapterReads).toHaveBeenCalledWith(1, 'adf', 2);
+  });
+
+  it('keeps the chapter unmarked and says so when the mark cannot be saved', async () => {
+    selected = reading();
+    api.markChapterRead.mockRejectedValue(new Error('offline'));
+    renderPage(CHAPTER);
+    await userEvent.click(await screen.findByRole('button', { name: 'Mark read here' }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Mark read here' })).toBeInTheDocument();
+  });
+
+  it('offers no mark with no preparation chosen, or one that does not read this guide', async () => {
+    renderPage(CHAPTER);
+    expect(await screen.findByText(/No preparation selected/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Mark read here' })).not.toBeInTheDocument();
+    expect(api.getChapterReads).not.toHaveBeenCalled();
+  });
+
+  it('names a version followed from a Domain', async () => {
+    selected = reading({ source: 'domain', domain_name: 'Azure', domain_version: 2 });
+    renderPage(CHAPTER);
+    expect(await screen.findByText('Version: from Azure · v2')).toBeInTheDocument();
+  });
+
+  it('previews another version with no mark, and keeps previous and next in the preview', async () => {
+    selected = reading();
+    renderPage(`${CHAPTER}?preview=3`);
+    expect(await screen.findByText(/Preview of version 2, read-only/)).toBeInTheDocument();
+    expect(api.getContentPack).toHaveBeenCalledWith('adf', 3);
+    expect(screen.queryByRole('button', { name: 'Mark read here' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Next: Building blocks/ })).toHaveAttribute(
+      'href', '/learn/guides/adf/building-blocks?preview=3',
+    );
+    expect(api.getChapterReads).not.toHaveBeenCalled();
   });
 });

@@ -11,7 +11,7 @@ import { PreparationEditPage } from './PreparationEditPage';
 
 const api = {
   getSubject: vi.fn(), getSubjectDeletePreview: vi.fn(), deleteSubject: vi.fn(), archiveSubject: vi.fn(),
-  getContentPacks: vi.fn(),
+  getContentPacks: vi.fn(), attachContentPack: vi.fn(), detachContentPack: vi.fn(), upgradeContentPack: vi.fn(),
 };
 vi.mock('../services/api', () => ({
   getSubject: (...a: any[]) => api.getSubject(...a),
@@ -19,7 +19,10 @@ vi.mock('../services/api', () => ({
   deleteSubject: (...a: any[]) => api.deleteSubject(...a),
   archiveSubject: (...a: any[]) => api.archiveSubject(...a),
   getContentPacks: (...a: any[]) => api.getContentPacks(...a),
-  updateSubject: vi.fn(), attachContentPack: vi.fn(), detachContentPack: vi.fn(), upgradeContentPack: vi.fn(),
+  attachContentPack: (...a: any[]) => api.attachContentPack(...a),
+  detachContentPack: (...a: any[]) => api.detachContentPack(...a),
+  upgradeContentPack: (...a: any[]) => api.upgradeContentPack(...a),
+  updateSubject: vi.fn(),
 }));
 
 const refresh = vi.fn();
@@ -35,7 +38,7 @@ const ADF = {
 
 const counts = (over: object = {}) => ({
   questions: 0, exam_sessions: 0, enrolments_active: 1, enrolments_archived: 1, topics_in_progress: 2,
-  topics_completed: 1, demonstrations: 1, section_reads: 0, private_sections: 15, pins: 1,
+  topics_completed: 1, demonstrations: 1, section_reads: 0, private_sections: 15, chapter_reads: 0, pins: 1,
   learning_attempts_unlinked: 4, interview_questions_unlinked: 0, ...over,
 });
 const preview = (token: string, over: object = {}) => ({ ...counts(over), subject_id: 6, subject_name: 'ADF', preview_token: token });
@@ -119,5 +122,68 @@ describe('PreparationEditPage: deleting a preparation (Domains spec §6.6)', () 
     await user.click(within(dialog).getByRole('button', { name: 'Archive instead' }));
     await waitFor(() => expect(api.archiveSubject).toHaveBeenCalledWith(6, true));
     expect(api.deleteSubject).not.toHaveBeenCalled();
+  });
+});
+
+describe('PreparationEditPage: guide versions (Domains spec §6.2)', () => {
+  const pack = (extra: object = {}) => ({
+    pack_id: 'adf', pack_version: 2, latest_version: 3, title: 'Azure Data Factory', chapter_count: 23,
+    written_scenario_count: 18, source: 'own', origin: 'learner', domain_name: null, domain_version: null, ...extra,
+  });
+  const skill = (cp: object) => ({ ...ADF, kind: 'skill', content_packs: [cp] });
+
+  it('asks before an update, saying what starts fresh and offering a preview first', async () => {
+    api.getSubject.mockResolvedValue(skill(pack()));
+    api.upgradeContentPack.mockResolvedValue(pack({ pack_version: 3 }));
+    const user = userEvent.setup();
+    renderPage();
+
+    expect(await screen.findByRole('link', { name: 'Preview version 3' })).toHaveAttribute('href', '/learn/guides/adf?preview=3');
+    await user.click(screen.getByRole('button', { name: 'Update to version 3' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Update Azure Data Factory to version 3?' });
+    expect(within(dialog).getByText(/Scenario checks start fresh under version 3/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('link', { name: 'Preview version 3 first' })).toHaveAttribute('href', '/learn/guides/adf?preview=3');
+    expect(api.upgradeContentPack).not.toHaveBeenCalled();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Update to version 3' }));
+    await waitFor(() => expect(api.upgradeContentPack).toHaveBeenCalledWith(6, 'adf', 3));
+    // The chosen preparation's record is read again, so the guide shows version 3 at once.
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+  });
+
+  it("shows a Domain's pin as followed, and keeps that version here on request", async () => {
+    api.getSubject.mockResolvedValue(skill(pack({ source: 'domain', domain_name: 'Azure', domain_version: 2 })));
+    api.attachContentPack.mockResolvedValue(pack({ domain_name: 'Azure', domain_version: 2 }));
+    const user = userEvent.setup();
+    renderPage();
+
+    expect(await screen.findByText("From Azure: version 2. It follows the Domain's pin.")).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Detach' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Keep version 2 here' }));
+    await waitFor(() => expect(api.attachContentPack).toHaveBeenCalledWith(6, 'adf', 2));
+  });
+
+  it('drops an own pin only after saying which Domain version it follows next', async () => {
+    api.getSubject.mockResolvedValue(skill(pack({ pack_version: 1, domain_name: 'Azure', domain_version: 3 })));
+    api.detachContentPack.mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    renderPage();
+
+    expect(await screen.findByText('Its own pin, version 1; Azure pins version 3.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Follow Azure' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/reads Azure's version 3 from now on/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Follow Azure' }));
+    await waitFor(() => expect(api.detachContentPack).toHaveBeenCalledWith(6, 'adf'));
+  });
+
+  it("shows a certification's Domain guide read-only, with nothing to attach", async () => {
+    api.getSubject.mockResolvedValue({ ...ADF, content_packs: [pack({ source: 'domain', domain_name: 'Azure', domain_version: 2 })] });
+    api.getContentPacks.mockResolvedValue([{ pack_id: 'kafka', latest_version: 2, title: 'Apache Kafka', summary: 's', chapter_count: 21, scenario_count: 18, written_scenario_count: 18 }]);
+    renderPage();
+
+    expect(await screen.findByText("From Azure: version 2. It follows the Domain's pin.")).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Keep version/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Attach' })).not.toBeInTheDocument();
   });
 });
