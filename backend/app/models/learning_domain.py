@@ -42,3 +42,12 @@ class LearningDomain(Base):
     created_at = Column(DateTime, default=lambda: datetime.now(UTC).replace(tzinfo=None), nullable=False)
     # Set when tombstoned. A tombstoned Domain is read-only.
     deleted_at = Column(DateTime, nullable=True)
+
+
+def _attach_name_triggers() -> None:
+    from app.core.context_triggers import attach_statements, domain_name_triggers
+
+    attach_statements(LearningDomain.__table__, domain_name_triggers())
+
+
+_attach_name_triggers()

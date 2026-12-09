@@ -45,29 +45,14 @@ holds the start of its question's text: a product decision). (Station D's Eviden
 Certification hub's id links were fixed in #90.) Full Playwright runs here use
 `PREPBENCH_E2E_WORKERS=3`; close the learner's app first, and run one suite at a time.
 
-**Open, parked by the learner (2026-11-02): a certification has no study guide.** Packs attach only to skills (D1), and
-the Study Library lists only the chosen preparation's packs. So with **Databricks Data Engineer Associate** or
-**Professional** picked (both certifications, holding the banks), there is no guide, no scenarios and no Databricks Lab:
-those live on the **Databricks Data Platform** skill. The learner has to switch preparation to read the chapter behind
-a missed question. Kafka is split the same way (CCDAK the certification, the guide on a Kafka skill).
+**Closed by Domains (phase D part 1, 2026-12-09): a certification had no study guide.** Packs attached only to skills
+(D1), so a certification (the Databricks Associate and Professional, CCDAK) had no guide, scenarios or lab: those lived on
+a skill. The learner parked six options on 2026-11-02 and then asked for Domains, whose decision 6 replaces D1: a
+certification reads the guides its Domain pins (the learner puts it in a Domain on the Domains screen). Nothing is moved
+from code. Where this file still says "packs attach only to skills", read "a skill or a Domain; a certification reads
+its Domain's".
 
-Options brainstormed:
-1. Lift D1, so certifications attach packs too. This copies the guide into three places that can drift apart (versions,
-   progress).
-2. Link a certification to its skill. Its Study Library, scenarios and lab come from that skill: one guide, one
-   roadmap.
-3. Make certifications exam targets inside one skill preparation. The biggest change: readiness, mocks and isolation
-   are per preparation.
-4. Delete the skill and make the certification the home. Leaves the second certification with nothing.
-5. Keep the structure and add a "Read the chapter" link on each question. Questions and chapters cite the same notes
-   sections, so the mapping can mostly be derived.
-6. Group a skill and its certifications as one family in the preparation picker.
-
-The recommendation was 2 plus 5. The riskiest open question is whether the learner wants the certification to *be* where
-they study, or only to *find* the guide quickly from it (then 5 or 6 alone may do). **The learner decided: no change for
-now.** Don't build any of these, and don't reopen D1, until the learner asks.
-
-**Domains (Learning Areas), approved 2026-12-08; phases A, B and C built, no Domain on screen yet.** The learner asked for Domains, a grouping of Tracks
+**Domains (Learning Areas), approved 2026-12-08; phases A, B, C and D part 1 built; a Domain can't be picked yet.** The learner asked for Domains, a grouping of Tracks
 (today's preparations) that is a learning context of its own. `docs/product/learning-areas-scope-and-roadmaps.md` §0 is the frozen
 decision register (decisions 1-22). `docs/product/domains-architecture-spec-v1.md` is the approved specification (Gates 2
 and 3): schema, migration and recovery, API, tests and phases A-E, one PR each. When Domains ship, its decision 6 replaces D1
@@ -120,8 +105,7 @@ under the marker `domains_pins_v1`, then the roadmaps under `domains_m3_v1` (aft
   preparation sees it. Imported with no preparation, plan sheets become reference sheets.
 
 **Phase C (2026-12-09): packs per context, chapter marks, version preview** (spec §12.3). The code follows decision 6
-now; a learner sees the Domain side only from phase D, when a preparation can join a Domain, so D1 still describes what
-they can do today.
+now; from phase D part 1 a learner can put a preparation in a Domain and pin its guides there.
 - One rule gives the packs a context reads: `content_pack_service.effective_pins` (a skill's own pin, else its Domain's;
   a certification only its Domain's; no context none). A preparation's `content_packs` are its effective packs, each with
   `source`, `origin`, `domain_name` and `domain_version`, so capabilities, guides, scenarios, labs and the roadmap's
@@ -132,6 +116,16 @@ they can do today.
   nothing recorded, no mark, no practice links).
 - "Mark read here" on a chapter writes `chapter_reads`, per preparation and pack version: activity, never evidence,
   never a topic's status. Deleting a preparation lists and deletes its marks.
+
+**Phase D part 1 (2026-12-09): the Domains screen** (spec §12.4). `/domains` (from My Preparations) creates, renames and
+deletes Domains, puts preparations in them and pins their guides, through `/learning-domains` and
+`PUT /subjects/{id}/learning-domain` (`learning_domain_service.py`). A Domain's name is never a live Domain's or a
+preparation's. Leaving a Domain archives the roadmaps the preparation had only through it (Start here restores the same
+enrolment). Deleting reads `delete-preview`: with history of its own (enrolment, attempt, Say-it answer, chapter mark,
+change-log row) it becomes a read-only tombstone under "Deleted Domains", otherwise it is removed; its preparations
+become standalone with their history either way. A Domain is **not** selectable in the picker until part 2 (D1, D3-D5:
+picker, Domain Home and sidebar, Domain attempts and Say-it, Workspace and Evidence), which waits for the learner's
+go-ahead.
 
 **The learning journey (roadmap → topic → guide → practice → demonstration), 2026-10-28.** One rule names
 the next topic everywhere -- Home (skill tracks), the roadmap panel and phase rows, a finished topic's

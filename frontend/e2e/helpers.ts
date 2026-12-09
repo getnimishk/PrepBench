@@ -117,6 +117,50 @@ export async function createSkillWithPack(
   return { id: body.id, name };
 }
 
+export interface CreatedDomain {
+  id: number;
+  name: string;
+}
+
+/** A Domain through the API, holding the preparations given, with `packId` pinned when given. */
+export async function createDomain(
+  request: APIRequestContext,
+  stem: string,
+  subjectIds: number[] = [],
+  packId?: string,
+): Promise<CreatedDomain> {
+  const name = `${stem} ${tag()}`;
+  const created = await request.post('/api/v1/learning-domains', { data: { name } });
+  expect(created.status(), await created.text()).toBe(201);
+  const { id } = await created.json();
+  for (const subjectId of subjectIds) {
+    const joined = await request.put(`/api/v1/subjects/${subjectId}/learning-domain`, { data: { learning_domain_id: id } });
+    expect(joined.status(), await joined.text()).toBe(200);
+  }
+  if (packId) {
+    const pinned = await request.post(`/api/v1/learning-domains/${id}/content-packs`, { data: { pack_id: packId } });
+    expect(pinned.status(), await pinned.text()).toBe(201);
+  }
+  return { id, name };
+}
+
+/**
+ * A deleted Domain kept as a tombstone: it is given history of its own (a chapter
+ * marked read in it) before the delete, so the delete keeps it read-only.
+ */
+export async function createTombstonedDomain(request: APIRequestContext, stem: string): Promise<CreatedDomain> {
+  const domain = await createDomain(request, stem, [], 'kafka');
+  const pack = await (await request.get('/api/v1/content-packs/kafka')).json();
+  const marked = await request.put('/api/v1/chapter-reads', {
+    data: { learning_domain_id: domain.id, pack_id: 'kafka', pack_version: pack.version, chapter_id: pack.chapters[0].id },
+  });
+  expect(marked.status(), await marked.text()).toBe(200);
+  const deleted = await request.delete(`/api/v1/learning-domains/${domain.id}`);
+  expect(deleted.status(), await deleted.text()).toBe(200);
+  expect((await deleted.json()).outcome).toBe('tombstoned');
+  return domain;
+}
+
 /**
  * A role (a job the learner is preparing for) through the API, with one
  * requirement linked to `skillId` when given -- a link a learner confirmed.

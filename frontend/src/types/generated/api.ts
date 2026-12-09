@@ -1238,6 +1238,55 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/learning-domains": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Learning Domains
+         * @description Live Domains with their Tracks; with `include_deleted`, the tombstones too, last.
+         */
+        get: operations["list_learning_domains_api_v1_learning_domains_get"];
+        put?: never;
+        /**
+         * Create Learning Domain
+         * @description Create a Domain. It moves nothing: Tracks go in only when put there.
+         */
+        post: operations["create_learning_domain_api_v1_learning_domains_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/learning-domains/{learning_domain_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Learning Domain */
+        get: operations["get_learning_domain_api_v1_learning_domains__learning_domain_id__get"];
+        /**
+         * Update Learning Domain
+         * @description Rename or describe a live Domain. A tombstone is read-only (409).
+         */
+        put: operations["update_learning_domain_api_v1_learning_domains__learning_domain_id__put"];
+        post?: never;
+        /**
+         * Delete Learning Domain
+         * @description A tombstone when it has history of its own, removed when it has none.
+         */
+        delete: operations["delete_learning_domain_api_v1_learning_domains__learning_domain_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/learning-domains/{learning_domain_id}/content-packs": {
         parameters: {
             query?: never;
@@ -1278,6 +1327,26 @@ export interface paths {
         post?: never;
         /** Detach Domain Content Pack */
         delete: operations["detach_domain_content_pack_api_v1_learning_domains__learning_domain_id__content_packs__pack_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/learning-domains/{learning_domain_id}/delete-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview Learning Domain Delete
+         * @description What deleting the Domain does. Changes nothing.
+         */
+        get: operations["preview_learning_domain_delete_api_v1_learning_domains__learning_domain_id__delete_preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3070,6 +3139,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/subjects/{subject_id}/learning-domain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Subject Learning Domain
+         * @description Put a Track in a Domain, move it, or make it standalone (`null`).
+         */
+        put: operations["set_subject_learning_domain_api_v1_subjects__subject_id__learning_domain_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/subjects/{subject_id}/mocks": {
         parameters: {
             query?: never;
@@ -4579,6 +4668,22 @@ export interface components {
              */
             unreviewed_misses: number;
         };
+        /**
+         * DomainHistory
+         * @description What a Domain holds of its own. Any of it makes a delete a tombstone (decision 10).
+         */
+        DomainHistory: {
+            /** Chapter Reads */
+            chapter_reads: number;
+            /** Curriculum Changes */
+            curriculum_changes: number;
+            /** Enrolments */
+            enrolments: number;
+            /** Interview Questions */
+            interview_questions: number;
+            /** Learning Attempts */
+            learning_attempts: number;
+        };
         /** DomainMasteryItem */
         DomainMasteryItem: {
             /** Accuracy Percentage */
@@ -4646,6 +4751,26 @@ export interface components {
             correct: number;
             /** Topic */
             topic: string;
+        };
+        /**
+         * DomainTrack
+         * @description A Track in a Domain, as the Domains page lists it.
+         */
+        DomainTrack: {
+            /** Id */
+            id: number;
+            /**
+             * Is Archived
+             * @default false
+             */
+            is_archived: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "certification" | "skill";
+            /** Name */
+            name: string;
         };
         /**
          * DraftRequest
@@ -5716,6 +5841,112 @@ export interface components {
             subject_id?: number | null;
             /** Transfer */
             transfer?: boolean | null;
+        };
+        /** LearningDomainCreate */
+        LearningDomainCreate: {
+            /** Description */
+            description?: string | null;
+            /** Name */
+            name: string;
+        };
+        /**
+         * LearningDomainDeletePreview
+         * @description What deleting a Domain does, before it is done (§6.1, decision 10).
+         *
+         *     `outcome` is `tombstone` when it has history of its own (kept read-only under
+         *     "Deleted Domains", its history intact) and `delete` when it has none.
+         *     Either way its Tracks become standalone with their own history, and its pins
+         *     and roadmap associations are removed; guides and roadmaps themselves stay.
+         */
+        LearningDomainDeletePreview: {
+            /** Associations Removed */
+            associations_removed: number;
+            /** Enrolments Archived */
+            enrolments_archived: number;
+            history: components["schemas"]["DomainHistory"];
+            /** Learning Domain Id */
+            learning_domain_id: number;
+            /** Name */
+            name: string;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "tombstone" | "delete";
+            /** Pins Removed */
+            pins_removed: number;
+            /** Track Enrolments Archived */
+            track_enrolments_archived: number;
+            /** Tracks Made Standalone */
+            tracks_made_standalone: string[];
+        };
+        /** LearningDomainDeleteResult */
+        LearningDomainDeleteResult: {
+            /** Associations Removed */
+            associations_removed: number;
+            /** Enrolments Archived */
+            enrolments_archived: number;
+            /** Learning Domain Id */
+            learning_domain_id: number;
+            /** Name */
+            name: string;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "tombstoned" | "deleted";
+            /** Pins Removed */
+            pins_removed: number;
+            /** Track Enrolments Archived */
+            track_enrolments_archived: number;
+            /** Tracks Made Standalone */
+            tracks_made_standalone: string[];
+        };
+        /** LearningDomainResponse */
+        LearningDomainResponse: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Deleted At */
+            deleted_at?: string | null;
+            /** Description */
+            description?: string | null;
+            /**
+             * Display Order
+             * @default 100
+             */
+            display_order: number;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /**
+             * Pack Count
+             * @default 0
+             */
+            pack_count: number;
+            /**
+             * Roadmap Count
+             * @default 0
+             */
+            roadmap_count: number;
+            /**
+             * Tracks
+             * @default []
+             */
+            tracks: components["schemas"]["DomainTrack"][];
+        };
+        /**
+         * LearningDomainUpdate
+         * @description Rename or describe a live Domain. Only the fields sent change.
+         */
+        LearningDomainUpdate: {
+            /** Description */
+            description?: string | null;
+            /** Name */
+            name?: string | null;
         };
         /** LocalModelOption */
         LocalModelOption: {
@@ -8139,6 +8370,26 @@ export interface components {
             /** Topics In Progress */
             topics_in_progress: number;
         };
+        /** SubjectDomainResult */
+        SubjectDomainResult: {
+            /**
+             * Enrolments Archived
+             * @default 0
+             */
+            enrolments_archived: number;
+            /** Learning Domain Id */
+            learning_domain_id?: number | null;
+            /** Subject Id */
+            subject_id: number;
+        };
+        /**
+         * SubjectDomainUpdate
+         * @description Put a Track in a Domain, move it to another, or make it standalone (null).
+         */
+        SubjectDomainUpdate: {
+            /** Learning Domain Id */
+            learning_domain_id?: number | null;
+        };
         /**
          * SubjectKind
          * @enum {string}
@@ -8212,6 +8463,8 @@ export interface components {
              * @default 0
              */
             lab_interview_question_count: number;
+            /** Learning Domain Id */
+            learning_domain_id?: number | null;
             /** Name */
             name: string;
             /** Pass Mark */
@@ -11081,6 +11334,167 @@ export interface operations {
             };
         };
     };
+    list_learning_domains_api_v1_learning_domains_get: {
+        parameters: {
+            query?: {
+                include_deleted?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningDomainResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_learning_domain_api_v1_learning_domains_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LearningDomainCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningDomainResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_learning_domain_api_v1_learning_domains__learning_domain_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                learning_domain_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningDomainResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_learning_domain_api_v1_learning_domains__learning_domain_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                learning_domain_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LearningDomainUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningDomainResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_learning_domain_api_v1_learning_domains__learning_domain_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                learning_domain_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningDomainDeleteResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_domain_content_packs_api_v1_learning_domains__learning_domain_id__content_packs_get: {
         parameters: {
             query?: never;
@@ -11201,6 +11615,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_learning_domain_delete_api_v1_learning_domains__learning_domain_id__delete_preview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                learning_domain_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningDomainDeletePreview"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -14907,6 +15352,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SubjectDeletePreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_subject_learning_domain_api_v1_subjects__subject_id__learning_domain_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subject_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubjectDomainUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubjectDomainResult"];
                 };
             };
             /** @description Validation Error */

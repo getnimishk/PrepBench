@@ -1089,6 +1089,55 @@ migrated.
   source labels, the dialog's lists, marks and preview on both guide pages, and an e2e in
   `guides.spec.ts`.
 
+### 12.4 Phase D as built: part 1 (2026-12-09)
+
+Phase D is split in two PRs. **Part 1 is D2**: Domains can be created, named, given preparations, given
+guides and deleted, from a new Domains screen. A Domain is **not yet selectable** in the header picker:
+part 2 brings D1 (context, storage, picker), D3 (Domain Home and sidebar), D4 (Domain attempts and the
+Say-it list) and D5 (Workspace and Evidence), with the e2e tests for 2, 5 and 14. The split is because
+a Domain chosen before D4 would save scenario and lab attempts as "no preparation". No data step.
+
+- **[Fact] API (§7).** `GET /learning-domains` (live ones; `include_deleted=true` adds the tombstones,
+  last), `POST`, `GET/PUT /learning-domains/{id}` (rename, describe), `GET .../{id}/delete-preview`,
+  `DELETE .../{id}`, and `PUT /subjects/{id}/learning-domain` with `{learning_domain_id: int | null}`.
+  `SubjectResponse` gains `learning_domain_id`. Service: `app/services/learning_domain_service.py`; router
+  `app/api/v1/learning_domains.py`. A tombstone is 409 to rename, delete, preview or join.
+- **[Fact] Names (§4.2).** Unique among live Domains ignoring case and surrounding spaces (400; the
+  concurrent create that loses to the partial unique index gets the same answer, not a 500), and never a
+  Track's name: a Domain can't take one (400) and a Track can't take a live Domain's, on create or rename
+  (409, as a Track name clash already was). A tombstone's name is free again. Each table's unique index
+  can't see the other, so four triggers (`trg_learning_domains_name_*`, `trg_subjects_domain_name_*`,
+  `core/context_triggers.py`, on fresh and upgraded databases) refuse a live Domain and a Track sharing a
+  name, ignoring case, when two writes race; the losing request gets the check's answer, not a 500.
+- **[Fact] Joining and leaving (§4.4).** Any Track joins one Domain, a certification with no skill beside
+  it too (decision 9); moving is leaving one and joining the other. Leaving archives the Track's active
+  enrolments on roadmaps associated with the Domain and not with the Track, and the response says how
+  many. **[Design] "Re-entering restores them"** is read as phase B read decision 17: re-entering makes
+  the roadmap available again, and Start here restores the same enrolment with its progress. Nothing
+  becomes active by itself.
+- **[Fact] Delete (decision 10).** History is any enrolment, attempt, Say-it answer, chapter mark or
+  change-log row with the Domain's id. The preview lists the outcome (`tombstone` | `delete`), the history
+  counts, the preparations made standalone, the pins and associations removed and the enrolments archived
+  (the Domain's own, and the Tracks' that existed only through it). The delete is one transaction: Tracks
+  leave as above, pins and associations go, and then either the Domain's enrolments are archived and
+  `deleted_at` is set, or the row is removed. It returns `tombstoned` or `deleted` with the counts.
+- **[Fact] The Domains screen** (`/domains`, `pages/DomainsPage.tsx`, reached from My Preparations, under
+  its rail entry). Create (name, optional description); per Domain: Rename, Delete (a dialog built from the
+  preview, `services/domainDelete.ts`), its preparations with **Make standalone**, an **Add a preparation**
+  list, its guides with **Pin to**, **Remove** and **Update to version N** through `PackVersionDialog` with
+  the followers lists (phase C's component, now used), and its roadmap count. Then "Preparations in no
+  Domain" and "Deleted Domains" (read-only). It says a Domain can't be chosen in the picker yet.
+- **[Fact] The standalone-certification notice** (§6.2, deferred from phase C): a certification with no
+  guide is told, in the Study Library and its settings, that it reads guides through its Domain, with a
+  link to Domains; one in a Domain that pins none is told to pin one there.
+- **[Fact] CLAUDE.md**: the parked certification-without-guide note is closed (decision 6 replaces D1 for
+  the learner from here), and a Phase D part 1 entry is added. The full pass over every D1 mention is E4.
+- **[Fact] Tests.** `test_learning_domains.py`: test 12, the hard delete, names (both directions, the
+  concurrent create, the index), joining, moving, leaving and re-entering. Frontend: `DomainsPage.test.tsx`
+  and the notice in the Study Library and settings tests. e2e: `domains.spec.ts` (create, join, pin, delete;
+  the tombstone listed apart), and `/domains` in the accessibility, responsive and navigation route lists,
+  seeded with a Domain holding a preparation and a guide, and a tombstone.
+
 ---
 
 ## 13. Open items

@@ -68,6 +68,15 @@ beforeEach(() => {
   api.deleteSubject.mockResolvedValue({ ...counts(), deleted_subject_id: 6, deleted_subject_name: 'ADF' });
 });
 
+describe('PreparationEditPage: a certification with no guide', () => {
+  it('says a certification reads guides through its Domain, and links to Domains', async () => {
+    renderPage();
+    expect(await screen.findByText(/This certification has no guide. A certification reads guides through its Domain/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Domains' })).toHaveAttribute('href', '/domains');
+    expect(screen.queryByRole('region', { name: 'Content packs' })).not.toBeInTheDocument();
+  });
+});
+
 describe('PreparationEditPage: deleting a preparation (Domains spec §6.6)', () => {
   it('lists what the server says the delete removes, and what it keeps', async () => {
     const { dialog } = await openDelete();

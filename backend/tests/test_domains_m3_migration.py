@@ -470,3 +470,22 @@ def test_with_several_enrolments_each_gets_its_own_copy_of_the_plan(install):
         install, "SELECT enrolment_id FROM roadmap_resources WHERE title = 'Sheet 7' AND purpose = 'plan'")
     ) == enrolments
     assert _rows(install, "SELECT name FROM sqlite_master WHERE name = 'trg_roadmap_resources_plan_insert'") != []
+
+
+def test_an_upgraded_install_refuses_a_domain_and_a_preparation_sharing_a_name(install):
+    """Phase D: the name triggers reach an existing install, not only a fresh one."""
+    _prepare()
+    _dispose()
+    names = {n for (n,) in _rows(install, "SELECT name FROM sqlite_master WHERE type = 'trigger'")}
+    assert {
+        "trg_learning_domains_name_insert", "trg_learning_domains_name_update",
+        "trg_subjects_domain_name_insert", "trg_subjects_domain_name_update",
+    } <= names
+    con = sqlite3.connect(install)
+    try:
+        with pytest.raises(sqlite3.IntegrityError):
+            con.execute("INSERT INTO learning_domains (name, display_order, created_at) "
+                        "VALUES ('kafka', 100, '2026-12-09')")
+    finally:
+        con.close()
+

@@ -188,7 +188,7 @@ const SECTION_RULES: [RegExp, NavKey][] = [
   [/^\/analytics(\/|$)/, 'insights'],
   [/^\/evidence(\/|$)/, 'evidence'],
   [/^\/workspace(\/|$)/, 'workspace'],
-  [/^\/(preparations|subjects)(\/|$)/, 'preparations'],
+  [/^\/(preparations|subjects|domains)(\/|$)/, 'preparations'],
   [/^\/settings(\/|$)/, 'settings'],
 ];
 

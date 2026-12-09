@@ -125,6 +125,70 @@ export interface Subject {
   /** Interview questions saved from lab results under this preparation. When > 0,
    *  unlocks the interview capability (Lakehouse Lab P1-1). */
   lab_interview_question_count?: number;
+  /** The Domain this preparation is in (Domains spec §6.1), or none: standalone. */
+  learning_domain_id?: number | null;
+}
+
+/** A preparation in a Domain, as the Domains page lists it. */
+export interface DomainTrack {
+  id: number;
+  name: string;
+  kind: 'certification' | 'skill';
+  is_archived: boolean;
+}
+
+/** A Domain (`learning_domains`): a learning context of its own that can hold
+ *  preparations. `deleted_at` set: a tombstone, kept read-only for its history. */
+export interface LearningDomain {
+  id: number;
+  name: string;
+  description?: string | null;
+  display_order: number;
+  created_at: string;
+  deleted_at?: string | null;
+  tracks: DomainTrack[];
+  pack_count: number;
+  roadmap_count: number;
+}
+
+export interface DomainHistory {
+  enrolments: number;
+  learning_attempts: number;
+  interview_questions: number;
+  chapter_reads: number;
+  curriculum_changes: number;
+}
+
+/** What deleting a Domain does: `tombstone` when it has history of its own,
+ *  `delete` when it has none (decision 10). */
+export interface LearningDomainDeletePreview {
+  learning_domain_id: number;
+  name: string;
+  outcome: 'tombstone' | 'delete';
+  history: DomainHistory;
+  tracks_made_standalone: string[];
+  pins_removed: number;
+  associations_removed: number;
+  enrolments_archived: number;
+  track_enrolments_archived: number;
+}
+
+export interface LearningDomainDeleteResult {
+  learning_domain_id: number;
+  name: string;
+  outcome: 'tombstoned' | 'deleted';
+  tracks_made_standalone: string[];
+  pins_removed: number;
+  associations_removed: number;
+  enrolments_archived: number;
+  track_enrolments_archived: number;
+}
+
+export interface SubjectDomainResult {
+  subject_id: number;
+  learning_domain_id?: number | null;
+  /** Roadmaps the preparation had only through the Domain it left, now archived. */
+  enrolments_archived: number;
 }
 
 /** A built-in content pack as attached to one subject: the pinned version,

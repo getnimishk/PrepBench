@@ -70,6 +70,7 @@ import { GuideChapterPage } from './pages/GuideChapterPage';
 import { ReviewPage } from './pages/ReviewPage';
 import { SpacedReviewPage } from './pages/SpacedReviewPage';
 import { PreparationsPage } from './pages/PreparationsPage';
+import { DomainsPage } from './pages/DomainsPage';
 import { PreparationNewPage } from './pages/PreparationNewPage';
 import { PreparationEditPage } from './pages/PreparationEditPage';
 import { RoadmapTopicPage } from './pages/RoadmapTopicPage';
@@ -207,6 +208,7 @@ const App: React.FC = () => {
             <Route path="/dashboard" element={<Navigate to="/" replace />} />
             <Route path="/subjects/:subjectId" element={<AppLayout><SubjectPage /></AppLayout>} />
             <Route path="/preparations" element={<AppLayout><PreparationsPage /></AppLayout>} />
+            <Route path="/domains" element={<AppLayout><DomainsPage /></AppLayout>} />
             <Route path="/preparations/new" element={<AppLayout><PreparationNewPage /></AppLayout>} />
             <Route path="/preparations/:subjectId/edit" element={<AppLayout><PreparationEditPage /></AppLayout>} />
             <Route path="/preparations/roles/new" element={<AppLayout><RolePreparationNewPage /></AppLayout>} />

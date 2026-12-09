@@ -80,3 +80,12 @@ class Subject(Base):
             and self.exam_question_count is not None
             and self.exam_minutes is not None
         )
+
+
+def _attach_name_triggers() -> None:
+    from app.core.context_triggers import attach_statements, subject_name_triggers
+
+    attach_statements(Subject.__table__, subject_name_triggers())
+
+
+_attach_name_triggers()
