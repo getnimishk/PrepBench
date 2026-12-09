@@ -228,6 +228,20 @@ describe('StudyLibraryPage: Guide panel', () => {
     expect(screen.queryByText(/chapters/)).not.toBeInTheDocument();
   });
 
+  it('tells a standalone certification it reads guides through a Domain (Domains, decision 6)', async () => {
+    renderPage();
+    await screen.findByRole('region', { name: 'PSM I syllabus' });
+    expect(screen.getByText(/has no guide. A certification reads guides through its Domain/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Domains' })).toHaveAttribute('href', '/domains');
+  });
+
+  it('tells a certification in a Domain that pins no guide where to pin one', async () => {
+    mockPreparation.mockReturnValue({ selected: { ...PSM, learning_domain_id: 3 }, loading: false });
+    renderPage();
+    await screen.findByRole('region', { name: 'PSM I syllabus' });
+    expect(screen.getByText(/reads its guides through its Domain, which pins none yet/)).toBeInTheDocument();
+  });
+
   it('lists an attached pack’s chapters, at the pinned version, with a way to read each one', async () => {
     mockPreparation.mockReturnValue({
       selected: {

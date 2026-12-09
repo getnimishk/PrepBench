@@ -56,6 +56,10 @@ import {
   SubjectDeletePreview,
   SubjectContentPack,
   PackFollowers,
+  LearningDomain,
+  LearningDomainDeletePreview,
+  LearningDomainDeleteResult,
+  SubjectDomainResult,
   ChapterRead,
   DailyGoals,
   HomeSummary,
@@ -1344,6 +1348,56 @@ export const upgradeContentPack = async (subjectId: number, packId: string, vers
 /** Detach the pack. Learning attempts and saved interview questions stay (D7). */
 export const detachContentPack = async (subjectId: number, packId: string) => {
   await api.delete(`/subjects/${subjectId}/content-packs/${packId}`);
+};
+
+// ==================== Domains ====================
+
+/** Live Domains with their preparations; with `includeDeleted`, the tombstones too, last. */
+export const getLearningDomains = async (includeDeleted = false) => {
+  const res = await api.get<LearningDomain[]>('/learning-domains', {
+    params: includeDeleted ? { include_deleted: true } : undefined,
+  });
+  return res.data;
+};
+
+/** Create a Domain. It moves nothing: preparations go in only when put there. */
+export const createLearningDomain = async (body: { name: string; description?: string | null }) =>
+  (await api.post<LearningDomain>('/learning-domains', body)).data;
+
+/** Rename or describe a live Domain. */
+export const updateLearningDomain = async (id: number, body: { name?: string; description?: string | null }) =>
+  (await api.put<LearningDomain>(`/learning-domains/${id}`, body)).data;
+
+export const getLearningDomainDeletePreview = async (id: number) =>
+  (await api.get<LearningDomainDeletePreview>(`/learning-domains/${id}/delete-preview`)).data;
+
+/** A tombstone when it has history of its own, removed when it has none. */
+export const deleteLearningDomain = async (id: number) =>
+  (await api.delete<LearningDomainDeleteResult>(`/learning-domains/${id}`)).data;
+
+/** Put a preparation in a Domain, move it to another, or make it standalone (null). */
+export const setSubjectLearningDomain = async (subjectId: number, learningDomainId: number | null) =>
+  (await api.put<SubjectDomainResult>(`/subjects/${subjectId}/learning-domain`, {
+    learning_domain_id: learningDomainId,
+  })).data;
+
+/** The guides a Domain pins. */
+export const getDomainContentPacks = async (id: number) =>
+  (await api.get<SubjectContentPack[]>(`/learning-domains/${id}/content-packs`)).data;
+
+/** Pin a built-in pack to a Domain: its latest version, or the one given. */
+export const attachDomainContentPack = async (id: number, packId: string, version?: number) =>
+  (await api.post<SubjectContentPack>(
+    `/learning-domains/${id}/content-packs`,
+    version === undefined ? { pack_id: packId } : { pack_id: packId, version },
+  )).data;
+
+/** Move a Domain's pin. Every preparation following it moves too; one with its own pin keeps it. */
+export const upgradeDomainContentPack = async (id: number, packId: string, version: number) =>
+  (await api.put<SubjectContentPack>(`/learning-domains/${id}/content-packs/${packId}`, { version })).data;
+
+export const detachDomainContentPack = async (id: number, packId: string) => {
+  await api.delete(`/learning-domains/${id}/content-packs/${packId}`);
 };
 
 export const getHomeSummary = async () => {

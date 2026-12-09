@@ -3,7 +3,7 @@
 # Commercial use requires a separate licence from the copyright holder.
 
 from fastapi import APIRouter
-from app.api.v1 import review, questions, exams, analytics, imports, export, settings, system_design, design_review, subjects, home, recordings, interview_questions, roadmaps, llm, learning, spaced, interview_sessions, system, notifications, search, profile, content_packs, roles, lab_lakehouse, workspace
+from app.api.v1 import review, questions, exams, analytics, imports, export, settings, system_design, design_review, subjects, home, recordings, interview_questions, roadmaps, llm, learning, spaced, interview_sessions, system, notifications, search, profile, content_packs, roles, lab_lakehouse, workspace, learning_domains
 
 api_router = APIRouter()
 
@@ -33,3 +33,4 @@ api_router.include_router(content_packs.router)
 api_router.include_router(roles.router)
 api_router.include_router(lab_lakehouse.router)
 api_router.include_router(workspace.router)
+api_router.include_router(learning_domains.router)

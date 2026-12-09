@@ -79,6 +79,7 @@ class SubjectService:
         )
         if self.repo.get_by_name(req.name):
             raise name_taken
+        self._refuse_a_domains_name(req.name)
 
         certification = (req.certification or "").strip() or None
         if certification:
@@ -193,6 +194,18 @@ class SubjectService:
 
     # ---- update ---------------------------------------------------------
 
+    def _refuse_a_domains_name(self, name: str) -> None:
+        """A Track can't take a live Domain's name, so the picker never shows two
+        identical entries (Domains spec §4.2)."""
+        from app.services.learning_domain_service import live_domain_named
+
+        domain = live_domain_named(self.db, name)
+        if domain is not None:
+            raise ConflictException(
+                f"A Domain is already called {domain.name!r}. A preparation needs a name of its own, "
+                "so the picker never shows two of the same."
+            )
+
     def update(self, subject_id: int, req: SubjectUpdate) -> Subject:
         subject = self._require(subject_id)
         changes = req.model_dump(exclude_unset=True)
@@ -204,6 +217,7 @@ class SubjectService:
                 raise ConflictException(
                     f"A preparation called {new_name.strip()!r} already exists."
                 )
+            self._refuse_a_domains_name(new_name)
             changes["name"] = new_name.strip()
 
         if "certification" in changes:

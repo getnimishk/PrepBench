@@ -4,7 +4,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
-import { Box, Button, Typography } from '@mui/material';
+import { Box, Button, Link, Typography } from '@mui/material';
 import { getContentPack, getDomainDetail, getReferenceSheets, getRoadmap, getScopedRoadmaps } from '../services/api';
 import { apiErrorMessage } from '../services/apiError';
 import { usePreparation } from '../context/PreparationContext';
@@ -299,7 +299,22 @@ const RelevantGuideSection: React.FC<{
     return () => { cancelled = true; };
   }, [preparation?.id, links.length]);
 
-  if (mapped.length === 0 && links.length === 0) return null;
+  if (mapped.length === 0 && links.length === 0) {
+    // A certification reads guides only through its Domain (Domains spec, decision 6),
+    // so a standalone one is told where its guide would come from.
+    if (preparation?.kind !== 'certification') return null;
+    return (
+      <Section>
+        <Note>
+          {preparation.learning_domain_id
+            ? `${preparation.name} reads its guides through its Domain, which pins none yet. Pin one on the `
+            : `${preparation.name} has no guide. A certification reads guides through its Domain: put it in one on the `}
+          <Link component={RouterLink} to="/domains">Domains</Link>
+          {' screen.'}
+        </Note>
+      </Section>
+    );
+  }
 
   return (
     <Section>

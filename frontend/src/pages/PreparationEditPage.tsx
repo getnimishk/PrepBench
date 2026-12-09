@@ -5,7 +5,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link as RouterLink, useNavigate, useParams } from 'react-router-dom';
 import {
-  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, TextField, Typography,
+  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Link, TextField, Typography,
 } from '@mui/material';
 import {
   archiveSubject, attachContentPack, deleteSubject, detachContentPack, getContentPacks, getSubject,
@@ -373,6 +373,18 @@ export const PreparationEditPage: React.FC = () => {
           )}
         </Box>
       </Panel>
+
+      {isCertification && contentPacks.length === 0 && (
+        <Section>
+          <Note sx={{ maxWidth: 880 }}>
+            {prep.learning_domain_id
+              ? 'This certification reads its guides through its Domain, which pins none yet. Pin one on the '
+              : 'This certification has no guide. A certification reads guides through its Domain: put it in one on the '}
+            <Link component={RouterLink} to="/domains">Domains</Link>
+            {' screen.'}
+          </Note>
+        </Section>
+      )}
 
       {(!isCertification || contentPacks.length > 0) && (
         <Section>

@@ -3021,6 +3021,40 @@
         "title": "DomainDetail",
         "type": "object"
       },
+      "DomainHistory": {
+        "description": "What a Domain holds of its own. Any of it makes a delete a tombstone (decision 10).",
+        "properties": {
+          "chapter_reads": {
+            "title": "Chapter Reads",
+            "type": "integer"
+          },
+          "curriculum_changes": {
+            "title": "Curriculum Changes",
+            "type": "integer"
+          },
+          "enrolments": {
+            "title": "Enrolments",
+            "type": "integer"
+          },
+          "interview_questions": {
+            "title": "Interview Questions",
+            "type": "integer"
+          },
+          "learning_attempts": {
+            "title": "Learning Attempts",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enrolments",
+          "learning_attempts",
+          "interview_questions",
+          "chapter_reads",
+          "curriculum_changes"
+        ],
+        "title": "DomainHistory",
+        "type": "object"
+      },
       "DomainMasteryItem": {
         "properties": {
           "accuracy_percentage": {
@@ -3187,6 +3221,39 @@
           "accuracy_percentage"
         ],
         "title": "DomainTopicItem",
+        "type": "object"
+      },
+      "DomainTrack": {
+        "description": "A Track in a Domain, as the Domains page lists it.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_archived": {
+            "default": false,
+            "title": "Is Archived",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "certification",
+              "skill"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind"
+        ],
+        "title": "DomainTrack",
         "type": "object"
       },
       "DraftRequest": {
@@ -6080,6 +6147,252 @@
           }
         },
         "title": "LearningAttemptUpdate",
+        "type": "object"
+      },
+      "LearningDomainCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "name": {
+            "maxLength": 150,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "LearningDomainCreate",
+        "type": "object"
+      },
+      "LearningDomainDeletePreview": {
+        "description": "What deleting a Domain does, before it is done (§6.1, decision 10).\n\n`outcome` is `tombstone` when it has history of its own (kept read-only under\n\"Deleted Domains\", its history intact) and `delete` when it has none.\nEither way its Tracks become standalone with their own history, and its pins\nand roadmap associations are removed; guides and roadmaps themselves stay.",
+        "properties": {
+          "associations_removed": {
+            "title": "Associations Removed",
+            "type": "integer"
+          },
+          "enrolments_archived": {
+            "title": "Enrolments Archived",
+            "type": "integer"
+          },
+          "history": {
+            "$ref": "#/components/schemas/DomainHistory"
+          },
+          "learning_domain_id": {
+            "title": "Learning Domain Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "tombstone",
+              "delete"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "pins_removed": {
+            "title": "Pins Removed",
+            "type": "integer"
+          },
+          "track_enrolments_archived": {
+            "title": "Track Enrolments Archived",
+            "type": "integer"
+          },
+          "tracks_made_standalone": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tracks Made Standalone",
+            "type": "array"
+          }
+        },
+        "required": [
+          "learning_domain_id",
+          "name",
+          "outcome",
+          "history",
+          "tracks_made_standalone",
+          "pins_removed",
+          "associations_removed",
+          "enrolments_archived",
+          "track_enrolments_archived"
+        ],
+        "title": "LearningDomainDeletePreview",
+        "type": "object"
+      },
+      "LearningDomainDeleteResult": {
+        "properties": {
+          "associations_removed": {
+            "title": "Associations Removed",
+            "type": "integer"
+          },
+          "enrolments_archived": {
+            "title": "Enrolments Archived",
+            "type": "integer"
+          },
+          "learning_domain_id": {
+            "title": "Learning Domain Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "tombstoned",
+              "deleted"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "pins_removed": {
+            "title": "Pins Removed",
+            "type": "integer"
+          },
+          "track_enrolments_archived": {
+            "title": "Track Enrolments Archived",
+            "type": "integer"
+          },
+          "tracks_made_standalone": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tracks Made Standalone",
+            "type": "array"
+          }
+        },
+        "required": [
+          "learning_domain_id",
+          "name",
+          "outcome",
+          "tracks_made_standalone",
+          "pins_removed",
+          "associations_removed",
+          "enrolments_archived",
+          "track_enrolments_archived"
+        ],
+        "title": "LearningDomainDeleteResult",
+        "type": "object"
+      },
+      "LearningDomainResponse": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted At"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "display_order": {
+            "default": 100,
+            "title": "Display Order",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "pack_count": {
+            "default": 0,
+            "title": "Pack Count",
+            "type": "integer"
+          },
+          "roadmap_count": {
+            "default": 0,
+            "title": "Roadmap Count",
+            "type": "integer"
+          },
+          "tracks": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/DomainTrack"
+            },
+            "title": "Tracks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "created_at"
+        ],
+        "title": "LearningDomainResponse",
+        "type": "object"
+      },
+      "LearningDomainUpdate": {
+        "additionalProperties": false,
+        "description": "Rename or describe a live Domain. Only the fields sent change.",
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 150,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "title": "LearningDomainUpdate",
         "type": "object"
       },
       "LocalModelOption": {
@@ -12893,6 +13206,54 @@
         "title": "SubjectDeleteResult",
         "type": "object"
       },
+      "SubjectDomainResult": {
+        "properties": {
+          "enrolments_archived": {
+            "default": 0,
+            "title": "Enrolments Archived",
+            "type": "integer"
+          },
+          "learning_domain_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Learning Domain Id"
+          },
+          "subject_id": {
+            "title": "Subject Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "subject_id"
+        ],
+        "title": "SubjectDomainResult",
+        "type": "object"
+      },
+      "SubjectDomainUpdate": {
+        "additionalProperties": false,
+        "description": "Put a Track in a Domain, move it to another, or make it standalone (null).",
+        "properties": {
+          "learning_domain_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Learning Domain Id"
+          }
+        },
+        "title": "SubjectDomainUpdate",
+        "type": "object"
+      },
       "SubjectKind": {
         "enum": [
           "certification",
@@ -13096,6 +13457,17 @@
             "default": 0,
             "title": "Lab Interview Question Count",
             "type": "integer"
+          },
+          "learning_domain_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Learning Domain Id"
           },
           "name": {
             "title": "Name",
@@ -18328,6 +18700,228 @@
         ]
       }
     },
+    "/api/v1/learning-domains": {
+      "get": {
+        "description": "Live Domains with their Tracks; with `include_deleted`, the tombstones too, last.",
+        "operationId": "list_learning_domains_api_v1_learning_domains_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "include_deleted",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Deleted",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LearningDomainResponse"
+                  },
+                  "title": "Response List Learning Domains Api V1 Learning Domains Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Learning Domains",
+        "tags": [
+          "Domains"
+        ]
+      },
+      "post": {
+        "description": "Create a Domain. It moves nothing: Tracks go in only when put there.",
+        "operationId": "create_learning_domain_api_v1_learning_domains_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LearningDomainCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LearningDomainResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Learning Domain",
+        "tags": [
+          "Domains"
+        ]
+      }
+    },
+    "/api/v1/learning-domains/{learning_domain_id}": {
+      "delete": {
+        "description": "A tombstone when it has history of its own, removed when it has none.",
+        "operationId": "delete_learning_domain_api_v1_learning_domains__learning_domain_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "learning_domain_id",
+            "required": true,
+            "schema": {
+              "title": "Learning Domain Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LearningDomainDeleteResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Learning Domain",
+        "tags": [
+          "Domains"
+        ]
+      },
+      "get": {
+        "operationId": "get_learning_domain_api_v1_learning_domains__learning_domain_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "learning_domain_id",
+            "required": true,
+            "schema": {
+              "title": "Learning Domain Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LearningDomainResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Learning Domain",
+        "tags": [
+          "Domains"
+        ]
+      },
+      "put": {
+        "description": "Rename or describe a live Domain. A tombstone is read-only (409).",
+        "operationId": "update_learning_domain_api_v1_learning_domains__learning_domain_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "learning_domain_id",
+            "required": true,
+            "schema": {
+              "title": "Learning Domain Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LearningDomainUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LearningDomainResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Learning Domain",
+        "tags": [
+          "Domains"
+        ]
+      }
+    },
     "/api/v1/learning-domains/{learning_domain_id}/content-packs": {
       "get": {
         "description": "The packs a Domain pins. Its Tracks follow these unless they pin their own.",
@@ -18527,6 +19121,49 @@
         "summary": "Upgrade Domain Content Pack",
         "tags": [
           "Content Packs"
+        ]
+      }
+    },
+    "/api/v1/learning-domains/{learning_domain_id}/delete-preview": {
+      "get": {
+        "description": "What deleting the Domain does. Changes nothing.",
+        "operationId": "preview_learning_domain_delete_api_v1_learning_domains__learning_domain_id__delete_preview_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "learning_domain_id",
+            "required": true,
+            "schema": {
+              "title": "Learning Domain Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LearningDomainDeletePreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Learning Domain Delete",
+        "tags": [
+          "Domains"
         ]
       }
     },
@@ -25257,6 +25894,59 @@
         "summary": "Preview Subject Delete",
         "tags": [
           "Subjects"
+        ]
+      }
+    },
+    "/api/v1/subjects/{subject_id}/learning-domain": {
+      "put": {
+        "description": "Put a Track in a Domain, move it, or make it standalone (`null`).",
+        "operationId": "set_subject_learning_domain_api_v1_subjects__subject_id__learning_domain_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "subject_id",
+            "required": true,
+            "schema": {
+              "title": "Subject Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubjectDomainUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubjectDomainResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Subject Learning Domain",
+        "tags": [
+          "Domains"
         ]
       }
     },

@@ -5,7 +5,8 @@
 import { type Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import {
-  completedMockWithMisses, createCertification, createRole, createSheetRoadmap, pickPreparation, trackApi, waitForApiIdle, waitForTransitionsToSettle,
+  completedMockWithMisses, createCertification, createDomain, createRole, createSheetRoadmap, createTombstonedDomain, pickPreparation, trackApi,
+  waitForApiIdle, waitForTransitionsToSettle,
 } from './helpers';
 
 /**
@@ -34,7 +35,7 @@ const ROUTES = (
   prepId: number, roleId: number, roadmapId: number, topicId: number,
   sheets: { roadmapId: number; referenceId: number; planId: number },
 ) => [
-  '/preparations/roles/new', `/preparations/roles/${roleId}`, `/preparations/roles/${roleId}/diagnostic`,
+  '/domains', '/preparations/roles/new', `/preparations/roles/${roleId}`, `/preparations/roles/${roleId}/diagnostic`,
   '/', '/practice', '/certification', '/interview', '/lab/adf', '/lab/adf/watermark', '/lab/adf/triggers', '/lab/adf/concurrency', '/lab/adf/copy-perf',
   '/lab/adf/fault-tolerance', '/lab/adf/fault-tolerance?mode=bad-rows', '/lab/kafka', '/lab/kafka/log', '/lab/kafka/failures?mode=retries', '/lab/databricks', '/lab/databricks/retention', '/lab/databricks/governance?mode=drop', '/review', '/exam-setup', '/question-bank', '/analytics', '/workspace', '/evidence',
   '/lab', '/chart-sandbox', '/databricks-sandbox', '/databricks-sandbox?station=d', '/databricks-sandbox?station=i', '/databricks-sandbox?pack=jd-po-005-v1', '/scenarios', '/scenarios/adf/1',
@@ -105,6 +106,9 @@ test.describe('the main screens fit every width, desktop to phone', () => {
       test.setTimeout(600_000);
       const prep = await createCertification(request, 'Responsive Prep');
       const role = await createRole(request, 'Responsive Role');
+      const domainPrep = await createCertification(request, 'Responsive Domain Prep');
+      await createDomain(request, 'Responsive Domain', [domainPrep.id], 'adf');
+      await createTombstonedDomain(request, 'Responsive Old Domain');
       await completedMockWithMisses(request, prep, 3, 'Responsive Area');
 
       const roadmap = await (await request.post('/api/v1/roadmaps', { data: { title: 'Responsive plan', subject_id: prep.id } })).json();

@@ -109,6 +109,8 @@ class SubjectResponse(BaseModel):
     is_archived: bool = False
     display_order: int = 100
     has_exam_profile: bool
+    # The Domain this Track is in, if any (Domains spec §6.1). At most one.
+    learning_domain_id: Optional[int] = None
 
     model_config = ConfigDict(from_attributes=True)
 

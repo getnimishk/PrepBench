@@ -132,9 +132,12 @@ export const PreparationsPage: React.FC = () => {
         title="My Preparations"
         sub="Each certification or skill track keeps its own content, learning path, practice history and evidence."
         actions={(
-          <Button variant="contained" color="ink" onClick={() => navigate('/preparations/new')}>
-            + Add preparation
-          </Button>
+          <Actions>
+            <Button variant="outlined" onClick={() => navigate('/domains')}>Domains</Button>
+            <Button variant="contained" color="ink" onClick={() => navigate('/preparations/new')}>
+              + Add preparation
+            </Button>
+          </Actions>
         )}
       />
 

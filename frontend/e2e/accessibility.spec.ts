@@ -6,7 +6,8 @@ import { type APIRequestContext, type Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import AxeBuilder from '@axe-core/playwright';
 import {
-  completedMockWithMisses, createCertification, createRole, createSheetRoadmap, pickPreparation, trackApi, waitForApiIdle, waitForTransitionsToSettle,
+  completedMockWithMisses, createCertification, createDomain, createRole, createSheetRoadmap, createTombstonedDomain, pickPreparation, trackApi,
+  waitForApiIdle, waitForTransitionsToSettle,
 } from './helpers';
 
 /**
@@ -86,6 +87,10 @@ flowchart TD
     },
   });
   const role = await createRole(request, 'Accessible Role');
+  // /domains with something on it: a Domain holding a preparation and a guide, and a tombstone.
+  const domainPrep = await createCertification(request, 'Accessible Domain Prep');
+  await createDomain(request, 'Accessible Domain', [domainPrep.id], 'adf');
+  await createTombstonedDomain(request, 'Accessible Old Domain');
   const sheets = await createSheetRoadmap(request, prep.id, 'Accessible');
   return {
     sheets, prep, promptId: prompts.items?.[0]?.id as number | undefined, examId: (await drill.json()).id as number,
@@ -94,7 +99,7 @@ flowchart TD
 }
 
 const ROUTES = (prepId: number, roadmapId: number, roleId: number, topicId: number, sheets: SheetIds) => [
-  '/', '/preparations', '/preparations/new', `/preparations/${prepId}/edit`,
+  '/', '/preparations', '/domains', '/preparations/new', `/preparations/${prepId}/edit`,
   '/preparations/roles/new', `/preparations/roles/${roleId}`, `/preparations/roles/${roleId}/diagnostic`, '/practice', '/practice?tab=spaced', '/practice?tab=custom', '/learn',
   '/certification', '/interview', '/lab/adf', '/lab/adf/watermark', '/lab/adf/triggers', '/lab/adf/concurrency', '/lab/adf/copy-perf',
   '/lab/adf/fault-tolerance', '/lab/adf/fault-tolerance?mode=bad-rows', '/lab/kafka', '/lab/kafka/log', '/lab/kafka/failures?mode=retries', '/lab/databricks', '/lab/databricks/retention', '/lab/databricks/governance?mode=drop',
