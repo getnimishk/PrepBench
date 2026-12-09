@@ -1105,7 +1105,10 @@ a Domain chosen before D4 would save scenario and lab attempts as "no preparatio
 - **[Fact] Names (§4.2).** Unique among live Domains ignoring case and surrounding spaces (400; the
   concurrent create that loses to the partial unique index gets the same answer, not a 500), and never a
   Track's name: a Domain can't take one (400) and a Track can't take a live Domain's, on create or rename
-  (409, as a Track name clash already was). A tombstone's name is free again.
+  (409, as a Track name clash already was). A tombstone's name is free again. Each table's unique index
+  can't see the other, so four triggers (`trg_learning_domains_name_*`, `trg_subjects_domain_name_*`,
+  `core/context_triggers.py`, on fresh and upgraded databases) refuse a live Domain and a Track sharing a
+  name, ignoring case, when two writes race; the losing request gets the check's answer, not a 500.
 - **[Fact] Joining and leaving (§4.4).** Any Track joins one Domain, a certification with no skill beside
   it too (decision 9); moving is leaving one and joining the other. Leaving archives the Track's active
   enrolments on roadmaps associated with the Domain and not with the Track, and the response says how

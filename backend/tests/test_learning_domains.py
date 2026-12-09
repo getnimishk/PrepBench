@@ -175,6 +175,94 @@ def test_the_database_refuses_two_live_domains_with_one_name_in_any_case():
         db.close()
 
 
+def test_the_database_refuses_a_domain_and_a_track_sharing_a_name_in_any_case():
+    """Each table's unique index can't see the other; the name triggers can (Codex, PR #130)."""
+    from app.models.subject import Subject, SubjectKind
+
+    name = f"Shared {_tag()}"
+    db = TestingSessionLocal()
+    try:
+        track = Subject(name=name, slug=f"shared-{_tag()}", kind=SubjectKind.SKILL)
+        db.add(track)
+        db.commit()
+        db.add(LearningDomain(name=name.upper()))
+        with pytest.raises(IntegrityError):
+            db.commit()
+        db.rollback()
+
+        other = LearningDomain(name=f"Other {_tag()}")
+        db.add(other)
+        db.commit()
+        # Renaming into the other's name, either way round.
+        other.name = name.lower()
+        with pytest.raises(IntegrityError):
+            db.commit()
+        db.rollback()
+        track = db.get(Subject, track.id)
+        track.name = db.get(LearningDomain, other.id).name.lower()
+        with pytest.raises(IntegrityError):
+            db.commit()
+        db.rollback()
+
+        # A tombstone holds no name: the Track can take it.
+        tomb = db.get(LearningDomain, other.id)
+        tomb.deleted_at = tomb.created_at
+        db.commit()
+        track = db.get(Subject, track.id)
+        track.name = tomb.name
+        db.commit()
+        db.delete(db.get(Subject, track.id))
+        db.query(LearningDomain).filter(LearningDomain.id == other.id).delete()
+        db.commit()
+    finally:
+        db.close()
+
+
+def test_a_domain_and_a_preparation_racing_for_one_name_end_as_one_not_a_500(monkeypatch):
+    """Both checks see the name free; the second write meets the trigger and gets the
+    check's answer (CLAUDE.md testing checklist, item 5)."""
+    from app.services import learning_domain_service as dsvc
+    from app.services import subject_service as ssvc
+
+    # A preparation exists; the Domain create's check misses it once.
+    track = _skill("Raced")
+    real_check = dsvc.LearningDomainService._check_name
+    calls = {"n": 0}
+
+    def blind_once(self, name, exclude_id=None):
+        calls["n"] += 1
+        return name.strip() if calls["n"] == 1 else real_check(self, name, exclude_id)
+
+    monkeypatch.setattr(dsvc.LearningDomainService, "_check_name", blind_once)
+    res = client.post(API, json={"name": track["name"].upper()})
+    assert res.status_code == 400, res.text
+    assert "already called" in res.json()["detail"]
+    monkeypatch.undo()
+
+    # A Domain exists; the preparation create's and rename's checks miss it once each.
+    domain = _domain("Raced")
+    real_refuse = ssvc.SubjectService._refuse_a_domains_name
+    seen = {"n": 0}
+
+    def refuse_blind_once(self, name):
+        seen["n"] += 1
+        if seen["n"] == 1:
+            return None
+        return real_refuse(self, name)
+
+    monkeypatch.setattr(ssvc.SubjectService, "_refuse_a_domains_name", refuse_blind_once)
+    made = client.post("/api/v1/subjects", json={"name": domain["name"], "kind": "skill"})
+    assert made.status_code == 409, made.text
+    seen["n"] = 0
+    renamed = client.put(f"/api/v1/subjects/{track['id']}", json={"name": domain["name"].lower()})
+    assert renamed.status_code == 409, renamed.text
+    monkeypatch.undo()
+
+    assert all(s["name"].lower() != domain["name"].lower() for s in client.get("/api/v1/subjects").json())
+    delete_subject(client, track["id"], track["name"])
+    _cleanup_domain(domain["id"])
+
+
 # ---- Tracks in and out ------------------------------------------------------------
 
 

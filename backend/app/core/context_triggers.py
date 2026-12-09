@@ -87,3 +87,45 @@ def plan_sheet_triggers() -> List[str]:
         f"BEFORE UPDATE OF purpose, enrolment_id ON roadmap_resources WHEN {condition} "
         f"BEGIN SELECT RAISE(ABORT, '{message}'); END",
     ]
+
+
+# ---- one name across Domains and Tracks (Domains spec §4.2, phase D) ---------------------------
+#
+# A live Domain never has a Track's name, ignoring case, so the picker never shows two
+# identical entries. The services check first and say why; these triggers hold the rule
+# when two writes race, since each table's own unique index can't see the other table.
+# SQLite runs them inside the write, under its single writer lock.
+
+NAME_SHARED_MESSAGE = "names: a Domain and a preparation never share a name"
+
+
+def domain_name_triggers() -> List[str]:
+    """On `learning_domains`: a live Domain can't take a Track's name."""
+    condition = (
+        "NEW.deleted_at IS NULL AND EXISTS "
+        "(SELECT 1 FROM subjects WHERE lower(subjects.name) = lower(trim(NEW.name)))"
+    )
+    return [
+        "CREATE TRIGGER IF NOT EXISTS trg_learning_domains_name_insert "
+        f"BEFORE INSERT ON learning_domains WHEN {condition} "
+        f"BEGIN SELECT RAISE(ABORT, '{NAME_SHARED_MESSAGE}'); END",
+        "CREATE TRIGGER IF NOT EXISTS trg_learning_domains_name_update "
+        f"BEFORE UPDATE OF name, deleted_at ON learning_domains WHEN {condition} "
+        f"BEGIN SELECT RAISE(ABORT, '{NAME_SHARED_MESSAGE}'); END",
+    ]
+
+
+def subject_name_triggers() -> List[str]:
+    """On `subjects`: a Track can't take a live Domain's name."""
+    condition = (
+        "EXISTS (SELECT 1 FROM learning_domains WHERE learning_domains.deleted_at IS NULL "
+        "AND lower(learning_domains.name) = lower(trim(NEW.name)))"
+    )
+    return [
+        "CREATE TRIGGER IF NOT EXISTS trg_subjects_domain_name_insert "
+        f"BEFORE INSERT ON subjects WHEN {condition} "
+        f"BEGIN SELECT RAISE(ABORT, '{NAME_SHARED_MESSAGE}'); END",
+        "CREATE TRIGGER IF NOT EXISTS trg_subjects_domain_name_update "
+        f"BEFORE UPDATE OF name ON subjects WHEN {condition} "
+        f"BEGIN SELECT RAISE(ABORT, '{NAME_SHARED_MESSAGE}'); END",
+    ]

@@ -142,11 +142,11 @@ class LearningDomainService:
         try:
             self.db.commit()
         except IntegrityError:
-            # Two creates with one name arrived together and the other won the
-            # unique index: the same answer as the check.
+            # Another write with this name arrived together and won: a Domain (the
+            # unique index) or a preparation (the name triggers). The same answer as
+            # the check gives now that the winner is there.
             self.db.rollback()
-            if live_domain_named(self.db, name) is not None:
-                raise InvalidExamStateException(f"A Domain called {name!r} already exists.")
+            self._check_name(name)
             raise
         self.db.refresh(domain)
         return self._to_response(domain)
@@ -162,7 +162,8 @@ class LearningDomainService:
             self.db.commit()
         except IntegrityError:
             self.db.rollback()
-            raise InvalidExamStateException(f"A Domain called {changes.get('name')!r} already exists.")
+            self._check_name(changes.get("name") or domain.name, exclude_id=domain_id)
+            raise
         self.db.refresh(domain)
         return self._to_response(domain)
 

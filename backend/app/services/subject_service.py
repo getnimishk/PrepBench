@@ -109,6 +109,8 @@ class SubjectService:
             self.db.rollback()
             if self.repo.get_by_name(req.name):
                 raise name_taken
+            # A Domain created with this name in the meantime (the name triggers).
+            self._refuse_a_domains_name(req.name)
             subject = insert()
 
         adopted = self._adopt_unowned_questions(subject)
@@ -247,7 +249,18 @@ class SubjectService:
 
         for field, value in changes.items():
             setattr(subject, field, value)
-        return self.repo.save(subject)
+        try:
+            return self.repo.save(subject)
+        except IntegrityError:
+            # A name taken in the meantime: by a preparation (its unique index) or a
+            # Domain (the name triggers). The check's answer, not a 500.
+            self.db.rollback()
+            if "name" in changes:
+                clash = self.repo.get_by_name(changes["name"])
+                if clash is not None and clash.id != subject_id:
+                    raise ConflictException(f"A preparation called {changes['name']!r} already exists.")
+                self._refuse_a_domains_name(changes["name"])
+            raise
 
     # ---- delete ---------------------------------------------------------
 

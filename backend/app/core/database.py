@@ -1205,6 +1205,21 @@ def apply_lightweight_migrations():
             _log_migration_failure(DOMAINS_PLANS_STEP, exc)
 
         try:
+            # Domains, phase D (spec §4.2): a live Domain and a Track never share a
+            # name, held by triggers when two writes race. Idempotent.
+            from app.core.context_triggers import domain_name_triggers, subject_name_triggers
+
+            tables_now = {row[0] for row in conn.execute(
+                text("SELECT name FROM sqlite_master WHERE type = 'table'")
+            ).fetchall()}
+            if {"subjects", "learning_domains"} <= tables_now:
+                for statement in domain_name_triggers() + subject_name_triggers():
+                    conn.execute(text(statement))
+                conn.commit()
+        except Exception as exc:
+            _log_migration_failure("domains: one name across Domains and preparations", exc)
+
+        try:
             # Every index the models declare, on a database that was upgraded into
             # its schema rather than created with it.
             #
