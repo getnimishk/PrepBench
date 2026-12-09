@@ -19,7 +19,7 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.models.roadmap import RoadmapEnrolment, TopicProgress
 from tests.conftest import TestingSessionLocal
-from tests.roadmap_helpers import delete_subject, demonstrate, set_progress, start_here
+from tests.roadmap_helpers import delete_subject, demonstrate, set_progress, start_here, delete_roadmap
 
 client = TestClient(app)
 
@@ -51,7 +51,7 @@ def shared():
         "adf": {"sid": adf["id"], "eid": start_here(client, rid, adf["id"])},
     }
     yield world
-    client.delete(f"/api/v1/roadmaps/{rid}")
+    delete_roadmap(client, rid)
     delete_subject(client, azure["id"], azure["name"])
     delete_subject(client, adf["id"], adf["name"])
 
@@ -73,7 +73,7 @@ def _demos(world, who: str, tid: int) -> list:
 def test_1_shared_content_separate_progress(shared):
     rid, (triggers, _) = shared["rid"], shared["topics"]
     azure, adf = shared["azure"], shared["adf"]
-    renamed = client.patch(f"/api/v1/roadmaps/{rid}/topics/{triggers}", json={"title": "Triggers and schedules"})
+    renamed = client.patch(f"/api/v1/roadmaps/{rid}/topics/{triggers}", json={"title": "Triggers and schedules", "revision": 1})
     assert renamed.status_code == 200, renamed.text
     assert set_progress(client, rid, azure["eid"], triggers, azure["sid"],
                         progress_percentage=60, evidence_notes="Azure's note").status_code == 200
@@ -117,7 +117,7 @@ def test_4_an_edited_criterion_keeps_old_snapshots_in_every_preparation(shared):
     rid, (triggers, _) = shared["rid"], shared["topics"]
     azure, adf = shared["azure"], shared["adf"]
     demonstrate(client, rid, azure["eid"], triggers, azure["sid"], response_text=ANSWER, self_grade="yes")
-    client.patch(f"/api/v1/roadmaps/{rid}/topics/{triggers}", json={"success_criteria": "Compare trigger types."})
+    client.patch(f"/api/v1/roadmaps/{rid}/topics/{triggers}", json={"success_criteria": "Compare trigger types.", "revision": 1})
     demonstrate(client, rid, adf["eid"], triggers, adf["sid"], response_text=ANSWER, self_grade="yes")
 
     old, new = _demos(shared, "azure", triggers)[0], _demos(shared, "adf", triggers)[0]
@@ -308,44 +308,7 @@ def test_each_preparation_keeps_its_own_schedule(shared):
         assert schedule["weekly_hours_budget"] == weekly
 
 
-# ---- deleting what several preparations have worked on (spec §6.6) -------------------------------
-
-
-def test_a_roadmap_with_work_in_two_preparations_is_not_deleted(shared):
-    rid, (triggers, activities) = shared["rid"], shared["topics"]
-    azure, adf = shared["azure"], shared["adf"]
-    set_progress(client, rid, azure["eid"], triggers, azure["sid"], status="in_progress")
-    set_progress(client, rid, adf["eid"], activities, adf["sid"], status="in_progress")
-    # A topic only Azure has worked on can go; one both have worked on, or the roadmap, cannot.
-    set_progress(client, rid, adf["eid"], triggers, adf["sid"], evidence_notes="Mine too", status="in_progress")
-
-    for path in (f"/api/v1/roadmaps/{rid}", f"/api/v1/roadmaps/{rid}/topics/{triggers}"):
-        refused = client.delete(path)
-        assert refused.status_code == 409, refused.text
-        assert "Nothing was deleted" in refused.json()["detail"]
-    # Nothing went: both preparations' progress is where it was.
-    assert _topics(rid, azure["sid"])[triggers]["status"] == "in_progress"
-    assert _topics(rid, adf["sid"])[activities]["status"] == "in_progress"
-    assert _topics(rid, adf["sid"])[triggers]["evidence_notes"] == "Mine too"
-
-
-def test_stopping_a_roadmap_does_not_hide_its_work_from_the_delete_check(shared):
-    rid, (triggers, _) = shared["rid"], shared["topics"]
-    azure, adf = shared["azure"], shared["adf"]
-    set_progress(client, rid, azure["eid"], triggers, azure["sid"], status="in_progress")
-    demonstrate(client, rid, adf["eid"], triggers, adf["sid"], response_text=ANSWER, self_grade="partial")
-    client.delete(f"/api/v1/roadmaps/{rid}/enrolments/{adf['eid']}", params={"subject_id": adf["sid"]})
-
-    assert client.delete(f"/api/v1/roadmaps/{rid}/topics/{triggers}").status_code == 409
-
-
-def test_work_in_one_preparation_only_can_still_be_deleted(shared):
-    rid, (triggers, _) = shared["rid"], shared["topics"]
-    azure = shared["azure"]
-    set_progress(client, rid, azure["eid"], triggers, azure["sid"], status="in_progress")
-    # ADF is started but has done nothing: no work of its own to lose.
-    assert client.delete(f"/api/v1/roadmaps/{rid}").status_code == 204
-    assert client.get(f"/api/v1/roadmaps/{rid}").status_code == 404
+# Deleting with work, retiring and restoring (spec §6.6, tests 5 and 6): test_domains_retire.py.
 
 
 def test_planned_hours_count_only_active_enrolments(shared):

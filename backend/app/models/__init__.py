@@ -31,6 +31,7 @@ from app.models.roadmap import (
     RoadmapEnrolment,
     TopicProgress,
     SectionRead,
+    CurriculumChange,
 )
 from app.models.llm_config import LLMProviderConfig, LLMTaskBinding
 from app.models.learning_attempt import LearningAttempt
@@ -77,6 +78,7 @@ __all__ = [
     "RoadmapEnrolment",
     "TopicProgress",
     "SectionRead",
+    "CurriculumChange",
     "TopicGuideSection",
     "LLMProviderConfig",
     "LLMTaskBinding",

@@ -9,7 +9,7 @@ import {
   TableBody, TableCell, TableContainer, TableHead, TableRow, Tabs, TextField, Typography,
 } from '@mui/material';
 import {
-  getRoadmap, getRoadmapSchedule, setRoadmapPlanDates, updateRoadmapResource, updateTopicProgress,
+  getRoadmap, getRoadmapSchedule, restoreRoadmap, setRoadmapPlanDates, updateRoadmapResource, updateTopicProgress,
 } from '../services/api';
 import {
   RoadmapDetail, RoadmapResource, RoadmapResourcePurpose, RoadmapSchedule, RoadmapTopic, RoadmapTopicStatus,
@@ -23,7 +23,9 @@ import { RoadmapGanttView } from '../components/roadmap/RoadmapGanttView';
 import { formatPercentage } from '../components/roadmap/progressDisplay';
 import { apiErrorMessage, loadFailed } from '../services/apiError';
 import { LoadingState } from '../components/common/States';
-import { Bar, BigFigure, Detail, Eyebrow, Grid, PageHead, Panel, Pill, Section } from '../components/ui/primitives';
+import {
+  Bar, BigFigure, Detail, Eyebrow, Grid, PageHead, Panel, PanelHead, Pill, Row, Section,
+} from '../components/ui/primitives';
 import { classifyResource } from '../utils/resourceClassification';
 import { RoadmapCurriculumTools } from '../components/roadmap/RoadmapCurriculumTools';
 import { MONO_STACK } from '../theme/tokens';
@@ -201,6 +203,7 @@ export const RoadmapDetailPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [restoring, setRestoring] = useState(false);
   // A key, not a position: tabs come from the workbook and are rebuilt on every refresh.
   const [tabKey, setTabKey] = useState<string | null>(null);
   const [busyTopicId, setBusyTopicId] = useState<number | null>(null);
@@ -297,14 +300,27 @@ export const RoadmapDetailPage: React.FC = () => {
     }
   };
 
+  const restore = async () => {
+    setRestoring(true);
+    setActionError(null);
+    try {
+      await restoreRoadmap(id, selectedId);
+      load();
+    } catch (err) {
+      setActionError(apiErrorMessage(err, 'Could not restore this roadmap.'));
+    } finally {
+      setRestoring(false);
+    }
+  };
+
   const handlePurposeChange = async (resource: RoadmapResource, purpose: RoadmapResourcePurpose) => {
     setBusyResourceIds((ids) => new Set(ids).add(resource.id));
     setActionError(null);
     try {
-      const updated = await updateRoadmapResource(id, resource.id, purpose);
+      const updated = await updateRoadmapResource(id, resource.id, purpose, selectedId);
       setRoadmap((current) => current && {
         ...current,
-        resources: current.resources.map((r) => (r.id === updated.id ? { ...r, purpose: updated.purpose } : r)),
+        resources: current.resources.map((r) => (r.id === updated.id ? { ...r, purpose: updated.purpose, enrolment_id: updated.enrolment_id } : r)),
       });
     } catch (err) {
       setActionError(apiErrorMessage(err, 'Failed to change where this sheet is shown.'));
@@ -411,6 +427,20 @@ export const RoadmapDetailPage: React.FC = () => {
         )}
       />
 
+      {roadmap.retired_at && (
+        <Alert
+          severity="info"
+          sx={{ mb: 2 }}
+          action={(
+            <Button color="inherit" size="small" onClick={() => void restore()} disabled={restoring}>
+              {restoring ? 'Restoring…' : 'Restore'}
+            </Button>
+          )}
+        >
+          This roadmap is retired: hidden from your roadmaps and read-only. Everything on it is kept, and
+          restoring it brings it back.
+        </Alert>
+      )}
       <RoadmapOwnerNotice roadmap={roadmap} onChanged={load} />
 
       <Section>
@@ -600,8 +630,30 @@ export const RoadmapDetailPage: React.FC = () => {
         </Box>
       )}
 
+      {(roadmap.retired_topics?.length ?? 0) > 0 && (
+        <Section>
+          <Panel component="section" aria-labelledby="retired-topics-title">
+            <PanelHead title="Retired topics" titleId="retired-topics-title">
+              <Detail>Out of progress and the schedule. Everything they hold is kept.</Detail>
+            </PanelHead>
+            {roadmap.retired_topics!.map((t) => (
+              <Row
+                key={t.id}
+                title={t.title}
+                action={(
+                  <Button variant="outlined" size="small" component={RouterLink} to={`/roadmaps/${id}/topics/${t.id}`}
+                    aria-label={`Open ${t.title} to restore it`}>
+                    Open
+                  </Button>
+                )}
+              />
+            ))}
+          </Panel>
+        </Section>
+      )}
+
       <Section>
-        <RoadmapCurriculumTools roadmap={roadmap} onChanged={load} />
+        <RoadmapCurriculumTools roadmap={roadmap} subjectId={selectedId} onChanged={load} />
       </Section>
 
       <Dialog open={!!notesTopic} onClose={() => setNotesTopic(null)} maxWidth="sm" fullWidth>

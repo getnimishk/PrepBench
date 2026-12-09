@@ -9,12 +9,14 @@ import {
 } from '@mui/material';
 import { Archive, Link2, Trash2, Unlink } from 'lucide-react';
 import {
-  associateRoadmap, createRoadmap, deleteRoadmap, getScopedRoadmaps, startRoadmap, stopRoadmap, unassociateRoadmap,
+  associateRoadmap, createRoadmap, deleteRoadmap, getRoadmapDeletePreview, getScopedRoadmaps, restoreRoadmap,
+  retireRoadmap, startRoadmap, stopRoadmap, unassociateRoadmap,
 } from '../services/api';
 import { RoadmapSummary } from '../types/roadmap';
 import { RoadmapImportModal } from '../components/roadmap/RoadmapImportModal';
 import { formatPercentage } from '../components/roadmap/progressDisplay';
 import { apiErrorMessage, loadFailed } from '../services/apiError';
+import { CurriculumDeleteDialog } from '../components/roadmap/CurriculumDeleteDialog';
 import { usePreparation } from '../context/PreparationContext';
 import { LoadingState } from '../components/common/States';
 import {
@@ -91,8 +93,11 @@ export const RoadmapListPage: React.FC = () => {
     const mine = ++archivedSeq.current;
     setArchivedLoading(true);
     setArchivedError(null);
-    getScopedRoadmaps(preparationId, true)
-      .then((list) => { if (mine === archivedSeq.current) setArchived(list.filter((r) => r.status_here === 'archived')); })
+    // Retired roadmaps are shown here too, under their own heading.
+    getScopedRoadmaps(preparationId, true, true)
+      .then((list) => {
+        if (mine === archivedSeq.current) setArchived(list.filter((r) => r.status_here === 'archived' || r.retired_at));
+      })
       .catch((err) => {
         if (mine === archivedSeq.current) setArchivedError(loadFailed('Could not load your archived roadmaps', err));
       })
@@ -131,15 +136,32 @@ export const RoadmapListPage: React.FC = () => {
     }
   };
 
-  const handleDelete = async () => {
+  // Errors stay in the dialog, which reads the losses again.
+  const handleDelete = async (confirmName: string | undefined) => {
     if (!deleteTarget) return;
+    await deleteRoadmap(deleteTarget.id, preparationId, confirmName);
+    setDeleteTarget(null);
+    fetchRoadmaps();
+    await refreshPreparations();
+  };
+
+  const handleRetire = async () => {
+    if (!deleteTarget) return;
+    await retireRoadmap(deleteTarget.id, preparationId);
+    setDeleteTarget(null);
+    fetchRoadmaps();
+    if (archived !== null) loadArchived();
+  };
+
+  /** Bring a retired roadmap back with everything it had. */
+  const handleUnretire = async (roadmap: RoadmapSummary) => {
     setActionError(null);
     try {
-      await deleteRoadmap(deleteTarget.id);
-      setDeleteTarget(null);
+      await restoreRoadmap(roadmap.id, preparationId);
       fetchRoadmaps();
+      loadArchived();
     } catch (err) {
-      setActionError(apiErrorMessage(err, 'Failed to delete roadmap.'));
+      setActionError(apiErrorMessage(err, `Failed to restore ${roadmap.title}. Nothing was changed.`));
     }
   };
 
@@ -395,7 +417,7 @@ export const RoadmapListPage: React.FC = () => {
               {archivedLoading ? 'Loading…' : archivedError ? 'Try again' : 'Show archived roadmaps'}
             </Button>
           </>
-        ) : archived.length === 0 ? (
+        ) : archived.filter((r) => !r.retired_at).length === 0 ? (
           <Detail>
             {preparation
               ? `No archived roadmaps belong to ${preparation.name} or to no preparation.`
@@ -403,7 +425,7 @@ export const RoadmapListPage: React.FC = () => {
           </Detail>
         ) : (
           <Box>
-            {archived.map((r) => (
+            {archived.filter((r) => !r.retired_at).map((r) => (
               <Row
                 key={r.id}
                 title={r.title}
@@ -415,6 +437,31 @@ export const RoadmapListPage: React.FC = () => {
                 columns="minmax(0,1fr) auto"
                 action={(
                   <Button variant="outlined" size="small" onClick={() => void handleRestore(r)} aria-label={`Restore ${r.title}`}>
+                    Restore
+                  </Button>
+                )}
+              />
+            ))}
+          </Box>
+        )}
+        {archived !== null && archived.some((r) => r.retired_at) && (
+          <Box sx={{ mt: '18px' }}>
+            <Eyebrow component="h3" id="retired-heading">Retired</Eyebrow>
+            <Detail sx={{ mb: '10px' }}>
+              Retired for every preparation using it: read-only and out of every list and schedule. Everything on it is
+              kept, and restoring it brings it all back.
+            </Detail>
+            {archived.filter((r) => r.retired_at).map((r) => (
+              <Row
+                key={r.id}
+                title={r.title}
+                detail={`${r.progress.total_topics} topic${r.progress.total_topics === 1 ? '' : 's'}`
+                  + (r.progress.completed_count + r.progress.in_progress_count > 0
+                    ? ` · ${r.progress.completed_count} complete, ${r.progress.in_progress_count} in progress`
+                    : '')}
+                columns="minmax(0,1fr) auto"
+                action={(
+                  <Button variant="outlined" size="small" onClick={() => void handleUnretire(r)} aria-label={`Restore ${r.title}`}>
                     Restore
                   </Button>
                 )}
@@ -505,19 +552,13 @@ export const RoadmapListPage: React.FC = () => {
         </DialogActions>
       </Dialog>
 
-      <Dialog open={!!deleteTarget} onClose={() => setDeleteTarget(null)} maxWidth="xs" fullWidth>
-        <DialogTitle>Delete roadmap?</DialogTitle>
-        <DialogContent>
-          <Typography variant="body1">
-            This permanently deletes <strong>{deleteTarget?.title}</strong> along with all its phases,
-            topics, and recorded progress. This cannot be undone.
-          </Typography>
-        </DialogContent>
-        <DialogActions>
-          <Button variant="outlined" onClick={() => setDeleteTarget(null)}>Cancel</Button>
-          <Button variant="contained" color="error" onClick={handleDelete}>Delete</Button>
-        </DialogActions>
-      </Dialog>
+      <CurriculumDeleteDialog
+        open={!!deleteTarget}
+        loadPreview={() => getRoadmapDeletePreview(deleteTarget!.id)}
+        onDelete={handleDelete}
+        onRetire={handleRetire}
+        onClose={() => setDeleteTarget(null)}
+      />
     </Box>
   );
 };

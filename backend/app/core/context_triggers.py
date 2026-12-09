@@ -68,3 +68,22 @@ def attach_statements(table, statements: List[str]) -> None:
 
     for statement in statements:
         event.listen(table, "after_create", DDL(statement))
+
+
+# ---- plan sheets (Domains spec §4.3, decision 18) ----------------------------------------------
+#
+# A roadmap's extra sheet is a reference sheet (`enrolment_id` NULL, shared with every
+# context) or a plan sheet (its hours, status and dates belong to one enrolment). Never
+# a plan sheet with no enrolment, never a reference sheet held by one.
+
+def plan_sheet_triggers() -> List[str]:
+    message = "roadmap_resources: a plan sheet belongs to one enrolment, a reference sheet to none"
+    condition = "(NEW.purpose = 'plan') <> (NEW.enrolment_id IS NOT NULL)"
+    return [
+        "CREATE TRIGGER IF NOT EXISTS trg_roadmap_resources_plan_insert "
+        f"BEFORE INSERT ON roadmap_resources WHEN {condition} "
+        f"BEGIN SELECT RAISE(ABORT, '{message}'); END",
+        "CREATE TRIGGER IF NOT EXISTS trg_roadmap_resources_plan_update "
+        f"BEFORE UPDATE OF purpose, enrolment_id ON roadmap_resources WHEN {condition} "
+        f"BEGIN SELECT RAISE(ABORT, '{message}'); END",
+    ]

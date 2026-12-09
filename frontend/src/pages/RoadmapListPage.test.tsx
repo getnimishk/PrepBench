@@ -20,6 +20,9 @@ const mockAssociate = vi.fn();
 const mockUnassociate = vi.fn();
 const mockPreparation = vi.fn();
 const mockRefresh = vi.fn();
+const mockDeletePreview = vi.fn();
+const mockRetire = vi.fn();
+const mockRestoreRetired = vi.fn();
 
 vi.mock('../services/api', () => ({
   getScopedRoadmaps: (...args: any[]) => mockGetRoadmaps(...args),
@@ -29,6 +32,9 @@ vi.mock('../services/api', () => ({
   stopRoadmap: (...args: any[]) => mockStopRoadmap(...args),
   associateRoadmap: (...args: any[]) => mockAssociate(...args),
   unassociateRoadmap: (...args: any[]) => mockUnassociate(...args),
+  getRoadmapDeletePreview: (...args: any[]) => mockDeletePreview(...args),
+  retireRoadmap: (...args: any[]) => mockRetire(...args),
+  restoreRoadmap: (...args: any[]) => mockRestoreRetired(...args),
 }));
 
 vi.mock('../context/PreparationContext', () => ({
@@ -175,20 +181,57 @@ describe('RoadmapListPage', () => {
     const user = userEvent.setup();
     mockGetRoadmaps.mockResolvedValue([makeRoadmap()]);
     mockDeleteRoadmap.mockResolvedValue(undefined);
+    mockDeletePreview.mockResolvedValue({ kind: 'roadmap', id: 1, name: 'Apache Kafka Mastery', has_work: false, contexts: [] });
     renderPage();
 
     await waitFor(() => expect(screen.getByText('Apache Kafka Mastery')).toBeInTheDocument());
     await user.click(screen.getByRole('button', { name: /delete apache kafka mastery/i }));
 
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText(/cannot be undone/i)).toBeInTheDocument();
+    expect(await within(dialog).findByText(/cannot be undone/i)).toBeInTheDocument();
+    expect(mockDeletePreview).toHaveBeenCalledWith(1);
     expect(mockDeleteRoadmap).not.toHaveBeenCalled();
+    // Nothing recorded anywhere: no Retire offer, no name to type.
+    expect(within(dialog).queryByRole('button', { name: /^retire$/i })).not.toBeInTheDocument();
 
     mockGetRoadmaps.mockResolvedValue([]);
     await user.click(within(dialog).getByRole('button', { name: /^delete$/i }));
 
-    await waitFor(() => expect(mockDeleteRoadmap).toHaveBeenCalledWith(1));
+    await waitFor(() => expect(mockDeleteRoadmap).toHaveBeenCalledWith(1, null, undefined));
     await waitFor(() => expect(screen.getByText(/No roadmaps yet/i)).toBeInTheDocument());
+  });
+
+  it('with work anywhere, lists each preparation’s losses, offers Retire and deletes only with the name typed', async () => {
+    const user = userEvent.setup();
+    mockGetRoadmaps.mockResolvedValue([makeRoadmap()]);
+    mockDeleteRoadmap.mockResolvedValue(undefined);
+    mockRetire.mockResolvedValue({});
+    const losses = (context_name: string, extra: object) => ({
+      context_name, subject_id: 1, learning_domain_id: null, topics_in_progress: 0, topics_completed: 0,
+      demonstrations: 0, section_reads: 0, private_sections: 0, plan_sheets: 0, ...extra,
+    });
+    mockDeletePreview.mockResolvedValue({
+      kind: 'roadmap', id: 1, name: 'Apache Kafka Mastery', has_work: true,
+      contexts: [losses('Kafka', { topics_completed: 2, demonstrations: 2 }), losses('Azure', { plan_sheets: 1 })],
+    });
+    renderPage();
+
+    await waitFor(() => expect(screen.getByText('Apache Kafka Mastery')).toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: /delete apache kafka mastery/i }));
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText(/2 topics completed, 2 demonstrations/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/1 plan sheet/)).toBeInTheDocument();
+
+    const del = within(dialog).getByRole('button', { name: /^delete$/i });
+    expect(del).toBeDisabled();
+    await user.type(within(dialog).getByLabelText(/type “apache kafka mastery”/i), 'Apache Kafka');
+    expect(del).toBeDisabled();
+    await user.type(within(dialog).getByLabelText(/type “apache kafka mastery”/i), ' Mastery');
+    expect(del).toBeEnabled();
+
+    await user.click(within(dialog).getByRole('button', { name: /^retire$/i }));
+    await waitFor(() => expect(mockRetire).toHaveBeenCalledWith(1, null));
+    expect(mockDeleteRoadmap).not.toHaveBeenCalled();
   });
 
   it('shows a retry-able error state on fetch failure', async () => {
@@ -345,7 +388,7 @@ describe('RoadmapListPage: archived roadmaps can be restored', () => {
     const section = screen.getByRole('region', { name: 'Archived roadmaps' });
     expect(await within(section).findByText('Old plan')).toBeInTheDocument();
     expect(within(section).queryByText('Live plan')).not.toBeInTheDocument();
-    expect(mockGetRoadmaps).toHaveBeenCalledWith(2, true);
+    expect(mockGetRoadmaps).toHaveBeenCalledWith(2, true, true);
 
     await user.click(within(section).getByRole('button', { name: 'Restore Old plan' }));
     // Start here restores the stopped enrolment, with its progress; still linked, so no association call.
@@ -361,7 +404,7 @@ describe('RoadmapListPage: archived roadmaps can be restored', () => {
     renderPage();
     await user.click(await screen.findByRole('button', { name: 'Show archived roadmaps' }));
     expect(await screen.findByText('No archived roadmaps belong to no preparation.')).toBeInTheDocument();
-    expect(mockGetRoadmaps).toHaveBeenCalledWith(null, true);
+    expect(mockGetRoadmaps).toHaveBeenCalledWith(null, true, true);
   });
 
   it('says a restore that failed changed nothing', async () => {

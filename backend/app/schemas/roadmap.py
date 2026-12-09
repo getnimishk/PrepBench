@@ -42,6 +42,9 @@ class RoadmapTopicUpdate(BaseModel):
     estimated_hours: Optional[float] = Field(default=None, ge=0)
     phase_id: Optional[int] = None
     order_index: Optional[int] = None
+    # The revision this edit is based on, as the screen read it. A stale one is a
+    # 409 that changes nothing (Domains spec §6.5).
+    revision: int = Field(ge=1)
 
 
 class TopicProgressUpdate(BaseModel):
@@ -83,6 +86,9 @@ class RoadmapTopicResponse(RoadmapTopicBase):
     phase_id: int
     order_index: int
     criterion_revision: int = 1
+    revision: int = 1
+    # Retired (§6.6): out of progress, schedules and "next topic", read-only, kept.
+    retired_at: Optional[datetime] = None
     status: RoadmapTopicStatus
     progress_percentage: int
     started_at: Optional[datetime] = None
@@ -103,6 +109,9 @@ class RoadmapPhaseCreate(BaseModel):
 class RoadmapPhaseUpdate(BaseModel):
     name: Optional[str] = None
     order_index: Optional[int] = None
+    # The revision this edit is based on, as the screen read it. A stale one is a
+    # 409 that changes nothing (Domains spec §6.5).
+    revision: int = Field(ge=1)
 
 
 class RoadmapPhaseResponse(BaseModel):
@@ -110,6 +119,7 @@ class RoadmapPhaseResponse(BaseModel):
     roadmap_id: int
     name: str
     order_index: int
+    revision: int = 1
     topics: List[RoadmapTopicResponse] = []
 
     model_config = ConfigDict(from_attributes=True)
@@ -139,6 +149,8 @@ class RoadmapResourceResponse(BaseModel):
     title: str
     order_index: int
     purpose: ResourcePurpose = "reference"
+    # Set on a plan sheet: the enrolment whose plan it is. NULL on a reference sheet.
+    enrolment_id: Optional[int] = None
     columns: List[str] = []
     rows: List[List[str]] = []
 
@@ -199,6 +211,9 @@ class RoadmapUpdate(BaseModel):
 
     title: Optional[str] = None
     description: Optional[str] = None
+    # The revision this edit is based on, as the screen read it. A stale one is a
+    # 409 that changes nothing (Domains spec §6.5).
+    revision: int = Field(ge=1)
 
 
 class RoadmapPlanDates(BaseModel):
@@ -283,6 +298,8 @@ class RoadmapPlanUpdate(BaseModel):
     weekly_hours_budget: Optional[float] = Field(default=None, gt=0, le=168)
     phases: List[RoadmapPlanPhase] = Field(default_factory=list, max_length=500)
     removed_phases: List[RoadmapPlanRemoval] = Field(default_factory=list, max_length=500)
+    # The roadmap's revision when the editor opened it (§6.5).
+    revision: int = Field(ge=1)
 
     @field_validator("title")
     @classmethod
@@ -314,6 +331,10 @@ class RoadmapSummaryResponse(BaseModel):
     # reads "10 phases · 45 topics · 134h".
     phase_count: int = 0
     progress: RoadmapProgress
+    # Moves on with every shared edit to the definition (§6.5).
+    revision: int = 1
+    # Retired (§6.6): hidden from active lists, read-only, everything kept.
+    retired_at: Optional[datetime] = None
     linked_pack_id: Optional[str] = None
     linked_pack_title: Optional[str] = None
     # The version the preparation pins: the one its chapters and scenarios are read from.
@@ -333,8 +354,43 @@ class RoadmapSheet(BaseModel):
 
 class RoadmapDetailResponse(RoadmapSummaryResponse):
     phases: List[RoadmapPhaseResponse] = []
+    # Reference sheets, and the asking context's own plan sheets -- never another's.
     resources: List[RoadmapResourceResponse] = []
     sheets: List[RoadmapSheet] = []
+    # The contexts using this definition: associated with it, inheriting it from a
+    # Domain, or working through it. Two or more, and a shared edit is confirmed
+    # first, naming them (§6.5).
+    used_by: List[str] = []
+
+
+class CurriculumContextLosses(BaseModel):
+    """One context's work that a hard delete would remove (§6.6)."""
+
+    context_name: str
+    subject_id: Optional[int] = None
+    learning_domain_id: Optional[int] = None
+    topics_in_progress: int = 0
+    topics_completed: int = 0
+    # Any other saved progress row: a topic marked skipped, or notes on one not started.
+    topics_skipped_or_noted: int = 0
+    demonstrations: int = 0
+    section_reads: int = 0
+    private_sections: int = 0
+    plan_sheets: int = 0
+
+
+class CurriculumDeletePreview(BaseModel):
+    """What deleting a roadmap, phase or topic would remove in each context.
+
+    No work anywhere: the delete goes ahead after a plain confirmation. Work
+    somewhere: the screen offers Retire, which keeps everything; deleting anyway
+    needs `name` typed exactly (§6.6)."""
+
+    kind: Literal["roadmap", "phase", "topic"]
+    id: int
+    name: str
+    has_work: bool
+    contexts: List[CurriculumContextLosses] = []
 
 
 # -------------------------------------------------------------- schedule
@@ -454,6 +510,9 @@ class RoadmapImportResult(BaseModel):
     phase_count: int
     topic_count: int
     resource_count: int
+    # Plan sheets imported with no preparation: a plan is one context's, so they
+    # came in as reference sheets, kept and shared (decision 18).
+    plan_sheets_made_reference: int = 0
 
 
 # -------------------------------------------------------- demonstrations
@@ -535,6 +594,7 @@ class TopicGuideSectionResponse(BaseModel):
     generated_by: Optional[str] = None
     edited_at: Optional[datetime] = None
     read_at: Optional[datetime] = None
+    revision: int = 1
     created_at: datetime
     updated_at: datetime
 
@@ -555,6 +615,14 @@ class TopicGuideSectionWrite(BaseModel):
     # confirms that one existing section is a course lesson. "ai" is never written
     # here -- only a draft produced by a provider is an AI draft.
     source: Optional[Literal["learner", "course"]] = None
+
+
+class TopicGuideSectionUpdate(TopicGuideSectionWrite):
+    """An edit to a section. A shared one is every context's (§6.5)."""
+
+    # The revision this edit is based on, as the screen read it. A stale one is a
+    # 409 that changes nothing (Domains spec §6.5).
+    revision: int = Field(ge=1)
 
 
 class TopicGuideSectionCreate(TopicGuideSectionWrite):

@@ -84,6 +84,14 @@ class Roadmap(Base):
     # names were never recorded); the detail response derives a layout then.
     sheet_layout = Column(JSON, nullable=True)
 
+    # Retired (§6.6): hidden from active views, read-only, everything it holds kept.
+    # Restore clears it. A definition with work on it is retired, not deleted.
+    retired_at = Column(DateTime, nullable=True)
+    # Moves on with every shared edit to the definition: its title and description,
+    # its phases, and its topics' shared fields (§6.5). A save based on an older
+    # revision is refused (409), so two tabs can't overwrite each other silently.
+    revision = Column(Integer, nullable=False, default=1, server_default="1")
+
     created_at = Column(DateTime, default=_utc_now_naive)
     updated_at = Column(DateTime, default=_utc_now_naive, onupdate=_utc_now_naive)
 
@@ -115,6 +123,8 @@ class RoadmapPhase(Base):
 
     name = Column(String(250), nullable=False)
     order_index = Column(Integer, nullable=False, default=0)
+    # Moves on when the phase is renamed or moved (§6.5).
+    revision = Column(Integer, nullable=False, default=1, server_default="1")
 
     created_at = Column(DateTime, default=_utc_now_naive)
 
@@ -150,6 +160,12 @@ class RoadmapTopic(Base):
     # Increments when `success_criteria` changes. A demonstration keeps the
     # criterion text and revision it was graded against (decision 14).
     criterion_revision = Column(Integer, nullable=False, default=1, server_default="1")
+    # Moves on with every change to the topic's shared fields, retiring and
+    # restoring included (§6.5).
+    revision = Column(Integer, nullable=False, default=1, server_default="1")
+    # Retired (§6.6): out of progress, schedules and "next topic"; its progress,
+    # demonstrations and reads in every context are kept, read-only.
+    retired_at = Column(DateTime, nullable=True)
 
     # LEGACY (§4.1): the five progress columns, kept unread for one release.
     # Progress is `topic_progress`, one row per (enrolment, topic).
@@ -197,6 +213,15 @@ class RoadmapResource(Base):
     # only). Set by the importer from the header row and changeable by the
     # learner. Rows from before the column existed are "reference".
     purpose = Column(String(10), nullable=False, default="reference", server_default="reference")
+
+    # NULL: a reference sheet, shared with every context using the roadmap. Set: a
+    # plan sheet, whose hours, status and dates are one enrolment's (decision 18).
+    # A trigger keeps the two in step with `purpose`. RESTRICT: deleting an
+    # enrolment (a Track or roadmap delete) deletes its plan sheets explicitly first.
+    enrolment_id = Column(
+        Integer, ForeignKey("roadmap_enrolments.id", ondelete="RESTRICT"),
+        nullable=True, index=True,
+    )
 
     created_at = Column(DateTime, default=_utc_now_naive)
 
@@ -310,6 +335,9 @@ class TopicGuideSection(Base):
     edited_at = Column(DateTime, nullable=True)
 
     read_at = Column(DateTime, nullable=True)  # LEGACY: see section_reads
+
+    # Moves on with every change to the text, and when the section is shared (§6.5).
+    revision = Column(Integer, nullable=False, default=1, server_default="1")
 
     created_at = Column(DateTime, nullable=False, default=_utc_now_naive)
     updated_at = Column(DateTime, nullable=False, default=_utc_now_naive, onupdate=_utc_now_naive)
@@ -432,10 +460,50 @@ class SectionRead(Base):
     read_at = Column(DateTime, nullable=False, default=_utc_now_naive)
 
 
+class CurriculumChange(Base):
+    """One shared edit to a roadmap definition, and the context it was made from
+    (Domains spec §4.2, §0.5). PrepBench has no accounts, so the log records the
+    context, never a user. Both context columns NULL: edited with no preparation
+    chosen.
+
+    `roadmap_id` is RESTRICT: the log goes only with its definition, deleted
+    explicitly by a hard delete. The topic, section and phase it names are SET NULL,
+    so a deleted topic's history stays with the definition (§4.4).
+    """
+
+    __tablename__ = "curriculum_changes"
+    __table_args__ = (
+        CheckConstraint(
+            "subject_id IS NULL OR learning_domain_id IS NULL",
+            name="ck_curriculum_changes_at_most_one_context",
+        ),
+    )
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    roadmap_id = Column(Integer, ForeignKey("roadmaps.id", ondelete="RESTRICT"), nullable=False, index=True)
+    topic_id = Column(Integer, ForeignKey("roadmap_topics.id", ondelete="SET NULL"), nullable=True, index=True)
+    section_id = Column(
+        Integer, ForeignKey("topic_guide_sections.id", ondelete="SET NULL"), nullable=True, index=True,
+    )
+    phase_id = Column(Integer, ForeignKey("roadmap_phases.id", ondelete="SET NULL"), nullable=True, index=True)
+    # e.g. success_criteria, title, body, retired, restored, shared, added, deleted
+    field = Column(String(50), nullable=False)
+    old_value = Column(Text, nullable=True)
+    new_value = Column(Text, nullable=True)
+    # The revision of what changed (the topic, section, phase or roadmap) after it.
+    revision_after = Column(Integer, nullable=True)
+    subject_id = Column(Integer, ForeignKey("subjects.id", ondelete="SET NULL"), nullable=True, index=True)
+    learning_domain_id = Column(
+        Integer, ForeignKey("learning_domains.id", ondelete="SET NULL"), nullable=True, index=True,
+    )
+    changed_at = Column(DateTime, nullable=False, default=_utc_now_naive)
+
+
 def _attach_section_trigger() -> None:
-    from app.core.context_triggers import attach_statements, private_section_triggers
+    from app.core.context_triggers import attach_statements, plan_sheet_triggers, private_section_triggers
 
     attach_statements(TopicGuideSection.__table__, private_section_triggers())
+    attach_statements(RoadmapResource.__table__, plan_sheet_triggers())
 
 
 _attach_section_trigger()

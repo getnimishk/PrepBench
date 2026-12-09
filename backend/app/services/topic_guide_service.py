@@ -42,6 +42,7 @@ from app.llm.gateway import LLMGateway
 from app.llm.types import LLMTask
 from app.models.roadmap import Roadmap, RoadmapEnrolment, RoadmapTopic, SectionRead, TopicGuideSection
 from app.services.context_resolver import ContextRef
+from app.services.curriculum_log import bump, check_revision, log_change
 from app.schemas.roadmap import (
     CourseLessonMatch,
     CourseLessonRelabelApply,
@@ -52,7 +53,7 @@ from app.schemas.roadmap import (
     TopicGuideResponse,
     TopicGuideSectionCreate,
     TopicGuideSectionResponse,
-    TopicGuideSectionWrite,
+    TopicGuideSectionUpdate,
 )
 
 # Enough to cover a topic without pretending to be a textbook. The prompt asks for
@@ -101,7 +102,7 @@ class TopicGuideService:
         replacing would silently discard sections they wrote or edited. A draft
         belongs to the definition: every context using the roadmap sees it.
         """
-        topic = self._require_topic(roadmap_id, topic_id)
+        topic = self._require_live_topic(roadmap_id, topic_id)
 
         if not self.gateway.is_available(LLMTask.TOPIC_GUIDE_DRAFTING):
             return TopicGuideDraftResult(
@@ -138,6 +139,9 @@ class TopicGuideService:
                 generated_by=generated_by,
                 **section,
             ))
+        log_change(self.db, roadmap_id, "added", None,
+                   f"{len(sections)} AI-drafted section{'' if len(sections) == 1 else 's'}", None, ctx,
+                   topic_id=topic.id)
         self.db.commit()
 
         return TopicGuideDraftResult(
@@ -227,7 +231,7 @@ Respond with JSON only, in exactly this shape:
     ) -> TopicGuideSectionResponse:
         """A new section. With `enrolment_id` -- which must be this roadmap's and this
         context's -- the learner's section is private to that enrolment."""
-        self._require_topic(roadmap_id, topic_id)
+        self._require_live_topic(roadmap_id, topic_id)
         enrolment = None
         if req.enrolment_id is not None:
             from app.services.roadmap_service import RoadmapService
@@ -247,12 +251,16 @@ Respond with JSON only, in exactly this shape:
             **content,
         )
         self.db.add(section)
+        if section.enrolment_id is None:
+            self.db.flush()
+            log_change(self.db, roadmap_id, "added", None, section.title, section.revision or 1, ctx,
+                       topic_id=topic_id, section_id=section.id)
         self.db.commit()
         self.db.refresh(section)
         return self._response(section, None)
 
     def update_section(
-        self, roadmap_id: int, topic_id: int, section_id: int, req: TopicGuideSectionWrite,
+        self, roadmap_id: int, topic_id: int, section_id: int, req: TopicGuideSectionUpdate,
         ctx: Optional[ContextRef] = None,
     ) -> TopicGuideSectionResponse:
         """Edit a section.
@@ -271,17 +279,37 @@ Respond with JSON only, in exactly this shape:
         belongs to the roadmap, never to one preparation.
         """
         section = self._require_section(roadmap_id, topic_id, section_id, ctx)
-        content = req.model_dump(exclude={"source"})
-        changed = any(getattr(section, field) != value for field, value in content.items())
-        if req.source is not None and req.source != section.source:
-            if section.source == "ai":
-                raise InvalidExamStateException(
-                    "An AI draft stays an AI draft: it can be edited, not relabelled."
-                )
+        self._require_live_topic(roadmap_id, topic_id)
+        check_revision(section.revision, req.revision, f'The section "{section.title}"')
+        content = req.model_dump(exclude={"source", "revision"})
+        changed = {field: value for field, value in content.items() if getattr(section, field) != value}
+        relabel = req.source is not None and req.source != section.source
+        if relabel and section.source == "ai":
+            raise InvalidExamStateException(
+                "An AI draft stays an AI draft: it can be edited, not relabelled."
+            )
+        if not changed and not relabel:
+            return self._response(section, self._read_at(roadmap_id, ctx, section.id))
+        was_private = section.enrolment_id is not None
+        revision = bump(section)
+        # A private section is the enrolment's own: only shared text is logged (§6.5).
+        if relabel:
             if req.source == "course":
                 section.enrolment_id = None
+            if section.enrolment_id is None:
+                log_change(self.db, roadmap_id, "source", section.source, req.source, revision, ctx,
+                           topic_id=topic_id, section_id=section.id)
             section.source = req.source
-        for field, value in content.items():
+        # Logged whenever the text ends up shared: already shared, or made shared here by
+        # relabelling a private section as a course lesson.
+        if was_private and section.enrolment_id is None:
+            log_change(self.db, roadmap_id, "shared", None, section.title, revision, ctx,
+                       topic_id=topic_id, section_id=section.id)
+        if section.enrolment_id is None:
+            for field, value in changed.items():
+                log_change(self.db, roadmap_id, field, getattr(section, field), value, revision, ctx,
+                           topic_id=topic_id, section_id=section.id)
+        for field, value in changed.items():
             setattr(section, field, value)
         if changed:
             section.edited_at = utc_now_naive()
@@ -296,13 +324,20 @@ Respond with JSON only, in exactly this shape:
         It keeps its "Written by you" label. Sharing a shared one changes nothing."""
         section = self._require_section(roadmap_id, topic_id, section_id, ctx)
         if section.enrolment_id is not None:
+            self._require_live_topic(roadmap_id, topic_id)
             section.enrolment_id = None
+            log_change(self.db, roadmap_id, "shared", None, section.title, bump(section), ctx,
+                       topic_id=topic_id, section_id=section.id)
             self.db.commit()
             self.db.refresh(section)
         return self._response(section, self._read_at(roadmap_id, ctx, section.id))
 
     def delete_section(self, roadmap_id: int, topic_id: int, section_id: int, ctx: Optional[ContextRef] = None) -> None:
         section = self._require_section(roadmap_id, topic_id, section_id, ctx)
+        self._require_live_topic(roadmap_id, topic_id)
+        if section.enrolment_id is None:
+            log_change(self.db, roadmap_id, "deleted", section.title, None, section.revision or 1, ctx,
+                       topic_id=topic_id, section_id=section.id)
         self.db.delete(section)
         self.db.commit()
 
@@ -314,6 +349,7 @@ Respond with JSON only, in exactly this shape:
         from app.services.roadmap_service import RoadmapService
 
         enrolment = RoadmapService(self.db).require_enrolment(roadmap_id, enrolment_id, ctx)
+        RoadmapService.require_live(self.db.get(Roadmap, roadmap_id))
         section = (
             self.db.query(TopicGuideSection)
             .join(RoadmapTopic, RoadmapTopic.id == TopicGuideSection.topic_id)
@@ -360,7 +396,9 @@ Respond with JSON only, in exactly this shape:
             ai_drafts=sum(1 for section, _ in rows if section.source == "ai"),
         )
 
-    def apply_course_relabel(self, roadmap_id: int, req: CourseLessonRelabelApply) -> CourseLessonRelabelResult:
+    def apply_course_relabel(
+        self, roadmap_id: int, req: CourseLessonRelabelApply, ctx: Optional[ContextRef] = None,
+    ) -> CourseLessonRelabelResult:
         """Relabel the confirmed sections as course lessons -- each one checked again.
 
         Every requested section must still be one of this roadmap's "Written by you"
@@ -368,9 +406,16 @@ Respond with JSON only, in exactly this shape:
         `source` is written, and a private one is shared (course material belongs to
         the roadmap): the content, `edited_at` and reads are left alone.
         """
+        from app.services.roadmap_service import RoadmapService
+
         rows = {section.id: (section, topic) for section, topic in self._roadmap_sections(roadmap_id)}
         lessons = self._lesson_keys(req)
         wanted = list(dict.fromkeys(req.section_ids))
+        # Retired curriculum is read-only (§6.6): a retired roadmap, or a section of a retired topic.
+        RoadmapService.require_live(self.db.get(Roadmap, roadmap_id))
+        for sid in wanted:
+            if sid in rows:
+                RoadmapService.require_live(rows[sid][1].roadmap, rows[sid][1])
         refused = [
             sid for sid in wanted
             if sid not in rows or rows[sid][0].source != "learner" or self._key(rows[sid][0]) not in lessons
@@ -384,6 +429,8 @@ Respond with JSON only, in exactly this shape:
         for sid in wanted:
             section, topic = rows[sid]
             section.enrolment_id = None
+            log_change(self.db, roadmap_id, "source", section.source, "course", bump(section), ctx,
+                       topic_id=topic.id, section_id=section.id)
             section.source = "course"
             relabelled.append(self._match(section, topic))
         self.db.commit()
@@ -470,6 +517,7 @@ Respond with JSON only, in exactly this shape:
             generated_by=section.generated_by,
             edited_at=section.edited_at,
             read_at=read_at,
+            revision=section.revision or 1,
             created_at=section.created_at,
             updated_at=section.updated_at,
         )
@@ -489,6 +537,14 @@ Respond with JSON only, in exactly this shape:
         )
         if topic is None:
             raise ResourceNotFoundException("RoadmapTopic", topic_id)
+        return topic
+
+    def _require_live_topic(self, roadmap_id: int, topic_id: int) -> RoadmapTopic:
+        """The topic, refused (409) if it or its roadmap is retired: read-only (§6.6)."""
+        from app.services.roadmap_service import RoadmapService
+
+        topic = self._require_topic(roadmap_id, topic_id)
+        RoadmapService.require_live(topic.roadmap, topic)
         return topic
 
     def _require_section(

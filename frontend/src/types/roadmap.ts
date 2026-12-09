@@ -29,6 +29,11 @@ export interface RoadmapTopic {
   estimated_hours?: number | null;
   /** Bumped when the success criterion's wording changes; a demonstration keeps the one it met. */
   criterion_revision?: number;
+  /** Moves on with every change to the shared fields. A save sends the one it was
+   *  based on; a stale one is a 409 that changes nothing. */
+  revision?: number;
+  /** Retired: out of progress, schedules and "next topic", read-only, everything kept. */
+  retired_at?: string | null;
   /** The asking preparation's progress (its enrolment). With no enrolment here:
    *  not started, and nothing to edit. */
   status: RoadmapTopicStatus;
@@ -44,6 +49,7 @@ export interface RoadmapPhase {
   roadmap_id: number;
   name: string;
   order_index: number;
+  revision?: number;
   topics: RoadmapTopic[];
 }
 
@@ -57,6 +63,8 @@ export interface RoadmapResource {
   title: string;
   order_index: number;
   purpose: RoadmapResourcePurpose;
+  /** Set on a plan sheet: the enrolment whose plan it is. Null on a reference sheet. */
+  enrolment_id?: number | null;
   columns: string[];
   rows: string[][];
 }
@@ -120,6 +128,10 @@ export interface RoadmapSummary {
   /** Phases in the plan, empty ones included. */
   phase_count?: number;
   progress: RoadmapProgress;
+  /** Moves on with every shared edit to the definition. */
+  revision?: number;
+  /** Retired: hidden from active lists, read-only, everything kept. */
+  retired_at?: string | null;
   linked_pack_id?: string | null;
   linked_pack_title?: string | null;
   /** The pinned version its chapters and scenarios come from. */
@@ -131,6 +143,36 @@ export interface RoadmapDetail extends RoadmapSummary {
   resources: RoadmapResource[];
   /** The tabs, in workbook order. Always filled in by the server. */
   sheets: RoadmapSheet[];
+  /** Every preparation using this roadmap. Two or more, and a shared edit asks
+   *  first, naming them. */
+  used_by?: string[];
+  /** Client-side: the retired topics, taken out of `phases` by `withRetiredApart`. */
+  retired_topics?: RoadmapTopic[];
+}
+
+/** One preparation's work a hard delete would remove. */
+export interface CurriculumContextLosses {
+  context_name: string;
+  subject_id?: number | null;
+  learning_domain_id?: number | null;
+  topics_in_progress: number;
+  topics_completed: number;
+  /** Any other saved progress: a topic skipped, or notes on one not started. */
+  topics_skipped_or_noted?: number;
+  demonstrations: number;
+  section_reads: number;
+  private_sections: number;
+  plan_sheets: number;
+}
+
+/** What deleting a roadmap, phase or topic would remove, preparation by preparation.
+ *  With work anywhere, Retire keeps it all; deleting needs the name typed. */
+export interface CurriculumDeletePreview {
+  kind: 'roadmap' | 'phase' | 'topic';
+  id: number;
+  name: string;
+  has_work: boolean;
+  contexts: CurriculumContextLosses[];
 }
 
 export type ScheduleStatus = 'actual' | 'projected' | 'unschedulable' | 'skipped';
@@ -235,6 +277,8 @@ export interface RoadmapImportResult {
   phase_count: number;
   topic_count: number;
   resource_count: number;
+  /** Plan sheets imported with no preparation, kept as reference sheets. */
+  plan_sheets_made_reference?: number;
 }
 
 export interface RoadmapCreateRequest {
@@ -268,12 +312,15 @@ export interface RoadmapPlanRequest {
   weekly_hours_budget: number | null;
   phases: RoadmapPlanPhase[];
   removed_phases: RoadmapPlanRemoval[];
+  /** The roadmap's revision when the editor opened it. */
+  revision: number;
 }
 
 /** The definition's own fields, seen by every preparation using it. */
 export interface RoadmapUpdateRequest {
   title?: string;
   description?: string | null;
+  revision: number;
 }
 
 /** The topic's shared fields. Progress is per enrolment: TopicProgressUpdateRequest. */
@@ -284,6 +331,7 @@ export interface RoadmapTopicUpdateRequest {
   estimated_hours?: number | null;
   phase_id?: number;
   order_index?: number;
+  revision: number;
 }
 
 /** One enrolment's progress on a topic. Completion only through a demonstration. */
@@ -369,6 +417,8 @@ export interface TopicGuideSection {
   /** Reading is recorded per enrolment, but it is not evidence: a topic is
    *  completed only by demonstrating it. */
   read_at?: string | null;
+  /** Moves on with every change to the text, and when it is shared. */
+  revision?: number;
   created_at: string;
   updated_at: string;
 }
@@ -396,6 +446,8 @@ export interface TopicGuideSectionWrite {
   source?: 'learner' | 'course' | null;
   /** On create only: write it privately in this enrolment. */
   enrolment_id?: number | null;
+  /** On edit only: the revision the edit is based on. */
+  revision?: number;
 }
 
 /** "drafted" saved sections; "unavailable" and "failed" saved nothing. */

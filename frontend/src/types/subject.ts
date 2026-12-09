@@ -197,6 +197,7 @@ export interface SubjectDeleteCounts {
   demonstrations: number;
   section_reads: number;
   private_sections: number;
+  plan_sheets: number;
   pins: number;
   learning_attempts_unlinked: number;
   interview_questions_unlinked: number;

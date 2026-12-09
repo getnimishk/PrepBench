@@ -153,7 +153,7 @@ class NotificationService:
             if subject is None or subject.target_exam_date is None or subject.is_archived:
                 continue
             roadmap = self.db.get(Roadmap, enrolment.roadmap_id)
-            if roadmap is None:
+            if roadmap is None or roadmap.retired_at is not None:
                 continue
             schedule = service.build_schedule(roadmap.id, enrolment)
             end = schedule.projected_end_date

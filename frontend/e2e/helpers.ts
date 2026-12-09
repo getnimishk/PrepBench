@@ -89,7 +89,8 @@ export async function createSheetRoadmap(
   });
   expect(confirm.status(), await confirm.text()).toBe(201);
   const roadmapId = (await confirm.json()).roadmap_id as number;
-  const detail = await (await request.get(`/api/v1/roadmaps/${roadmapId}`)).json();
+  // As the preparation: its plan sheet is its own, and no other preparation (or none) sees it.
+  const detail = await (await request.get(`/api/v1/roadmaps/${roadmapId}`, { params: { subject_id: prepId } })).json();
   const idOf = (name: string) => detail.resources.find((r: { title: string }) => r.title === name).id as number;
   return { roadmapId, referenceId: idOf(referenceName), planId: idOf(planName), referenceName, planName, title };
 }

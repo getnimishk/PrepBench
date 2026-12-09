@@ -26,9 +26,10 @@ import { Detail, Panel, PanelHead, Row } from '../ui/primitives';
  *    "Written by you". Given those files, the sections that match a lesson word for word
  *    are labelled "Course lesson". Only that label changes.
  */
-export const RoadmapCurriculumTools: React.FC<{ roadmap: RoadmapDetail; onChanged: () => void }> = ({
-  roadmap, onChanged,
-}) => {
+/** `subjectId`: the preparation picked, which the change log records each repair under. */
+export const RoadmapCurriculumTools: React.FC<{
+  roadmap: RoadmapDetail; subjectId: number | null; onChanged: () => void;
+}> = ({ roadmap, subjectId, onChanged }) => {
   const [repairOpen, setRepairOpen] = useState(false);
   const [lessonsOpen, setLessonsOpen] = useState(false);
   const numbered = roadmap.phases.flatMap((p) => p.topics).filter((t) => /^\d+$/.test(t.title.trim())).length;
@@ -50,15 +51,15 @@ export const RoadmapCurriculumTools: React.FC<{ roadmap: RoadmapDetail; onChange
         detail="Guide sections loaded from course lesson files show as “Written by you”. Choose the lesson files to label the ones that match them word for word."
         action={<Button variant="outlined" size="small" onClick={() => setLessonsOpen(true)}>Label course lessons…</Button>}
       />
-      {repairOpen && <TitleRepairDialog roadmap={roadmap} onClose={() => setRepairOpen(false)} onChanged={onChanged} />}
-      {lessonsOpen && <CourseLessonsDialog roadmap={roadmap} onClose={() => setLessonsOpen(false)} onChanged={onChanged} />}
+      {repairOpen && <TitleRepairDialog roadmap={roadmap} subjectId={subjectId} onClose={() => setRepairOpen(false)} onChanged={onChanged} />}
+      {lessonsOpen && <CourseLessonsDialog roadmap={roadmap} subjectId={subjectId} onClose={() => setLessonsOpen(false)} onChanged={onChanged} />}
     </Panel>
   );
 };
 
-const TitleRepairDialog: React.FC<{ roadmap: RoadmapDetail; onClose: () => void; onChanged: () => void }> = ({
-  roadmap, onClose, onChanged,
-}) => {
+const TitleRepairDialog: React.FC<{
+  roadmap: RoadmapDetail; subjectId: number | null; onClose: () => void; onChanged: () => void;
+}> = ({ roadmap, subjectId, onClose, onChanged }) => {
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<TopicTitleRepairPreview | null>(null);
   const [busy, setBusy] = useState(false);
@@ -78,7 +79,7 @@ const TitleRepairDialog: React.FC<{ roadmap: RoadmapDetail; onClose: () => void;
     if (!file || !preview) return;
     setBusy(true); setError(null);
     try {
-      const result = await applyTitleRepair(roadmap.id, file, preview.changes.map((c) => c.topic_id));
+      const result = await applyTitleRepair(roadmap.id, file, preview.changes.map((c) => c.topic_id), subjectId);
       setDone(result.repaired.length);
       onChanged();
     } catch (err) {
@@ -175,9 +176,9 @@ function lessonFrom(raw: unknown): CourseLesson | null {
   return out.length ? { topic_title: typeof topic === 'string' ? topic : null, sections: out } : null;
 }
 
-const CourseLessonsDialog: React.FC<{ roadmap: RoadmapDetail; onClose: () => void; onChanged: () => void }> = ({
-  roadmap, onClose, onChanged,
-}) => {
+const CourseLessonsDialog: React.FC<{
+  roadmap: RoadmapDetail; subjectId: number | null; onClose: () => void; onChanged: () => void;
+}> = ({ roadmap, subjectId, onClose, onChanged }) => {
   const [lessons, setLessons] = useState<CourseLesson[] | null>(null);
   const [skipped, setSkipped] = useState(0);
   const [preview, setPreview] = useState<CourseLessonRelabelPreview | null>(null);
@@ -210,7 +211,7 @@ const CourseLessonsDialog: React.FC<{ roadmap: RoadmapDetail; onClose: () => voi
     if (!lessons || !preview) return;
     setBusy(true); setError(null);
     try {
-      const result = await applyCourseLessons(roadmap.id, lessons, preview.matched.map((m) => m.section_id));
+      const result = await applyCourseLessons(roadmap.id, lessons, preview.matched.map((m) => m.section_id), subjectId);
       setDone(result.relabelled.length);
       onChanged();
     } catch (err) {

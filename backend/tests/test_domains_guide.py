@@ -16,7 +16,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
-from tests.roadmap_helpers import delete_subject, start_here
+from tests.roadmap_helpers import delete_subject, start_here, delete_roadmap
 
 client = TestClient(app)
 
@@ -40,7 +40,7 @@ def shared():
         "adf": {"sid": adf["id"], "eid": start_here(client, rid, adf["id"])},
     }
     yield world
-    client.delete(f"/api/v1/roadmaps/{rid}")
+    delete_roadmap(client, rid)
     delete_subject(client, azure["id"], azure["name"])
     delete_subject(client, adf["id"], adf["name"])
 
@@ -79,10 +79,17 @@ def test_9_a_shared_guide_edit_is_seen_everywhere(shared):
     section = _add(shared, "azure", False, "Schedules").json()
     assert section["enrolment_id"] is None
     edited = client.put(f"{_base(shared)}/sections/{section['id']}", params={"subject_id": shared["azure"]["sid"]},
-                        json={"title": "Schedules and windows", "body": "Edited."})
+                        json={"title": "Schedules and windows", "body": "Edited.", "revision": section["revision"]})
     assert edited.status_code == 200, edited.text
+    assert edited.json()["revision"] == section["revision"] + 1
     for who in ("azure", "adf", None):
         assert _titles(shared, who) == ["Schedules and windows"], who
+
+    # ADF, still holding the old revision, can't overwrite Azure's edit (§6.5).
+    stale = client.put(f"{_base(shared)}/sections/{section['id']}", params={"subject_id": shared["adf"]["sid"]},
+                       json={"title": "Schedules", "body": "ADF's take.", "revision": section["revision"]})
+    assert stale.status_code == 409, stale.text
+    assert _titles(shared, "azure") == ["Schedules and windows"]
 
 
 # ---- 10: reading in one preparation leaves the other unread ---------------------------------------
@@ -115,7 +122,7 @@ def test_a_private_section_is_seen_only_in_its_enrolment(shared):
     sid = mine.json()["id"]
     as_azure = {"subject_id": shared["azure"]["sid"]}
     assert client.put(f"{_base(shared)}/sections/{sid}", params=as_azure,
-                      json={"title": "x", "body": "y"}).status_code == 404
+                      json={"title": "x", "body": "y", "revision": 1}).status_code == 404
     assert client.delete(f"{_base(shared)}/sections/{sid}", params=as_azure).status_code == 404
     assert _read(shared, "azure", sid).status_code == 404
 
@@ -146,7 +153,7 @@ def test_relabelling_a_private_section_as_a_course_lesson_shares_it(shared):
     """A course lesson is the course's, never one enrolment's."""
     sid = _add(shared, "adf", True, "Lesson 3").json()["id"]
     relabelled = client.put(f"{_base(shared)}/sections/{sid}", params={"subject_id": shared["adf"]["sid"]},
-                            json={"title": "Lesson 3", "body": "Body.", "source": "course"})
+                            json={"title": "Lesson 3", "body": "Body.", "source": "course", "revision": 1})
     assert relabelled.status_code == 200, relabelled.text
     assert relabelled.json()["enrolment_id"] is None and relabelled.json()["source"] == "course"
     assert _titles(shared, "azure") == ["Lesson 3"]

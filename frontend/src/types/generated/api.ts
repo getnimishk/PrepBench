@@ -2003,7 +2003,11 @@ export interface paths {
          */
         put: operations["update_roadmap_api_v1_roadmaps__roadmap_id__put"];
         post?: never;
-        /** Delete Roadmap */
+        /**
+         * Delete Roadmap
+         * @description Delete the definition. With work on it in any context, refused (409, nothing
+         *     deleted) unless its name is typed: Retire keeps everything instead.
+         */
         delete: operations["delete_roadmap_api_v1_roadmaps__roadmap_id__delete"];
         options?: never;
         head?: never;
@@ -2029,6 +2033,26 @@ export interface paths {
          * @description Make it unavailable there. Its enrolment there is archived, never deleted.
          */
         delete: operations["unassociate_roadmap_api_v1_roadmaps__roadmap_id__associations_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/roadmaps/{roadmap_id}/delete-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview Roadmap Delete
+         * @description What deleting the roadmap would remove in each context. Changes nothing.
+         */
+        get: operations["preview_roadmap_delete_api_v1_roadmaps__roadmap_id__delete_preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2249,11 +2273,31 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Update Phase */
+        /**
+         * Update Phase
+         * @description Rename or move a phase, based on its current `revision` (409 otherwise).
+         */
         put: operations["update_phase_api_v1_roadmaps__roadmap_id__phases__phase_id__put"];
         post?: never;
         /** Delete Phase */
         delete: operations["delete_phase_api_v1_roadmaps__roadmap_id__phases__phase_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/roadmaps/{roadmap_id}/phases/{phase_id}/delete-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview Phase Delete */
+        get: operations["preview_phase_delete_api_v1_roadmaps__roadmap_id__phases__phase_id__delete_preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2297,10 +2341,50 @@ export interface paths {
         head?: never;
         /**
          * Update Resource
-         * @description Change what an extra sheet is for: "reference" (also in the Study Library)
-         *     or "plan" (Roadmaps only).
+         * @description Change what an extra sheet is for: "reference" (shared with every context,
+         *     also in the Study Library) or "plan" (this context's own, Roadmaps only).
          */
         patch: operations["update_resource_api_v1_roadmaps__roadmap_id__resources__resource_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/roadmaps/{roadmap_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore Roadmap
+         * @description Bring a retired roadmap back with everything it had.
+         */
+        post: operations["restore_roadmap_api_v1_roadmaps__roadmap_id__restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/roadmaps/{roadmap_id}/retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retire Roadmap
+         * @description Hide the roadmap from every active view, read-only, keeping all its work.
+         */
+        post: operations["retire_roadmap_api_v1_roadmaps__roadmap_id__retire_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/roadmaps/{roadmap_id}/title-repair/apply": {
@@ -2314,7 +2398,7 @@ export interface paths {
         put?: never;
         /**
          * Apply Title Repair
-         * @description Rename exactly the previewed topics. Only titles change.
+         * @description Rename exactly the previewed topics. Only titles change; each is logged.
          */
         post: operations["apply_title_repair_api_v1_roadmaps__roadmap_id__title_repair_apply_post"];
         delete?: never;
@@ -2370,7 +2454,11 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete Topic */
+        /**
+         * Delete Topic
+         * @description Delete a topic. With work on it in any context, refused (409, nothing deleted)
+         *     unless its name is typed: Retire keeps everything instead.
+         */
         delete: operations["delete_topic_api_v1_roadmaps__roadmap_id__topics__topic_id__delete"];
         options?: never;
         head?: never;
@@ -2379,9 +2467,27 @@ export interface paths {
          * @description The topic's shared fields -- title, objective, criterion, hours, phase --
          *     which every context using the roadmap sees. Progress is per enrolment:
          *     PATCH .../enrolments/{enrolment_id}/topics/{topic_id}. The response carries the
-         *     asking context's progress.
+         *     asking context's progress. Based on the topic's current `revision` (409
+         *     otherwise).
          */
         patch: operations["update_topic_api_v1_roadmaps__roadmap_id__topics__topic_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/roadmaps/{roadmap_id}/topics/{topic_id}/delete-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview Topic Delete */
+        get: operations["preview_topic_delete_api_v1_roadmaps__roadmap_id__topics__topic_id__delete_preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/roadmaps/{roadmap_id}/topics/{topic_id}/guide": {
@@ -2460,8 +2566,8 @@ export interface paths {
         get?: never;
         /**
          * Update Topic Guide Section
-         * @description Edit a section. A shared one is edited for every context; another context's
-         *     private section is a 404.
+         * @description Edit a section, based on its current `revision` (409 otherwise). A shared one
+         *     is edited for every context; another context's private section is a 404.
          */
         put: operations["update_topic_guide_section_api_v1_roadmaps__roadmap_id__topics__topic_id__guide_sections__section_id__put"];
         post?: never;
@@ -2487,6 +2593,47 @@ export interface paths {
          *     "Written by you" label. Can't be undone in v1 (Issue 2).
          */
         post: operations["share_topic_guide_section_api_v1_roadmaps__roadmap_id__topics__topic_id__guide_sections__section_id__share_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/roadmaps/{roadmap_id}/topics/{topic_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore Topic
+         * @description Bring a retired topic back with everything it had.
+         */
+        post: operations["restore_topic_api_v1_roadmaps__roadmap_id__topics__topic_id__restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/roadmaps/{roadmap_id}/topics/{topic_id}/retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retire Topic
+         * @description Take the topic out of progress, schedules and "next topic" everywhere,
+         *     keeping every context's work on it.
+         */
+        post: operations["retire_topic_api_v1_roadmaps__roadmap_id__topics__topic_id__retire_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3870,6 +4017,79 @@ export interface components {
              * @enum {string}
              */
             status: "feedback" | "not_graded";
+        };
+        /**
+         * CurriculumContextLosses
+         * @description One context's work that a hard delete would remove (§6.6).
+         */
+        CurriculumContextLosses: {
+            /** Context Name */
+            context_name: string;
+            /**
+             * Demonstrations
+             * @default 0
+             */
+            demonstrations: number;
+            /** Learning Domain Id */
+            learning_domain_id?: number | null;
+            /**
+             * Plan Sheets
+             * @default 0
+             */
+            plan_sheets: number;
+            /**
+             * Private Sections
+             * @default 0
+             */
+            private_sections: number;
+            /**
+             * Section Reads
+             * @default 0
+             */
+            section_reads: number;
+            /** Subject Id */
+            subject_id?: number | null;
+            /**
+             * Topics Completed
+             * @default 0
+             */
+            topics_completed: number;
+            /**
+             * Topics In Progress
+             * @default 0
+             */
+            topics_in_progress: number;
+            /**
+             * Topics Skipped Or Noted
+             * @default 0
+             */
+            topics_skipped_or_noted: number;
+        };
+        /**
+         * CurriculumDeletePreview
+         * @description What deleting a roadmap, phase or topic would remove in each context.
+         *
+         *     No work anywhere: the delete goes ahead after a plain confirmation. Work
+         *     somewhere: the screen offers Retire, which keeps everything; deleting anyway
+         *     needs `name` typed exactly (§6.6).
+         */
+        CurriculumDeletePreview: {
+            /**
+             * Contexts
+             * @default []
+             */
+            contexts: components["schemas"]["CurriculumContextLosses"][];
+            /** Has Work */
+            has_work: boolean;
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "roadmap" | "phase" | "topic";
+            /** Name */
+            name: string;
         };
         /** DailyGoalsResponse */
         DailyGoalsResponse: {
@@ -6542,6 +6762,13 @@ export interface components {
              * @default []
              */
             resources: components["schemas"]["RoadmapResourceResponse"][];
+            /** Retired At */
+            retired_at?: string | null;
+            /**
+             * Revision
+             * @default 1
+             */
+            revision: number;
             /**
              * Sheets
              * @default []
@@ -6557,6 +6784,11 @@ export interface components {
             title: string;
             /** Updated At */
             updated_at?: string | null;
+            /**
+             * Used By
+             * @default []
+             */
+            used_by: string[];
             /** Weekly Hours Budget */
             weekly_hours_budget?: number | null;
         };
@@ -6702,6 +6934,11 @@ export interface components {
             enrolment_id?: number | null;
             /** Phase Count */
             phase_count: number;
+            /**
+             * Plan Sheets Made Reference
+             * @default 0
+             */
+            plan_sheets_made_reference: number;
             /** Resource Count */
             resource_count: number;
             /** Roadmap Id */
@@ -6762,6 +6999,11 @@ export interface components {
             name: string;
             /** Order Index */
             order_index: number;
+            /**
+             * Revision
+             * @default 1
+             */
+            revision: number;
             /** Roadmap Id */
             roadmap_id: number;
             /**
@@ -6792,6 +7034,8 @@ export interface components {
             name?: string | null;
             /** Order Index */
             order_index?: number | null;
+            /** Revision */
+            revision: number;
         };
         /**
          * RoadmapPlanDates
@@ -6835,6 +7079,8 @@ export interface components {
             phases?: components["schemas"]["RoadmapPlanPhase"][];
             /** Removed Phases */
             removed_phases?: components["schemas"]["RoadmapPlanRemoval"][];
+            /** Revision */
+            revision: number;
             /** Start Date */
             start_date?: string | null;
             /** Title */
@@ -6870,6 +7116,8 @@ export interface components {
              * @default []
              */
             columns: string[];
+            /** Enrolment Id */
+            enrolment_id?: number | null;
             /** Id */
             id: number;
             /** Order Index */
@@ -7000,6 +7248,13 @@ export interface components {
              */
             phase_count: number;
             progress: components["schemas"]["RoadmapProgress"];
+            /** Retired At */
+            retired_at?: string | null;
+            /**
+             * Revision
+             * @default 1
+             */
+            revision: number;
             /** Source Filename */
             source_filename?: string | null;
             /** Start Date */
@@ -7060,6 +7315,13 @@ export interface components {
             phase_id: number;
             /** Progress Percentage */
             progress_percentage: number;
+            /** Retired At */
+            retired_at?: string | null;
+            /**
+             * Revision
+             * @default 1
+             */
+            revision: number;
             /** Roadmap Id */
             roadmap_id: number;
             /** Started At */
@@ -7094,6 +7356,8 @@ export interface components {
             order_index?: number | null;
             /** Phase Id */
             phase_id?: number | null;
+            /** Revision */
+            revision: number;
             /** Success Criteria */
             success_criteria?: string | null;
             /** Title */
@@ -7108,6 +7372,8 @@ export interface components {
         RoadmapUpdate: {
             /** Description */
             description?: string | null;
+            /** Revision */
+            revision: number;
             /** Title */
             title?: string | null;
         };
@@ -7615,6 +7881,8 @@ export interface components {
             learning_attempts_unlinked: number;
             /** Pins */
             pins: number;
+            /** Plan Sheets */
+            plan_sheets: number;
             /** Preview Token */
             preview_token: string;
             /** Private Sections */
@@ -7673,6 +7941,8 @@ export interface components {
             learning_attempts_unlinked: number;
             /** Pins */
             pins: number;
+            /** Plan Sheets */
+            plan_sheets: number;
             /** Private Sections */
             private_sections: number;
             /** Questions */
@@ -8146,6 +8416,11 @@ export interface components {
             /** Read At */
             read_at?: string | null;
             /**
+             * Revision
+             * @default 1
+             */
+            revision: number;
+            /**
              * Source
              * @enum {string}
              */
@@ -8161,10 +8436,10 @@ export interface components {
             updated_at: string;
         };
         /**
-         * TopicGuideSectionWrite
-         * @description A section the learner writes or edits. Title and body are required.
+         * TopicGuideSectionUpdate
+         * @description An edit to a section. A shared one is every context's (§6.5).
          */
-        TopicGuideSectionWrite: {
+        TopicGuideSectionUpdate: {
             /** Body */
             body: string;
             /** Check Answer */
@@ -8175,6 +8450,8 @@ export interface components {
             common_mistake?: string | null;
             /** Example */
             example?: string | null;
+            /** Revision */
+            revision: number;
             /** Source */
             source?: ("learner" | "course") | null;
             /** Title */
@@ -11859,6 +12136,8 @@ export interface operations {
                 include_archived?: boolean;
                 /** @description Return only the roadmaps associated with no context. A screen with no preparation chosen asks for these, never for every preparation's. */
                 unassigned?: boolean;
+                /** @description Include retired roadmaps (hidden from active lists, kept, read-only). */
+                include_retired?: boolean;
                 /** @description The Track (preparation) asking. Its enrolment's progress is what comes back. */
                 subject_id?: number | null;
                 /** @description The Domain asking, instead of a Track. Both given: 400. */
@@ -12099,7 +12378,14 @@ export interface operations {
     };
     delete_roadmap_api_v1_roadmaps__roadmap_id__delete: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Its name, typed exactly. Needed only when a context holds work on it (§6.6). */
+                confirm_name?: string | null;
+                /** @description The Track (preparation) asking. Its enrolment's progress is what comes back. */
+                subject_id?: number | null;
+                /** @description The Domain asking, instead of a Track. Both given: 400. */
+                learning_domain_id?: number | null;
+            };
             header?: never;
             path: {
                 roadmap_id: number;
@@ -12184,6 +12470,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_roadmap_delete_api_v1_roadmaps__roadmap_id__delete_preview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roadmap_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurriculumDeletePreview"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -12515,7 +12832,12 @@ export interface operations {
     };
     apply_course_lessons_api_v1_roadmaps__roadmap_id__guide_course_lessons_apply_post: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The Track (preparation) asking. Its enrolment's progress is what comes back. */
+                subject_id?: number | null;
+                /** @description The Domain asking, instead of a Track. Both given: 400. */
+                learning_domain_id?: number | null;
+            };
             header?: never;
             path: {
                 roadmap_id: number;
@@ -12585,7 +12907,12 @@ export interface operations {
     };
     add_phase_api_v1_roadmaps__roadmap_id__phases_post: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The Track (preparation) asking. Its enrolment's progress is what comes back. */
+                subject_id?: number | null;
+                /** @description The Domain asking, instead of a Track. Both given: 400. */
+                learning_domain_id?: number | null;
+            };
             header?: never;
             path: {
                 roadmap_id: number;
@@ -12620,7 +12947,12 @@ export interface operations {
     };
     update_phase_api_v1_roadmaps__roadmap_id__phases__phase_id__put: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The Track (preparation) asking. Its enrolment's progress is what comes back. */
+                subject_id?: number | null;
+                /** @description The Domain asking, instead of a Track. Both given: 400. */
+                learning_domain_id?: number | null;
+            };
             header?: never;
             path: {
                 roadmap_id: number;
@@ -12656,7 +12988,14 @@ export interface operations {
     };
     delete_phase_api_v1_roadmaps__roadmap_id__phases__phase_id__delete: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Its name, typed exactly. Needed only when a context holds work on it (§6.6). */
+                confirm_name?: string | null;
+                /** @description The Track (preparation) asking. Its enrolment's progress is what comes back. */
+                subject_id?: number | null;
+                /** @description The Domain asking, instead of a Track. Both given: 400. */
+                learning_domain_id?: number | null;
+            };
             header?: never;
             path: {
                 roadmap_id: number;
@@ -12672,6 +13011,38 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_phase_delete_api_v1_roadmaps__roadmap_id__phases__phase_id__delete_preview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roadmap_id: number;
+                phase_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurriculumDeletePreview"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -12726,7 +13097,12 @@ export interface operations {
     };
     update_resource_api_v1_roadmaps__roadmap_id__resources__resource_id__patch: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The Track (preparation) asking. Its enrolment's progress is what comes back. */
+                subject_id?: number | null;
+                /** @description The Domain asking, instead of a Track. Both given: 400. */
+                learning_domain_id?: number | null;
+            };
             header?: never;
             path: {
                 roadmap_id: number;
@@ -12760,9 +13136,86 @@ export interface operations {
             };
         };
     };
+    restore_roadmap_api_v1_roadmaps__roadmap_id__restore_post: {
+        parameters: {
+            query?: {
+                /** @description The Track (preparation) asking. Its enrolment's progress is what comes back. */
+                subject_id?: number | null;
+                /** @description The Domain asking, instead of a Track. Both given: 400. */
+                learning_domain_id?: number | null;
+            };
+            header?: never;
+            path: {
+                roadmap_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoadmapDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retire_roadmap_api_v1_roadmaps__roadmap_id__retire_post: {
+        parameters: {
+            query?: {
+                /** @description The Track (preparation) asking. Its enrolment's progress is what comes back. */
+                subject_id?: number | null;
+                /** @description The Domain asking, instead of a Track. Both given: 400. */
+                learning_domain_id?: number | null;
+            };
+            header?: never;
+            path: {
+                roadmap_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoadmapDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     apply_title_repair_api_v1_roadmaps__roadmap_id__title_repair_apply_post: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The Track (preparation) asking. Its enrolment's progress is what comes back. */
+                subject_id?: number | null;
+                /** @description The Domain asking, instead of a Track. Both given: 400. */
+                learning_domain_id?: number | null;
+            };
             header?: never;
             path: {
                 roadmap_id: number;
@@ -12832,7 +13285,12 @@ export interface operations {
     };
     add_topic_api_v1_roadmaps__roadmap_id__topics_post: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The Track (preparation) asking. Its enrolment's progress is what comes back. */
+                subject_id?: number | null;
+                /** @description The Domain asking, instead of a Track. Both given: 400. */
+                learning_domain_id?: number | null;
+            };
             header?: never;
             path: {
                 roadmap_id: number;
@@ -12867,7 +13325,14 @@ export interface operations {
     };
     delete_topic_api_v1_roadmaps__roadmap_id__topics__topic_id__delete: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Its name, typed exactly. Needed only when a context holds work on it (§6.6). */
+                confirm_name?: string | null;
+                /** @description The Track (preparation) asking. Its enrolment's progress is what comes back. */
+                subject_id?: number | null;
+                /** @description The Domain asking, instead of a Track. Both given: 400. */
+                learning_domain_id?: number | null;
+            };
             header?: never;
             path: {
                 roadmap_id: number;
@@ -12923,6 +13388,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RoadmapTopicResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_topic_delete_api_v1_roadmaps__roadmap_id__topics__topic_id__delete_preview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roadmap_id: number;
+                topic_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurriculumDeletePreview"];
                 };
             };
             /** @description Validation Error */
@@ -13069,7 +13566,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["TopicGuideSectionWrite"];
+                "application/json": components["schemas"]["TopicGuideSectionUpdate"];
             };
         };
         responses: {
@@ -13154,6 +13651,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TopicGuideSectionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_topic_api_v1_roadmaps__roadmap_id__topics__topic_id__restore_post: {
+        parameters: {
+            query?: {
+                /** @description The Track (preparation) asking. Its enrolment's progress is what comes back. */
+                subject_id?: number | null;
+                /** @description The Domain asking, instead of a Track. Both given: 400. */
+                learning_domain_id?: number | null;
+            };
+            header?: never;
+            path: {
+                roadmap_id: number;
+                topic_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoadmapTopicResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retire_topic_api_v1_roadmaps__roadmap_id__topics__topic_id__retire_post: {
+        parameters: {
+            query?: {
+                /** @description The Track (preparation) asking. Its enrolment's progress is what comes back. */
+                subject_id?: number | null;
+                /** @description The Domain asking, instead of a Track. Both given: 400. */
+                learning_domain_id?: number | null;
+            };
+            header?: never;
+            path: {
+                roadmap_id: number;
+                topic_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoadmapTopicResponse"];
                 };
             };
             /** @description Validation Error */

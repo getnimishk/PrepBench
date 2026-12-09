@@ -20,6 +20,12 @@ test('a roadmap shows a tab per sheet, and the Study Library lists only referenc
   const mine = await createSheetRoadmap(request, prep.id, 'Mine');
   const theirs = await createSheetRoadmap(request, other.id, 'Theirs');
 
+  // A plan sheet belongs to the preparation that started the roadmap: another sees only the reference sheet.
+  const asOther = await (await request.get(`/api/v1/roadmaps/${mine.roadmapId}`, { params: { subject_id: other.id } })).json();
+  expect(asOther.resources.map((r: { title: string }) => r.title)).toEqual([mine.referenceName]);
+
+  await page.goto('/');
+  await pickPreparation(page, prep.name);
   await page.goto(`/roadmaps/${mine.roadmapId}`);
   await expect(page.getByRole('tab').nth(0)).toHaveText('Mine syllabus');
   await expect(page.getByRole('tab').nth(1)).toHaveText(mine.referenceName);
@@ -49,6 +55,9 @@ test('turning "Show in Study Library" off takes a sheet out of the library, and 
   const prep = await createCertification(request, 'Sheets Toggle');
   const sheets = await createSheetRoadmap(request, prep.id, 'Toggle');
 
+  // A sheet turned into a plan becomes this preparation's plan, so pick it first.
+  await page.goto('/');
+  await pickPreparation(page, prep.name);
   await page.goto(`/roadmaps/${sheets.roadmapId}?resource=${sheets.referenceId}`);
   const toggle = page.getByRole('switch', { name: 'Show in Study Library' });
   await expect(toggle).toBeChecked();
@@ -66,8 +75,6 @@ test('turning "Show in Study Library" off takes a sheet out of the library, and 
   // On the plan sheet: the library now lists it as well.
   await planToggle.click();
   await expect(planToggle).toBeChecked();
-  await page.goto('/');
-  await pickPreparation(page, prep.name);
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Study Library', exact: true }).click();
   const panel = page.getByRole('region', { name: 'Your reference sheets' });
   await expect(panel.getByText(sheets.planName, { exact: true })).toBeVisible();

@@ -4,7 +4,7 @@
 
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { TopicGuidePage } from './TopicGuidePage';
@@ -185,5 +185,51 @@ describe('TopicGuidePage -- sections and reads per preparation (Domains, phase B
     expect(read).toBeDisabled();
     expect(read).toHaveAttribute('title', expect.stringMatching(/Start this roadmap in a preparation/));
     expect(api.setTopicGuideSectionRead).not.toHaveBeenCalled();
+  });
+});
+
+describe('TopicGuidePage: shared section edits (Domains spec §6.5)', () => {
+  it('sends the revision the edit is based on, and asks first when the section is shared by two preparations', async () => {
+    const user = userEvent.setup();
+    api.getRoadmap.mockResolvedValue({
+      id: 5, title: 'Agentic AI', used_by: ['ADF', 'Azure'],
+      phases: [{ id: 1, name: 'Agents', topics: [{ id: 7, title: 'Agents', status: 'not_started', progress_percentage: 0 }] }],
+    });
+    api.getTopicGuide.mockResolvedValue(guide([section({ revision: 3, enrolment_id: null })]));
+    api.updateTopicGuideSection.mockResolvedValue(section({ revision: 4 }));
+    renderPage();
+
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    await user.type(screen.getByLabelText(/Explanation/), ' More.');
+    await user.click(screen.getByRole('button', { name: 'Save section' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Change it for every preparation?' });
+    expect(within(dialog).getByText(/ADF and Azure use this roadmap/)).toBeInTheDocument();
+    expect(api.updateTopicGuideSection).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: 'Save for all' }));
+    await waitFor(() => expect(api.updateTopicGuideSection).toHaveBeenCalledWith(
+      5, 7, 41, expect.objectContaining({ revision: 3, body: 'A loop that acts. More.' }), null,
+    ));
+  });
+
+  it('a stale save keeps the edit open and offers the latest text', async () => {
+    const user = userEvent.setup();
+    api.getTopicGuide.mockResolvedValue(guide([section({ revision: 1 })]));
+    api.updateTopicGuideSection.mockRejectedValue({
+      isAxiosError: true,
+      response: { status: 409, data: { detail: 'This section was changed somewhere else after you opened it, so your change was not saved.' } },
+    });
+    renderPage();
+
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    await user.type(screen.getByLabelText(/Explanation/), ' Mine.');
+    await user.click(screen.getByRole('button', { name: 'Save section' }));
+
+    expect(await screen.findByText(/changed somewhere else after you opened it/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Explanation/)).toHaveValue('A loop that acts. Mine.');
+
+    api.getTopicGuide.mockResolvedValue(guide([section({ revision: 2, body: 'Their text.' })]));
+    await user.click(screen.getByRole('button', { name: 'Load the latest' }));
+    await waitFor(() => expect(screen.getByLabelText(/Explanation/)).toHaveValue('Their text.'));
   });
 });

@@ -21,6 +21,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
+from tests.roadmap_helpers import delete_roadmap
 from tests.llm_fakes import (
     clear_env_provider,
     fake_gemini_text_response,
@@ -163,6 +164,7 @@ def test_editing_an_ai_section_keeps_it_labelled_ai_and_records_the_edit(topic, 
 
     edited = client.put(f"{_base(roadmap_id, topic_id)}/sections/{section['id']}", json={
         "title": section["title"], "body": "Corrected: partitions are independent logs.",
+        "revision": section["revision"],
     }).json()
 
     assert edited["source"] == "ai"
@@ -228,7 +230,7 @@ def test_reading_every_section_does_not_complete_the_topic():
     detail = client.get(f"/api/v1/roadmaps/{roadmap_id}", params=scope).json()
     status = next(t for ph in detail["phases"] for t in ph["topics"] if t["id"] == topic_id)["status"]
     assert status != "completed"
-    client.delete(f"/api/v1/roadmaps/{roadmap_id}")
+    delete_roadmap(client, roadmap_id)
 
 
 def test_marking_read_can_be_undone():
@@ -240,7 +242,7 @@ def test_marking_read_can_be_undone():
     undone = _read(roadmap_id, enrolment_id, section_id, scope, read=False).json()
 
     assert undone["read_at"] is None
-    client.delete(f"/api/v1/roadmaps/{roadmap_id}")
+    delete_roadmap(client, roadmap_id)
 
 
 # ---- 5. scoping ---------------------------------------------------------
@@ -253,7 +255,7 @@ def test_a_section_cannot_be_reached_through_another_topic(topic):
     phase = client.get(f"/api/v1/roadmaps/{roadmap_id}").json()["phases"][0]["id"]
     other = client.post(f"/api/v1/roadmaps/{roadmap_id}/topics", json={"phase_id": phase, "title": "Other"}).json()["id"]
 
-    response = client.put(f"{_base(roadmap_id, other)}/sections/{section_id}", json={"title": "x", "body": "y"})
+    response = client.put(f"{_base(roadmap_id, other)}/sections/{section_id}", json={"title": "x", "body": "y", "revision": 1})
     assert response.status_code == 404
 
 

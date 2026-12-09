@@ -1819,6 +1819,119 @@
         "title": "CriteriaFeedbackResponse",
         "type": "object"
       },
+      "CurriculumContextLosses": {
+        "description": "One context's work that a hard delete would remove (§6.6).",
+        "properties": {
+          "context_name": {
+            "title": "Context Name",
+            "type": "string"
+          },
+          "demonstrations": {
+            "default": 0,
+            "title": "Demonstrations",
+            "type": "integer"
+          },
+          "learning_domain_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Learning Domain Id"
+          },
+          "plan_sheets": {
+            "default": 0,
+            "title": "Plan Sheets",
+            "type": "integer"
+          },
+          "private_sections": {
+            "default": 0,
+            "title": "Private Sections",
+            "type": "integer"
+          },
+          "section_reads": {
+            "default": 0,
+            "title": "Section Reads",
+            "type": "integer"
+          },
+          "subject_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject Id"
+          },
+          "topics_completed": {
+            "default": 0,
+            "title": "Topics Completed",
+            "type": "integer"
+          },
+          "topics_in_progress": {
+            "default": 0,
+            "title": "Topics In Progress",
+            "type": "integer"
+          },
+          "topics_skipped_or_noted": {
+            "default": 0,
+            "title": "Topics Skipped Or Noted",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "context_name"
+        ],
+        "title": "CurriculumContextLosses",
+        "type": "object"
+      },
+      "CurriculumDeletePreview": {
+        "description": "What deleting a roadmap, phase or topic would remove in each context.\n\nNo work anywhere: the delete goes ahead after a plain confirmation. Work\nsomewhere: the screen offers Retire, which keeps everything; deleting anyway\nneeds `name` typed exactly (§6.6).",
+        "properties": {
+          "contexts": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/CurriculumContextLosses"
+            },
+            "title": "Contexts",
+            "type": "array"
+          },
+          "has_work": {
+            "title": "Has Work",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "roadmap",
+              "phase",
+              "topic"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "name",
+          "has_work"
+        ],
+        "title": "CurriculumDeletePreview",
+        "type": "object"
+      },
       "DailyGoalsResponse": {
         "properties": {
           "certification": {
@@ -9243,6 +9356,23 @@
             "title": "Resources",
             "type": "array"
           },
+          "retired_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retired At"
+          },
+          "revision": {
+            "default": 1,
+            "title": "Revision",
+            "type": "integer"
+          },
           "sheets": {
             "default": [],
             "items": {
@@ -9307,6 +9437,14 @@
               }
             ],
             "title": "Updated At"
+          },
+          "used_by": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Used By",
+            "type": "array"
           },
           "weekly_hours_budget": {
             "anyOf": [
@@ -9685,6 +9823,11 @@
             "title": "Phase Count",
             "type": "integer"
           },
+          "plan_sheets_made_reference": {
+            "default": 0,
+            "title": "Plan Sheets Made Reference",
+            "type": "integer"
+          },
           "resource_count": {
             "title": "Resource Count",
             "type": "integer"
@@ -9871,6 +10014,11 @@
             "title": "Order Index",
             "type": "integer"
           },
+          "revision": {
+            "default": 1,
+            "title": "Revision",
+            "type": "integer"
+          },
           "roadmap_id": {
             "title": "Roadmap Id",
             "type": "integer"
@@ -9969,8 +10117,16 @@
               }
             ],
             "title": "Order Index"
+          },
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
           }
         },
+        "required": [
+          "revision"
+        ],
         "title": "RoadmapPhaseUpdate",
         "type": "object"
       },
@@ -10088,6 +10244,11 @@
             "title": "Removed Phases",
             "type": "array"
           },
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          },
           "start_date": {
             "anyOf": [
               {
@@ -10121,7 +10282,8 @@
           }
         },
         "required": [
-          "title"
+          "title",
+          "revision"
         ],
         "title": "RoadmapPlanUpdate",
         "type": "object"
@@ -10212,6 +10374,17 @@
             },
             "title": "Columns",
             "type": "array"
+          },
+          "enrolment_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enrolment Id"
           },
           "id": {
             "title": "Id",
@@ -10596,6 +10769,23 @@
           "progress": {
             "$ref": "#/components/schemas/RoadmapProgress"
           },
+          "retired_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retired At"
+          },
+          "revision": {
+            "default": 1,
+            "title": "Revision",
+            "type": "integer"
+          },
           "source_filename": {
             "anyOf": [
               {
@@ -10814,6 +11004,23 @@
             "title": "Progress Percentage",
             "type": "integer"
           },
+          "retired_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retired At"
+          },
+          "revision": {
+            "default": 1,
+            "title": "Revision",
+            "type": "integer"
+          },
           "roadmap_id": {
             "title": "Roadmap Id",
             "type": "integer"
@@ -10920,6 +11127,11 @@
             ],
             "title": "Phase Id"
           },
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          },
           "success_criteria": {
             "anyOf": [
               {
@@ -10943,6 +11155,9 @@
             "title": "Title"
           }
         },
+        "required": [
+          "revision"
+        ],
         "title": "RoadmapTopicUpdate",
         "type": "object"
       },
@@ -10961,6 +11176,11 @@
             ],
             "title": "Description"
           },
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          },
           "title": {
             "anyOf": [
               {
@@ -10973,6 +11193,9 @@
             "title": "Title"
           }
         },
+        "required": [
+          "revision"
+        ],
         "title": "RoadmapUpdate",
         "type": "object"
       },
@@ -12279,6 +12502,10 @@
             "title": "Pins",
             "type": "integer"
           },
+          "plan_sheets": {
+            "title": "Plan Sheets",
+            "type": "integer"
+          },
           "preview_token": {
             "title": "Preview Token",
             "type": "string"
@@ -12322,6 +12549,7 @@
           "demonstrations",
           "section_reads",
           "private_sections",
+          "plan_sheets",
           "pins",
           "learning_attempts_unlinked",
           "interview_questions_unlinked",
@@ -12392,6 +12620,10 @@
             "title": "Pins",
             "type": "integer"
           },
+          "plan_sheets": {
+            "title": "Plan Sheets",
+            "type": "integer"
+          },
           "private_sections": {
             "title": "Private Sections",
             "type": "integer"
@@ -12423,6 +12655,7 @@
           "demonstrations",
           "section_reads",
           "private_sections",
+          "plan_sheets",
           "pins",
           "learning_attempts_unlinked",
           "interview_questions_unlinked",
@@ -13629,6 +13862,11 @@
             ],
             "title": "Read At"
           },
+          "revision": {
+            "default": 1,
+            "title": "Revision",
+            "type": "integer"
+          },
           "source": {
             "enum": [
               "learner",
@@ -13665,8 +13903,8 @@
         "title": "TopicGuideSectionResponse",
         "type": "object"
       },
-      "TopicGuideSectionWrite": {
-        "description": "A section the learner writes or edits. Title and body are required.",
+      "TopicGuideSectionUpdate": {
+        "description": "An edit to a section. A shared one is every context's (§6.5).",
         "properties": {
           "body": {
             "maxLength": 40000,
@@ -13722,6 +13960,11 @@
             ],
             "title": "Example"
           },
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          },
           "source": {
             "anyOf": [
               {
@@ -13746,9 +13989,10 @@
         },
         "required": [
           "title",
-          "body"
+          "body",
+          "revision"
         ],
-        "title": "TopicGuideSectionWrite",
+        "title": "TopicGuideSectionUpdate",
         "type": "object"
       },
       "TopicHit": {
@@ -19730,6 +19974,18 @@
             }
           },
           {
+            "description": "Include retired roadmaps (hidden from active lists, kept, read-only).",
+            "in": "query",
+            "name": "include_retired",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Include retired roadmaps (hidden from active lists, kept, read-only).",
+              "title": "Include Retired",
+              "type": "boolean"
+            }
+          },
+          {
             "description": "The Track (preparation) asking. Its enrolment's progress is what comes back.",
             "in": "query",
             "name": "subject_id",
@@ -19971,6 +20227,7 @@
     },
     "/api/v1/roadmaps/{roadmap_id}": {
       "delete": {
+        "description": "Delete the definition. With work on it in any context, refused (409, nothing\ndeleted) unless its name is typed: Retire keeps everything instead.",
         "operationId": "delete_roadmap_api_v1_roadmaps__roadmap_id__delete",
         "parameters": [
           {
@@ -19980,6 +20237,60 @@
             "schema": {
               "title": "Roadmap Id",
               "type": "integer"
+            }
+          },
+          {
+            "description": "Its name, typed exactly. Needed only when a context holds work on it (§6.6).",
+            "in": "query",
+            "name": "confirm_name",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its name, typed exactly. Needed only when a context holds work on it (§6.6).",
+              "title": "Confirm Name"
+            }
+          },
+          {
+            "description": "The Track (preparation) asking. Its enrolment's progress is what comes back.",
+            "in": "query",
+            "name": "subject_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The Track (preparation) asking. Its enrolment's progress is what comes back.",
+              "title": "Subject Id"
+            }
+          },
+          {
+            "description": "The Domain asking, instead of a Track. Both given: 400.",
+            "in": "query",
+            "name": "learning_domain_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The Domain asking, instead of a Track. Both given: 400.",
+              "title": "Learning Domain Id"
             }
           }
         ],
@@ -20312,6 +20623,49 @@
           }
         },
         "summary": "Associate Roadmap",
+        "tags": [
+          "Learning Roadmaps"
+        ]
+      }
+    },
+    "/api/v1/roadmaps/{roadmap_id}/delete-preview": {
+      "get": {
+        "description": "What deleting the roadmap would remove in each context. Changes nothing.",
+        "operationId": "preview_roadmap_delete_api_v1_roadmaps__roadmap_id__delete_preview_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roadmap_id",
+            "required": true,
+            "schema": {
+              "title": "Roadmap Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurriculumDeletePreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Roadmap Delete",
         "tags": [
           "Learning Roadmaps"
         ]
@@ -21151,6 +21505,42 @@
               "title": "Roadmap Id",
               "type": "integer"
             }
+          },
+          {
+            "description": "The Track (preparation) asking. Its enrolment's progress is what comes back.",
+            "in": "query",
+            "name": "subject_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The Track (preparation) asking. Its enrolment's progress is what comes back.",
+              "title": "Subject Id"
+            }
+          },
+          {
+            "description": "The Domain asking, instead of a Track. Both given: 400.",
+            "in": "query",
+            "name": "learning_domain_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The Domain asking, instead of a Track. Both given: 400.",
+              "title": "Learning Domain Id"
+            }
           }
         ],
         "requestBody": {
@@ -21256,6 +21646,42 @@
               "title": "Roadmap Id",
               "type": "integer"
             }
+          },
+          {
+            "description": "The Track (preparation) asking. Its enrolment's progress is what comes back.",
+            "in": "query",
+            "name": "subject_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The Track (preparation) asking. Its enrolment's progress is what comes back.",
+              "title": "Subject Id"
+            }
+          },
+          {
+            "description": "The Domain asking, instead of a Track. Both given: 400.",
+            "in": "query",
+            "name": "learning_domain_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The Domain asking, instead of a Track. Both given: 400.",
+              "title": "Learning Domain Id"
+            }
           }
         ],
         "requestBody": {
@@ -21317,6 +21743,60 @@
               "title": "Phase Id",
               "type": "integer"
             }
+          },
+          {
+            "description": "Its name, typed exactly. Needed only when a context holds work on it (§6.6).",
+            "in": "query",
+            "name": "confirm_name",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its name, typed exactly. Needed only when a context holds work on it (§6.6).",
+              "title": "Confirm Name"
+            }
+          },
+          {
+            "description": "The Track (preparation) asking. Its enrolment's progress is what comes back.",
+            "in": "query",
+            "name": "subject_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The Track (preparation) asking. Its enrolment's progress is what comes back.",
+              "title": "Subject Id"
+            }
+          },
+          {
+            "description": "The Domain asking, instead of a Track. Both given: 400.",
+            "in": "query",
+            "name": "learning_domain_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The Domain asking, instead of a Track. Both given: 400.",
+              "title": "Learning Domain Id"
+            }
           }
         ],
         "responses": {
@@ -21340,6 +21820,7 @@
         ]
       },
       "put": {
+        "description": "Rename or move a phase, based on its current `revision` (409 otherwise).",
         "operationId": "update_phase_api_v1_roadmaps__roadmap_id__phases__phase_id__put",
         "parameters": [
           {
@@ -21358,6 +21839,42 @@
             "schema": {
               "title": "Phase Id",
               "type": "integer"
+            }
+          },
+          {
+            "description": "The Track (preparation) asking. Its enrolment's progress is what comes back.",
+            "in": "query",
+            "name": "subject_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The Track (preparation) asking. Its enrolment's progress is what comes back.",
+              "title": "Subject Id"
+            }
+          },
+          {
+            "description": "The Domain asking, instead of a Track. Both given: 400.",
+            "in": "query",
+            "name": "learning_domain_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The Domain asking, instead of a Track. Both given: 400.",
+              "title": "Learning Domain Id"
             }
           }
         ],
@@ -21394,6 +21911,57 @@
           }
         },
         "summary": "Update Phase",
+        "tags": [
+          "Learning Roadmaps"
+        ]
+      }
+    },
+    "/api/v1/roadmaps/{roadmap_id}/phases/{phase_id}/delete-preview": {
+      "get": {
+        "operationId": "preview_phase_delete_api_v1_roadmaps__roadmap_id__phases__phase_id__delete_preview_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roadmap_id",
+            "required": true,
+            "schema": {
+              "title": "Roadmap Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "phase_id",
+            "required": true,
+            "schema": {
+              "title": "Phase Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurriculumDeletePreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Phase Delete",
         "tags": [
           "Learning Roadmaps"
         ]
@@ -21490,7 +22058,7 @@
     },
     "/api/v1/roadmaps/{roadmap_id}/resources/{resource_id}": {
       "patch": {
-        "description": "Change what an extra sheet is for: \"reference\" (also in the Study Library)\nor \"plan\" (Roadmaps only).",
+        "description": "Change what an extra sheet is for: \"reference\" (shared with every context,\nalso in the Study Library) or \"plan\" (this context's own, Roadmaps only).",
         "operationId": "update_resource_api_v1_roadmaps__roadmap_id__resources__resource_id__patch",
         "parameters": [
           {
@@ -21509,6 +22077,42 @@
             "schema": {
               "title": "Resource Id",
               "type": "integer"
+            }
+          },
+          {
+            "description": "The Track (preparation) asking. Its enrolment's progress is what comes back.",
+            "in": "query",
+            "name": "subject_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The Track (preparation) asking. Its enrolment's progress is what comes back.",
+              "title": "Subject Id"
+            }
+          },
+          {
+            "description": "The Domain asking, instead of a Track. Both given: 400.",
+            "in": "query",
+            "name": "learning_domain_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The Domain asking, instead of a Track. Both given: 400.",
+              "title": "Learning Domain Id"
             }
           }
         ],
@@ -21550,9 +22154,167 @@
         ]
       }
     },
+    "/api/v1/roadmaps/{roadmap_id}/restore": {
+      "post": {
+        "description": "Bring a retired roadmap back with everything it had.",
+        "operationId": "restore_roadmap_api_v1_roadmaps__roadmap_id__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roadmap_id",
+            "required": true,
+            "schema": {
+              "title": "Roadmap Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The Track (preparation) asking. Its enrolment's progress is what comes back.",
+            "in": "query",
+            "name": "subject_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The Track (preparation) asking. Its enrolment's progress is what comes back.",
+              "title": "Subject Id"
+            }
+          },
+          {
+            "description": "The Domain asking, instead of a Track. Both given: 400.",
+            "in": "query",
+            "name": "learning_domain_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The Domain asking, instead of a Track. Both given: 400.",
+              "title": "Learning Domain Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoadmapDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restore Roadmap",
+        "tags": [
+          "Learning Roadmaps"
+        ]
+      }
+    },
+    "/api/v1/roadmaps/{roadmap_id}/retire": {
+      "post": {
+        "description": "Hide the roadmap from every active view, read-only, keeping all its work.",
+        "operationId": "retire_roadmap_api_v1_roadmaps__roadmap_id__retire_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roadmap_id",
+            "required": true,
+            "schema": {
+              "title": "Roadmap Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The Track (preparation) asking. Its enrolment's progress is what comes back.",
+            "in": "query",
+            "name": "subject_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The Track (preparation) asking. Its enrolment's progress is what comes back.",
+              "title": "Subject Id"
+            }
+          },
+          {
+            "description": "The Domain asking, instead of a Track. Both given: 400.",
+            "in": "query",
+            "name": "learning_domain_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The Domain asking, instead of a Track. Both given: 400.",
+              "title": "Learning Domain Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoadmapDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retire Roadmap",
+        "tags": [
+          "Learning Roadmaps"
+        ]
+      }
+    },
     "/api/v1/roadmaps/{roadmap_id}/title-repair/apply": {
       "post": {
-        "description": "Rename exactly the previewed topics. Only titles change.",
+        "description": "Rename exactly the previewed topics. Only titles change; each is logged.",
         "operationId": "apply_title_repair_api_v1_roadmaps__roadmap_id__title_repair_apply_post",
         "parameters": [
           {
@@ -21562,6 +22324,42 @@
             "schema": {
               "title": "Roadmap Id",
               "type": "integer"
+            }
+          },
+          {
+            "description": "The Track (preparation) asking. Its enrolment's progress is what comes back.",
+            "in": "query",
+            "name": "subject_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The Track (preparation) asking. Its enrolment's progress is what comes back.",
+              "title": "Subject Id"
+            }
+          },
+          {
+            "description": "The Domain asking, instead of a Track. Both given: 400.",
+            "in": "query",
+            "name": "learning_domain_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The Domain asking, instead of a Track. Both given: 400.",
+              "title": "Learning Domain Id"
             }
           }
         ],
@@ -21668,6 +22466,42 @@
               "title": "Roadmap Id",
               "type": "integer"
             }
+          },
+          {
+            "description": "The Track (preparation) asking. Its enrolment's progress is what comes back.",
+            "in": "query",
+            "name": "subject_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The Track (preparation) asking. Its enrolment's progress is what comes back.",
+              "title": "Subject Id"
+            }
+          },
+          {
+            "description": "The Domain asking, instead of a Track. Both given: 400.",
+            "in": "query",
+            "name": "learning_domain_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The Domain asking, instead of a Track. Both given: 400.",
+              "title": "Learning Domain Id"
+            }
           }
         ],
         "requestBody": {
@@ -21710,6 +22544,7 @@
     },
     "/api/v1/roadmaps/{roadmap_id}/topics/{topic_id}": {
       "delete": {
+        "description": "Delete a topic. With work on it in any context, refused (409, nothing deleted)\nunless its name is typed: Retire keeps everything instead.",
         "operationId": "delete_topic_api_v1_roadmaps__roadmap_id__topics__topic_id__delete",
         "parameters": [
           {
@@ -21728,6 +22563,60 @@
             "schema": {
               "title": "Topic Id",
               "type": "integer"
+            }
+          },
+          {
+            "description": "Its name, typed exactly. Needed only when a context holds work on it (§6.6).",
+            "in": "query",
+            "name": "confirm_name",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its name, typed exactly. Needed only when a context holds work on it (§6.6).",
+              "title": "Confirm Name"
+            }
+          },
+          {
+            "description": "The Track (preparation) asking. Its enrolment's progress is what comes back.",
+            "in": "query",
+            "name": "subject_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The Track (preparation) asking. Its enrolment's progress is what comes back.",
+              "title": "Subject Id"
+            }
+          },
+          {
+            "description": "The Domain asking, instead of a Track. Both given: 400.",
+            "in": "query",
+            "name": "learning_domain_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The Domain asking, instead of a Track. Both given: 400.",
+              "title": "Learning Domain Id"
             }
           }
         ],
@@ -21752,7 +22641,7 @@
         ]
       },
       "patch": {
-        "description": "The topic's shared fields -- title, objective, criterion, hours, phase --\nwhich every context using the roadmap sees. Progress is per enrolment:\nPATCH .../enrolments/{enrolment_id}/topics/{topic_id}. The response carries the\nasking context's progress.",
+        "description": "The topic's shared fields -- title, objective, criterion, hours, phase --\nwhich every context using the roadmap sees. Progress is per enrolment:\nPATCH .../enrolments/{enrolment_id}/topics/{topic_id}. The response carries the\nasking context's progress. Based on the topic's current `revision` (409\notherwise).",
         "operationId": "update_topic_api_v1_roadmaps__roadmap_id__topics__topic_id__patch",
         "parameters": [
           {
@@ -21843,6 +22732,57 @@
           }
         },
         "summary": "Update Topic",
+        "tags": [
+          "Learning Roadmaps"
+        ]
+      }
+    },
+    "/api/v1/roadmaps/{roadmap_id}/topics/{topic_id}/delete-preview": {
+      "get": {
+        "operationId": "preview_topic_delete_api_v1_roadmaps__roadmap_id__topics__topic_id__delete_preview_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roadmap_id",
+            "required": true,
+            "schema": {
+              "title": "Roadmap Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "topic_id",
+            "required": true,
+            "schema": {
+              "title": "Topic Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurriculumDeletePreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Topic Delete",
         "tags": [
           "Learning Roadmaps"
         ]
@@ -22211,7 +23151,7 @@
         ]
       },
       "put": {
-        "description": "Edit a section. A shared one is edited for every context; another context's\nprivate section is a 404.",
+        "description": "Edit a section, based on its current `revision` (409 otherwise). A shared one\nis edited for every context; another context's private section is a 404.",
         "operationId": "update_topic_guide_section_api_v1_roadmaps__roadmap_id__topics__topic_id__guide_sections__section_id__put",
         "parameters": [
           {
@@ -22282,7 +23222,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TopicGuideSectionWrite"
+                "$ref": "#/components/schemas/TopicGuideSectionUpdate"
               }
             }
           },
@@ -22408,6 +23348,182 @@
           }
         },
         "summary": "Share Topic Guide Section",
+        "tags": [
+          "Learning Roadmaps"
+        ]
+      }
+    },
+    "/api/v1/roadmaps/{roadmap_id}/topics/{topic_id}/restore": {
+      "post": {
+        "description": "Bring a retired topic back with everything it had.",
+        "operationId": "restore_topic_api_v1_roadmaps__roadmap_id__topics__topic_id__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roadmap_id",
+            "required": true,
+            "schema": {
+              "title": "Roadmap Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "topic_id",
+            "required": true,
+            "schema": {
+              "title": "Topic Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The Track (preparation) asking. Its enrolment's progress is what comes back.",
+            "in": "query",
+            "name": "subject_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The Track (preparation) asking. Its enrolment's progress is what comes back.",
+              "title": "Subject Id"
+            }
+          },
+          {
+            "description": "The Domain asking, instead of a Track. Both given: 400.",
+            "in": "query",
+            "name": "learning_domain_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The Domain asking, instead of a Track. Both given: 400.",
+              "title": "Learning Domain Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoadmapTopicResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restore Topic",
+        "tags": [
+          "Learning Roadmaps"
+        ]
+      }
+    },
+    "/api/v1/roadmaps/{roadmap_id}/topics/{topic_id}/retire": {
+      "post": {
+        "description": "Take the topic out of progress, schedules and \"next topic\" everywhere,\nkeeping every context's work on it.",
+        "operationId": "retire_topic_api_v1_roadmaps__roadmap_id__topics__topic_id__retire_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roadmap_id",
+            "required": true,
+            "schema": {
+              "title": "Roadmap Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "topic_id",
+            "required": true,
+            "schema": {
+              "title": "Topic Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The Track (preparation) asking. Its enrolment's progress is what comes back.",
+            "in": "query",
+            "name": "subject_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The Track (preparation) asking. Its enrolment's progress is what comes back.",
+              "title": "Subject Id"
+            }
+          },
+          {
+            "description": "The Domain asking, instead of a Track. Both given: 400.",
+            "in": "query",
+            "name": "learning_domain_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The Domain asking, instead of a Track. Both given: 400.",
+              "title": "Learning Domain Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoadmapTopicResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retire Topic",
         "tags": [
           "Learning Roadmaps"
         ]

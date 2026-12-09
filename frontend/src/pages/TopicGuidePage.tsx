@@ -15,6 +15,8 @@ import {
   addTopicGuideSection, deleteTopicGuideSection, draftTopicGuide, getRoadmap, getTopicGuide,
   setTopicGuideSectionRead, shareTopicGuideSection, updateTopicGuideSection,
 } from '../services/api';
+import { SharedEditConfirm } from '../components/roadmap/SharedEditConfirm';
+import { needsSharedConfirm } from '../services/curriculumEdits';
 import { usePreparation } from '../context/PreparationContext';
 import { apiErrorMessage, loadFailed } from '../services/apiError';
 import type {
@@ -84,6 +86,9 @@ export const TopicGuidePage: React.FC = () => {
   const [courseLesson, setCourseLesson] = useState(false);
   const [form, setForm] = useState<TopicGuideSectionWrite>(EMPTY);
   const [saving, setSaving] = useState(false);
+  // A save refused because the section changed elsewhere since the editor opened (409).
+  const [staleError, setStaleError] = useState<string | null>(null);
+  const [confirmShared, setConfirmShared] = useState(false);
 
   const [checkAnswer, setCheckAnswer] = useState('');
   const [checkRevealed, setCheckRevealed] = useState(false);
@@ -144,6 +149,7 @@ export const TopicGuidePage: React.FC = () => {
 
   const openEditor = (section: TopicGuideSection | null) => {
     setEditing(section);
+    setStaleError(null);
     setCourseLesson(section?.source === 'course');
     setEditorTab('write');
     setForm(section ? {
@@ -162,7 +168,29 @@ export const TopicGuidePage: React.FC = () => {
   // shared; with none, there is nowhere to record a read, and the button says why.
   const readEnrolment = roadmap?.status_here === 'active' ? guide?.enrolment_id ?? null : null;
 
+  // A shared section is the roadmap's, seen by every preparation using it: with two or
+  // more, an edit asks first, naming them (Domains spec §6.5). A private one is yours.
+  const askToSave = () => {
+    if (editing && editing.enrolment_id == null && needsSharedConfirm(roadmap?.used_by)) setConfirmShared(true);
+    else void saveSection();
+  };
+
+  /** Discard the edit and open the section as it now reads. */
+  const reloadSection = async () => {
+    if (!editing) return;
+    try {
+      const g = await getTopicGuide(rid, tid, selectedId);
+      setGuide(g);
+      const fresh = g.sections.find((x) => x.id === editing.id);
+      if (fresh) openEditor(fresh);
+      else { setEditorOpen(false); setNotice({ severity: 'info', text: 'That section has been deleted.' }); }
+    } catch (err) {
+      setStaleError(apiErrorMessage(err, 'Could not load the section.'));
+    }
+  };
+
   const saveSection = async () => {
+    setConfirmShared(false);
     setSaving(true);
     const payload: TopicGuideSectionWrite = {
       title: form.title.trim(),
@@ -177,6 +205,8 @@ export const TopicGuidePage: React.FC = () => {
         : {}),
       // A new section is this preparation's own until the learner shares it.
       ...(!editing && readEnrolment != null ? { enrolment_id: readEnrolment } : {}),
+      // The revision the edit is based on: a stale one changes nothing (409).
+      ...(editing ? { revision: editing.revision ?? 1 } : {}),
     };
     try {
       const saved = editing
@@ -187,7 +217,11 @@ export const TopicGuidePage: React.FC = () => {
       setActiveId(saved.id);
       setNotice(null);
     } catch (err) {
-      setNotice({ severity: 'error', text: apiErrorMessage(err, 'Could not save the section. Nothing was saved.') });
+      if ((err as { response?: { status?: number } })?.response?.status === 409) {
+        setStaleError(apiErrorMessage(err, 'This section was changed somewhere else, so your edit was not saved.'));
+      } else {
+        setNotice({ severity: 'error', text: apiErrorMessage(err, 'Could not save the section. Nothing was saved.') });
+      }
     } finally {
       setSaving(false);
     }
@@ -615,6 +649,19 @@ export const TopicGuidePage: React.FC = () => {
       <Dialog open={editorOpen} onClose={() => setEditorOpen(false)} fullWidth maxWidth="md">
         <DialogTitle>{editing ? 'Edit section' : 'Write a section'}</DialogTitle>
         <DialogContent>
+          {staleError && (
+            <Alert
+              severity="warning"
+              sx={{ mt: 1 }}
+              action={(
+                <Button color="inherit" size="small" onClick={() => void reloadSection()}>
+                  Load the latest
+                </Button>
+              )}
+            >
+              {staleError} Loading the latest discards your edit here.
+            </Alert>
+          )}
           <Detail sx={{ mt: 1, mb: 2 }}>
             Supports Markdown, headings, lists, tables, links, ```mermaid diagrams, ```svg vector graphics, and ![alt](guide:filename.ext) images.
           </Detail>
@@ -710,12 +757,21 @@ export const TopicGuidePage: React.FC = () => {
           <Button
             variant="contained"
             disabled={saving || !form.title.trim() || !form.body.trim()}
-            onClick={() => void saveSection()}
+            onClick={askToSave}
           >
             {saving ? 'Saving…' : 'Save section'}
           </Button>
         </DialogActions>
       </Dialog>
+
+      <SharedEditConfirm
+        open={confirmShared}
+        usedBy={roadmap?.used_by ?? []}
+        what="This section"
+        busy={saving}
+        onCancel={() => setConfirmShared(false)}
+        onConfirm={() => void saveSection()}
+      />
     </Box>
   );
 };

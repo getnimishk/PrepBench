@@ -111,6 +111,9 @@ export const RoadmapImportModal: React.FC<Props> = ({ open, onClose, onImported,
   // so say so before the learner presses Import.
   const progressRows = preview ? preview.topics.filter(carriesProgress).length : 0;
   const progressNeedsPreparation = subjectId == null && progressRows > 0;
+  // A plan sheet's hours and dates belong to one preparation too; with none, it is kept as a reference sheet.
+  const planSheets = preview ? preview.resources.filter((r) => r.purpose === 'plan').length : 0;
+  const plansBecomeReference = subjectId == null && planSheets > 0;
   const totalHours = preview
     ? preview.topics.reduce((sum, t) => sum + (t.estimated_hours || 0), 0)
     : 0;
@@ -178,6 +181,13 @@ export const RoadmapImportModal: React.FC<Props> = ({ open, onClose, onImported,
               <Alert severity="info" sx={{ mb: 1 }}>
                 This workbook records progress on {progressRows} topic{progressRows === 1 ? '' : 's'}. Progress belongs
                 to one preparation: choose it in the header first, then import.
+              </Alert>
+            )}
+            {plansBecomeReference && (
+              <Alert severity="info" sx={{ mb: 1 }}>
+                {planSheets === 1 ? 'Its plan sheet' : `Its ${planSheets} plan sheets`} will be kept as reference
+                {planSheets === 1 ? ' sheet' : ' sheets'}, because a plan belongs to one preparation. To keep it as a plan,
+                choose that preparation in the header first.
               </Alert>
             )}
 

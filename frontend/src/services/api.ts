@@ -95,6 +95,7 @@ import {
   RoadmapPlanDates,
   RoadmapResource,
   RoadmapResourcePurpose,
+  CurriculumDeletePreview,
   ReferenceSheet,
   RoadmapImportPreview,
   RoadmapImportConfirm,
@@ -814,11 +815,14 @@ export const getRoadmaps = async (includeArchived = false) => {
  * preparation's own, plus those that belong to no preparation. With none chosen, only
  * the unassigned ones -- never another preparation's.
  */
-export const getScopedRoadmaps = async (subjectId: number | null, includeArchived = false) => {
+export const getScopedRoadmaps = async (subjectId: number | null, includeArchived = false, includeRetired = false) => {
   // With a preparation the server already answers with its own and those associated
-  // with no preparation, each with `status_here` (Domains spec §6.2).
+  // with no preparation, each with `status_here` (Domains spec §6.2). Retired ones
+  // (hidden, read-only, kept) only when asked for.
   const params = subjectId === null ? { unassigned: true } : { subject_id: subjectId };
-  return (await api.get<RoadmapSummary[]>('/roadmaps', { params: { include_archived: includeArchived, ...params } })).data;
+  return (await api.get<RoadmapSummary[]>('/roadmaps', {
+    params: { include_archived: includeArchived, ...(includeRetired ? { include_retired: true } : {}), ...params },
+  })).data;
 };
 
 /**
@@ -829,6 +833,17 @@ export const getScopedRoadmaps = async (subjectId: number | null, includeArchive
  */
 const scope = (subjectId: number | null): Record<string, number> =>
   (subjectId === null ? {} : { subject_id: subjectId });
+
+/**
+ * Retired topics (Domains spec §6.6) are out of progress, schedules and "next topic"
+ * everywhere, so every roadmap the client reads has them taken out of its phases and
+ * kept apart in `retired_topics`, where only the screens that list them as retired look.
+ */
+export const withRetiredApart = (detail: RoadmapDetail): RoadmapDetail => ({
+  ...detail,
+  phases: detail.phases.map((phase) => ({ ...phase, topics: phase.topics.filter((t) => !t.retired_at) })),
+  retired_topics: detail.phases.flatMap((phase) => phase.topics.filter((t) => t.retired_at)),
+});
 
 // ---- learner-triggered curriculum repairs (Phase 7): preview first, apply only on confirmation ----
 
@@ -848,11 +863,11 @@ export const previewTitleRepair = async (roadmapId: number, file: File) => {
 };
 
 /** Rename exactly the previewed topics; only titles change. Refused if the plan changed since the preview. */
-export const applyTitleRepair = async (roadmapId: number, file: File, topicIds: number[]) => {
+export const applyTitleRepair = async (roadmapId: number, file: File, topicIds: number[], subjectId: number | null) => {
   const res = await api.post<TopicTitleRepairResult>(
     `/roadmaps/${roadmapId}/title-repair/apply`,
     workbookForm(file, { topic_ids: topicIds.join(',') }),
-    { headers: { 'Content-Type': 'multipart/form-data' } },
+    { headers: { 'Content-Type': 'multipart/form-data' }, params: scope(subjectId) },
   );
   return res.data;
 };
@@ -864,17 +879,19 @@ export const previewCourseLessons = async (roadmapId: number, lessons: CourseLes
 };
 
 /** Relabel the confirmed matches as course lessons; each is checked again, only their source changes. */
-export const applyCourseLessons = async (roadmapId: number, lessons: CourseLesson[], sectionIds: number[]) => {
+export const applyCourseLessons = async (
+  roadmapId: number, lessons: CourseLesson[], sectionIds: number[], subjectId: number | null,
+) => {
   const res = await api.post<CourseLessonRelabelResult>(`/roadmaps/${roadmapId}/guide/course-lessons/apply`, {
     lessons, section_ids: sectionIds,
-  });
+  }, { params: scope(subjectId) });
   return res.data;
 };
 
 /** The roadmap as one preparation sees it: its progress, schedule and `status_here`. */
 export const getRoadmap = async (roadmapId: number, subjectId: number | null) => {
   const res = await api.get<RoadmapDetail>(`/roadmaps/${roadmapId}`, { params: scope(subjectId) });
-  return res.data;
+  return withRetiredApart(res.data);
 };
 
 /** One preparation's reference sheets, for the Study Library -- one request, no rows. */
@@ -885,29 +902,64 @@ export const getReferenceSheets = async (subjectId: number) => {
   return res.data;
 };
 
+/** A plan sheet is the preparation's own; a reference sheet is shared with every one. */
 export const updateRoadmapResource = async (
   roadmapId: number,
   resourceId: number,
   purpose: RoadmapResourcePurpose,
+  subjectId: number | null,
 ) => {
-  const res = await api.patch<RoadmapResource>(`/roadmaps/${roadmapId}/resources/${resourceId}`, { purpose });
+  const res = await api.patch<RoadmapResource>(`/roadmaps/${roadmapId}/resources/${resourceId}`, { purpose }, {
+    params: scope(subjectId),
+  });
   return res.data;
 };
 
 export const createRoadmap = async (data: RoadmapCreateRequest) => {
   const res = await api.post<RoadmapDetail>(`/roadmaps`, data);
-  return res.data;
+  return withRetiredApart(res.data);
 };
 
 /** The definition's title and description, for everyone using it. */
 export const updateRoadmap = async (roadmapId: number, data: RoadmapUpdateRequest, subjectId: number | null) => {
   const res = await api.put<RoadmapDetail>(`/roadmaps/${roadmapId}`, data, { params: scope(subjectId) });
-  return res.data;
+  return withRetiredApart(res.data);
 };
 
-export const deleteRoadmap = async (roadmapId: number) => {
-  await api.delete(`/roadmaps/${roadmapId}`);
+/** What deleting the roadmap would remove, preparation by preparation. Changes nothing. */
+export const getRoadmapDeletePreview = async (roadmapId: number) =>
+  (await api.get<CurriculumDeletePreview>(`/roadmaps/${roadmapId}/delete-preview`)).data;
+
+/** Delete the roadmap. With work on it anywhere, only with its name typed (409 otherwise). */
+export const deleteRoadmap = async (roadmapId: number, subjectId: number | null, confirmName?: string) => {
+  await api.delete(`/roadmaps/${roadmapId}`, {
+    params: { ...scope(subjectId), ...(confirmName ? { confirm_name: confirmName } : {}) },
+  });
 };
+
+/** Hide the roadmap from every active view, read-only, keeping all its work. */
+export const retireRoadmap = async (roadmapId: number, subjectId: number | null) =>
+  withRetiredApart((await api.post<RoadmapDetail>(`/roadmaps/${roadmapId}/retire`, undefined, {
+    params: scope(subjectId),
+  })).data);
+
+/** Bring a retired roadmap back with everything it had. */
+export const restoreRoadmap = async (roadmapId: number, subjectId: number | null) =>
+  withRetiredApart((await api.post<RoadmapDetail>(`/roadmaps/${roadmapId}/restore`, undefined, {
+    params: scope(subjectId),
+  })).data);
+
+/** Take a topic out of progress, schedules and "next topic" everywhere, keeping its work. */
+export const retireRoadmapTopic = async (roadmapId: number, topicId: number, subjectId: number | null) =>
+  (await api.post<RoadmapTopic>(`/roadmaps/${roadmapId}/topics/${topicId}/retire`, undefined, {
+    params: scope(subjectId),
+  })).data;
+
+/** Bring a retired topic back with everything it had. */
+export const restoreRoadmapTopic = async (roadmapId: number, topicId: number, subjectId: number | null) =>
+  (await api.post<RoadmapTopic>(`/roadmaps/${roadmapId}/topics/${topicId}/restore`, undefined, {
+    params: scope(subjectId),
+  })).data;
 
 // ---- associations and enrolments (Domains, phase B) ----
 
@@ -972,7 +1024,7 @@ export const getDraftRoadmapSchedule = async (
  *  budget, in one write, or none of it. */
 export const saveRoadmapPlan = async (roadmapId: number, plan: RoadmapPlanRequest, subjectId: number | null) => {
   const res = await api.put<RoadmapDetail>(`/roadmaps/${roadmapId}/plan`, plan, { params: scope(subjectId) });
-  return res.data;
+  return withRetiredApart(res.data);
 };
 
 

@@ -38,6 +38,8 @@ from app.schemas.roadmap import (
     TopicTitleRepairPreview,
     TopicTitleRepairResult,
 )
+from app.services.context_resolver import ContextRef
+from app.services.curriculum_log import bump, log_change
 from app.services.roadmap_import_service import RoadmapImportService
 
 BARE_NUMBER = re.compile(r"^\d+$")
@@ -68,7 +70,10 @@ class TopicTitleRepairService:
             can_apply=not problems and bool(changes),
         )
 
-    def apply(self, roadmap_id: int, filename: str, content: bytes, topic_ids: List[int]) -> TopicTitleRepairResult:
+    def apply(
+        self, roadmap_id: int, filename: str, content: bytes, topic_ids: List[int],
+        ctx: Optional[ContextRef] = None,
+    ) -> TopicTitleRepairResult:
         """Apply the repair the learner saw. The plan is computed again from the same
         workbook, and must be exactly the one confirmed: if the roadmap or the file
         changed since the preview, nothing is written."""
@@ -83,7 +88,14 @@ class TopicTitleRepairService:
             )
 
         topics = {t.id: t for t in self.db.query(RoadmapTopic).filter(RoadmapTopic.roadmap_id == roadmap_id).all()}
+        roadmap = self.db.get(Roadmap, roadmap_id)
+        from app.services.roadmap_service import RoadmapService
+
+        RoadmapService.require_live(roadmap)
         try:
+            # A shared edit (§6.5): each rename moves the topic's revision on and is
+            # logged with the context; the roadmap's revision moves on once.
+            bump(roadmap)
             for change in changes:
                 topic = topics[change.topic_id]
                 before = {field: getattr(topic, field) for field in PRESERVED}
@@ -94,6 +106,8 @@ class TopicTitleRepairService:
                         f"Topic {change.number} ({change.phase}) would also change {', '.join(moved)}. "
                         "Nothing was changed."
                     )
+                log_change(self.db, roadmap_id, "title", change.old_title, change.new_title, bump(topic), ctx,
+                           topic_id=topic.id)
             self.db.commit()
         except Exception:
             self.db.rollback()

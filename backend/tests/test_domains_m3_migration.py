@@ -410,3 +410,63 @@ def test_work_on_a_roadmap_with_no_preparation_stops_the_step_and_names_it(insta
     assert _legacy(install) == before
     assert _rows(install, "SELECT COUNT(*) FROM roadmap_enrolments") == [(0,)]
     assert _rows(install, "SELECT COUNT(*) FROM schema_migrations WHERE name = 'domains_m3_v1'") == [(0,)]
+
+
+# ---- plan sheets per enrolment (phase B part 2, domains_plans_v1) ----------------------------------
+
+
+def _add_plan_sheet(path: Path, sheet_id: int, roadmap_id: int, purpose: str = "plan") -> None:
+    con = sqlite3.connect(path)
+    try:
+        con.execute(
+            "INSERT INTO roadmap_resources (id, roadmap_id, title, order_index, columns, rows, purpose, created_at) "
+            "VALUES (?, ?, ?, 0, '[\"Hours\"]', '[[\"3\"]]', ?, '2026-10-01')",
+            (sheet_id, roadmap_id, f"Sheet {sheet_id}", purpose),
+        )
+        con.commit()
+    finally:
+        con.close()
+
+
+def test_a_plan_sheet_goes_to_its_roadmaps_enrolment_or_becomes_a_reference_sheet(install):
+    _add_plan_sheet(install, 1, 1)           # an owned roadmap: its enrolment's plan
+    _add_plan_sheet(install, 2, 3)           # a roadmap no preparation owns: kept, shared
+    _add_plan_sheet(install, 3, 1, "reference")
+    _prepare()
+    _dispose()
+    assert _rows(install, "SELECT id, purpose, enrolment_id FROM roadmap_resources ORDER BY id") == [
+        (1, "plan", _enrolment(install, 1)), (2, "reference", None), (3, "reference", None),
+    ]
+    assert _rows(install, "SELECT detail FROM schema_migrations WHERE name = 'domains_plans_v1'") == [(
+        '{"plan_sheets_assigned": 1, "plan_sheet_copies": 0, "plan_sheets_made_reference": 1}',
+    )]
+    # The database keeps it that way: no plan sheet without an enrolment.
+    con = sqlite3.connect(install)
+    try:
+        with pytest.raises(sqlite3.IntegrityError):
+            con.execute("UPDATE roadmap_resources SET enrolment_id = NULL WHERE id = 1")
+    finally:
+        con.close()
+
+
+def test_with_several_enrolments_each_gets_its_own_copy_of_the_plan(install):
+    _prepare()
+    _dispose()
+    # As a part-1 install might hold it: a second enrolment, and a plan sheet with no owner.
+    con = sqlite3.connect(install)
+    try:
+        con.execute("DROP TRIGGER trg_roadmap_resources_plan_insert")
+        con.execute("INSERT INTO roadmap_enrolments (roadmap_id, subject_id, created_at, updated_at) "
+                    "VALUES (1, 2, '2026-12-08', '2026-12-08')")
+        con.execute("DELETE FROM schema_migrations WHERE name = 'domains_plans_v1'")
+        con.commit()
+    finally:
+        con.close()
+    _add_plan_sheet(install, 7, 1)
+    _prepare()
+    _dispose()
+    enrolments = [eid for (eid,) in _rows(install, "SELECT id FROM roadmap_enrolments WHERE roadmap_id = 1 ORDER BY id")]
+    assert sorted(eid for (eid,) in _rows(
+        install, "SELECT enrolment_id FROM roadmap_resources WHERE title = 'Sheet 7' AND purpose = 'plan'")
+    ) == enrolments
+    assert _rows(install, "SELECT name FROM sqlite_master WHERE name = 'trg_roadmap_resources_plan_insert'") != []
