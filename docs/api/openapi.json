@@ -1877,6 +1877,11 @@
             "default": 0,
             "title": "Topics In Progress",
             "type": "integer"
+          },
+          "topics_skipped_or_noted": {
+            "default": 0,
+            "title": "Topics Skipped Or Noted",
+            "type": "integer"
           }
         },
         "required": [

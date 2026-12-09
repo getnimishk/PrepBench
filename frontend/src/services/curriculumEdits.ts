@@ -18,6 +18,7 @@ export function lossesLine(c: CurriculumContextLosses): string {
   const parts: string[] = [];
   if (c.topics_in_progress > 0) parts.push(`${plural(c.topics_in_progress, 'topic')} in progress`);
   if (c.topics_completed > 0) parts.push(`${plural(c.topics_completed, 'topic')} completed`);
+  if ((c.topics_skipped_or_noted ?? 0) > 0) parts.push(`${plural(c.topics_skipped_or_noted!, 'topic')} skipped or with notes`);
   if (c.demonstrations > 0) parts.push(plural(c.demonstrations, 'demonstration'));
   if (c.private_sections > 0) parts.push(plural(c.private_sections, 'private guide section'));
   if (c.section_reads > 0) parts.push(plural(c.section_reads, 'section marked read', 'sections marked read'));

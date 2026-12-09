@@ -157,6 +157,8 @@ export interface CurriculumContextLosses {
   learning_domain_id?: number | null;
   topics_in_progress: number;
   topics_completed: number;
+  /** Any other saved progress: a topic skipped, or notes on one not started. */
+  topics_skipped_or_noted?: number;
   demonstrations: number;
   section_reads: number;
   private_sections: number;

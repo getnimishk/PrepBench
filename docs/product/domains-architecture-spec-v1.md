@@ -1023,8 +1023,8 @@ sheets per enrolment. With it, phase B is complete. It replaces part 1's interim
   editor. They move, as today, retired topics included (the editor counts them, so a phase holding only
   retired topics still asks where they go). A topic is retired from its own page.
 - **[Fact] Delete.** `GET /roadmaps/{id}/delete-preview`, `.../phases/{pid}/delete-preview` and
-  `.../topics/{tid}/delete-preview` list each context's losses: topics in progress and completed,
-  demonstrations, section reads, private sections and plan sheets, stopped enrolments included. With
+  `.../topics/{tid}/delete-preview` list each context's losses: topics in progress and completed, topics
+  skipped or holding notes (a row reset to all defaults holds nothing), demonstrations, section reads, private sections and plan sheets, stopped enrolments included. With
   none, `DELETE` deletes. With any, `DELETE` is a 409 unless `confirm_name` is the item's name exactly.
   The roadmap list's dialog (`CurriculumDeleteDialog`) shows the losses, offers Retire, and enables
   Delete once the name is typed. Part 1's "two or more contexts" guard is gone.

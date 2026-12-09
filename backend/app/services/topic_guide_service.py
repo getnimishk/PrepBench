@@ -300,7 +300,12 @@ Respond with JSON only, in exactly this shape:
                 log_change(self.db, roadmap_id, "source", section.source, req.source, revision, ctx,
                            topic_id=topic_id, section_id=section.id)
             section.source = req.source
-        if not was_private:
+        # Logged whenever the text ends up shared: already shared, or made shared here by
+        # relabelling a private section as a course lesson.
+        if was_private and section.enrolment_id is None:
+            log_change(self.db, roadmap_id, "shared", None, section.title, revision, ctx,
+                       topic_id=topic_id, section_id=section.id)
+        if section.enrolment_id is None:
             for field, value in changed.items():
                 log_change(self.db, roadmap_id, field, getattr(section, field), value, revision, ctx,
                            topic_id=topic_id, section_id=section.id)
@@ -401,9 +406,16 @@ Respond with JSON only, in exactly this shape:
         `source` is written, and a private one is shared (course material belongs to
         the roadmap): the content, `edited_at` and reads are left alone.
         """
+        from app.services.roadmap_service import RoadmapService
+
         rows = {section.id: (section, topic) for section, topic in self._roadmap_sections(roadmap_id)}
         lessons = self._lesson_keys(req)
         wanted = list(dict.fromkeys(req.section_ids))
+        # Retired curriculum is read-only (§6.6): a retired roadmap, or a section of a retired topic.
+        RoadmapService.require_live(self.db.get(Roadmap, roadmap_id))
+        for sid in wanted:
+            if sid in rows:
+                RoadmapService.require_live(rows[sid][1].roadmap, rows[sid][1])
         refused = [
             sid for sid in wanted
             if sid not in rows or rows[sid][0].source != "learner" or self._key(rows[sid][0]) not in lessons

@@ -4059,6 +4059,11 @@ export interface components {
              * @default 0
              */
             topics_in_progress: number;
+            /**
+             * Topics Skipped Or Noted
+             * @default 0
+             */
+            topics_skipped_or_noted: number;
         };
         /**
          * CurriculumDeletePreview

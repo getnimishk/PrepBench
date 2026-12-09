@@ -28,6 +28,7 @@ describe('curriculum edit helpers', () => {
     expect(lossesLine(none)).toBe('');
     expect(lossesLine({ ...none, topics_in_progress: 1, demonstrations: 2, section_reads: 1, plan_sheets: 3 }))
       .toBe('1 topic in progress, 2 demonstrations, 1 section marked read, 3 plan sheets');
+    expect(lossesLine({ ...none, topics_skipped_or_noted: 2 })).toBe('2 topics skipped or with notes');
   });
 
   it('takes retired topics out of every phase and keeps them apart', () => {

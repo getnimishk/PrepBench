@@ -371,6 +371,8 @@ class CurriculumContextLosses(BaseModel):
     learning_domain_id: Optional[int] = None
     topics_in_progress: int = 0
     topics_completed: int = 0
+    # Any other saved progress row: a topic marked skipped, or notes on one not started.
+    topics_skipped_or_noted: int = 0
     demonstrations: int = 0
     section_reads: int = 0
     private_sections: int = 0

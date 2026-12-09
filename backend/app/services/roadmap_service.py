@@ -7,7 +7,7 @@ from collections import defaultdict
 from datetime import date, timedelta
 from typing import Dict, Iterable, List, Optional
 
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -831,6 +831,21 @@ class RoadmapService:
                 tally(key, self.db.query(TopicProgress.enrolment_id, func.count(TopicProgress.id)).filter(
                     TopicProgress.topic_id.in_(topic_ids), TopicProgress.status == status,
                 ).group_by(TopicProgress.enrolment_id))
+            # The rest of what a progress row can hold is saved state too -- a topic marked
+            # skipped, or notes, a percentage or a start on one not started -- and deleting
+            # the topic deletes it. A row reset to all defaults holds nothing.
+            tally("topics_skipped_or_noted", self.db.query(
+                TopicProgress.enrolment_id, func.count(TopicProgress.id),
+            ).filter(
+                TopicProgress.topic_id.in_(topic_ids),
+                TopicProgress.status.notin_([RoadmapTopicStatus.IN_PROGRESS, RoadmapTopicStatus.COMPLETED]),
+                or_(
+                    TopicProgress.status == RoadmapTopicStatus.SKIPPED,
+                    func.trim(func.coalesce(TopicProgress.evidence_notes, "")) != "",
+                    TopicProgress.progress_percentage > 0,
+                    TopicProgress.started_at.isnot(None),
+                ),
+            ).group_by(TopicProgress.enrolment_id))
             tally("demonstrations", self.db.query(
                 TopicDemonstration.enrolment_id, func.count(TopicDemonstration.id),
             ).filter(TopicDemonstration.topic_id.in_(topic_ids)).group_by(TopicDemonstration.enrolment_id))

@@ -289,3 +289,50 @@ def test_a_retired_roadmap_leaves_the_lists_and_is_read_only_until_restored(shar
     assert client.post(f"/api/v1/roadmaps/{rid}/restore", params=scope).json()["retired_at"] is None
     assert rid in [r["id"] for r in client.get("/api/v1/roadmaps", params=scope).json()]
     assert _topic(rid, triggers, azure)["status"] == "in_progress"
+
+
+# ---- review fixes (PR #128) ----------------------------------------------------------------------
+
+
+def test_a_skipped_topic_is_saved_work_and_a_reset_row_is_not(shared):
+    rid, (triggers, _) = shared["rid"], shared["topics"]
+    azure = shared["azure"]
+    assert set_progress(client, rid, azure["eid"], triggers, azure["sid"], status="skipped").status_code == 200
+    preview = client.get(f"/api/v1/roadmaps/{rid}/topics/{triggers}/delete-preview").json()
+    assert preview["has_work"] is True
+    assert preview["contexts"][0]["topics_skipped_or_noted"] == 1
+    assert client.delete(f"/api/v1/roadmaps/{rid}/topics/{triggers}").status_code == 409
+
+    # Back to all defaults: the row is still there, but it holds nothing.
+    assert set_progress(client, rid, azure["eid"], triggers, azure["sid"], status="not_started").status_code == 200
+    assert client.get(f"/api/v1/roadmaps/{rid}/topics/{triggers}/delete-preview").json()["has_work"] is False
+
+
+def test_a_private_section_relabelled_as_a_course_lesson_logs_the_text_it_shared(shared):
+    rid, (triggers, _) = shared["rid"], shared["topics"]
+    adf = shared["adf"]
+    base = f"/api/v1/roadmaps/{rid}/topics/{triggers}/guide/sections"
+    scope = {"subject_id": adf["sid"]}
+    mine = client.post(base, params=scope, json={"title": "Lesson", "body": "Draft.", "enrolment_id": adf["eid"]}).json()
+    relabelled = client.put(f"{base}/{mine['id']}", params=scope, json={
+        "title": "Lesson", "body": "Course text.", "source": "course", "revision": mine["revision"],
+    })
+    assert relabelled.status_code == 200 and relabelled.json()["enrolment_id"] is None
+    log = [e[:4] for e in _log(rid)]
+    assert ("shared", None, "Lesson", adf["sid"]) in log
+    assert ("body", "Draft.", "Course text.", adf["sid"]) in log
+
+
+def test_course_lessons_cannot_be_relabelled_on_a_retired_topic(shared):
+    rid, (triggers, _) = shared["rid"], shared["topics"]
+    azure = shared["azure"]
+    base = f"/api/v1/roadmaps/{rid}/topics/{triggers}/guide/sections"
+    made = client.post(base, json={"title": "Lesson", "body": "Course text."}).json()
+    lessons = [{"sections": [{"title": "Lesson", "body": "Course text."}]}]
+    client.post(f"/api/v1/roadmaps/{rid}/topics/{triggers}/retire", params={"subject_id": azure["sid"]})
+
+    refused = client.post(f"/api/v1/roadmaps/{rid}/guide/course-lessons/apply",
+                          json={"lessons": lessons, "section_ids": [made["id"]]})
+    assert refused.status_code == 409, refused.text
+    sections = client.get(f"/api/v1/roadmaps/{rid}/topics/{triggers}/guide").json()["sections"]
+    assert next(s for s in sections if s["id"] == made["id"])["source"] == "learner"
