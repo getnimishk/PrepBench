@@ -9,7 +9,8 @@ If you just want to run it, the [README](https://github.com/getnimishk/PrepBench
 | Page | What it covers |
 |---|---|
 | **[Philosophy](Philosophy)** | What PrepBench is for, the rules it holds to and the reasoning behind them, what it refuses to be, and where the principles are still in tension |
-| **[Architecture](Architecture)** | Backend layering, the request path, the 33 tables, preparation scope (who can reach what), the seed ledger, why there is no Alembic, and what CI actually enforces |
+| **[Architecture](Architecture)** | Backend layering, the request path, the 41 tables, preparation and Domain scope (who can reach what), the seed ledger, why there is no Alembic, and what CI actually enforces |
+| **[Domains](Domains)** | Learning areas that group preparations and keep work of their own: guides, roadmaps, practice, deleting, the upgrade and how to recover from it |
 | **[Readiness](Readiness)** | Subjects, why a drill never counts as a mock, the five states and the thresholds behind them |
 | **[Design Review](Design-Review)** | Two defensible architectures, the deciding axis, and why grading assesses the reasoning rather than the choice |
 | **[How to use the Learning Lab](Learning-Lab-Guide)** | For learners: what you are doing in each lab, the controls on every station, how to read results, and how to get the most out of it |

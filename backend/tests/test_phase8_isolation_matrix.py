@@ -383,3 +383,253 @@ def test_no_context_and_the_domain_see_no_tracks_chapter_reads(world, domain_wor
 def test_a_tracks_pin_is_never_its_domains(world, domain_world):
     listed = client.get(f"/api/v1/learning-domains/{domain_world['domain_id']}/content-packs").json()
     assert [p["pack_id"] for p in listed] == ["kafka"]
+
+
+# ---- phase E: the full Domain dimension, through the API (Domains spec v1.0 §10.2) ------
+#
+# The contexts: the `adf` and `adf_twin` Tracks above, Domain A (live, pinning adf), a
+# certification inside Domain A, Domain B (deleted with history, so a tombstone) and no
+# context. Each keeps its own work, written through the endpoints the screens use.
+#
+# Two kinds of marker. A roadmap's title and a shared section are its *definition*
+# (`DEF-...`): a Domain's roadmap is meant to be available to its Tracks, and a deleted
+# Domain's becomes a loose roadmap anyone may link. Everything a context *did* carries
+# its work marker (`MARK-...`): progress notes, demonstrations, private sections, section
+# and chapter reads, attempts, Say-it answers. Work never crosses, whatever the pair.
+
+E_DOMAIN_TRACKS = ("adf", "adf_twin")
+E_CONTEXTS = ("adf", "adf_twin", "domain_a", "cert_in_a", "domain_b", "none")
+
+
+def _ctx_params(ctx) -> dict:
+    kind, cid = ctx
+    return {} if kind == "none" else ({"subject_id": cid} if kind == "track" else {"learning_domain_id": cid})
+
+
+def _domain_work(label: str, domain_id: int, chapter_index: int | None) -> dict:
+    """A Domain's own work, through the API: a roadmap made there (and so started there),
+    its progress, demonstration, private section and section read, an attempt, a Say-it
+    answer and, when it pins a guide, a chapter read."""
+    scope = {"learning_domain_id": domain_id}
+    tag = uuid.uuid4().hex[:8]
+    m, d = f"MARK-{label}-{tag}", f"DEF-{label}-{tag}"
+    made = client.post("/api/v1/roadmaps", json={"title": f"{d} roadmap", **scope})
+    assert made.status_code in (200, 201), made.text
+    rid, eid = made.json()["id"], made.json()["enrolment_id"]
+    assert eid is not None, "a roadmap made in a Domain is started there"
+    phase = client.post(f"/api/v1/roadmaps/{rid}/phases", json={"name": f"{d} phase"}).json()["id"]
+    tid = client.post(f"/api/v1/roadmaps/{rid}/topics", json={
+        "phase_id": phase, "title": f"{d} topic", "success_criteria": "Explain it.",
+    }).json()["id"]
+    shared = client.post(f"/api/v1/roadmaps/{rid}/topics/{tid}/guide/sections",
+                         json={"title": f"{d} shared section", "body": "Notes."})
+    assert shared.status_code in (200, 201), shared.text
+    base = f"/api/v1/roadmaps/{rid}/enrolments/{eid}"
+    assert client.post(f"{base}/topics/{tid}/demonstrations", params=scope,
+                       json={"response_text": f"{m} demonstration", "self_grade": "partial"}).status_code in (200, 201)
+    assert client.patch(f"{base}/topics/{tid}", params=scope,
+                        json={"evidence_notes": f"{m} progress note"}).status_code == 200
+    assert client.post(f"/api/v1/roadmaps/{rid}/topics/{tid}/guide/sections", params=scope,
+                       json={"title": f"{m} private section", "body": "Mine.", "enrolment_id": eid}).status_code in (200, 201)
+    assert client.put(f"{base}/sections/{shared.json()['id']}/read", params=scope).status_code == 200
+    uid = f"pe:{label}:{tag}"
+    assert client.post("/api/v1/learning/attempts", json={
+        "attempt_uid": uid, "challenge_id": "wip-limit-1", "concept_id": "wip", **scope,
+    }).status_code == 201
+    assert client.patch(f"/api/v1/learning/attempts/{uid}", params=scope, json={
+        "prediction": "option-a", "completed": True, "correct": True, "explanation_text": f"{m} explanation",
+    }).status_code == 200
+    saved = client.put("/api/v1/interview-questions/by-source", json={
+        "source_ref": f"pe/{label}/{tag}", "question_text": f"{m} interview question", "category": "Phase E", **scope,
+    })
+    assert saved.status_code == 200, saved.text
+    chapter = None
+    if chapter_index is not None:
+        chapter = _read_chapter(scope, chapter_index)
+    return {"mark": m, "definition": d, "roadmap": rid, "enrolment": eid, "topic": tid,
+            "shared_section": shared.json()["id"], "uid": uid,
+            "interview_question": saved.json()["question"]["id"], "chapter": chapter}
+
+
+def _read_chapter(scope: dict, chapter_index: int) -> str:
+    from app.content import packs as pack_store
+    version = pack_store.latest("adf").version
+    chapter = pack_store.get("adf", version).chapters[chapter_index].id
+    res = client.put("/api/v1/chapter-reads", json={"pack_id": "adf", "pack_version": version,
+                                                    "chapter_id": chapter, **scope})
+    assert res.status_code == 200, res.text
+    return chapter
+
+
+@pytest.fixture(scope="module")
+def e_world(world):
+    tag = uuid.uuid4().hex[:8]
+    a = client.post("/api/v1/learning-domains", json={"name": f"PE Domain A {tag}"})
+    assert a.status_code == 201, a.text
+    a_id = a.json()["id"]
+    assert client.post(f"/api/v1/learning-domains/{a_id}/content-packs", json={"pack_id": "adf"}).status_code == 201
+
+    # A certification inside Domain A: its own work, as any Track's, plus a chapter read
+    # of the guide it reads through its Domain.
+    cert = _preparation("CertInA", "certification", None)
+    joined = client.put(f"/api/v1/subjects/{cert['id']}/learning-domain", json={"learning_domain_id": a_id})
+    assert joined.status_code == 200, joined.text
+    cert_work = _work("cert_in_a", cert, True)
+    cert_work["chapter"] = _read_chapter({"subject_id": cert["id"]}, 7)
+
+    a_work = _domain_work("domain_a", a_id, 6)
+
+    b = client.post("/api/v1/learning-domains", json={"name": f"PE Domain B {tag}"})
+    assert b.status_code == 201, b.text
+    b_id = b.json()["id"]
+    b_work = _domain_work("domain_b", b_id, None)
+    gone = client.delete(f"/api/v1/learning-domains/{b_id}")
+    assert gone.status_code == 200 and gone.json()["outcome"] == "tombstoned", gone.text
+
+    ctx = {
+        "adf": ("track", world["preps"]["adf"]["id"]),
+        "adf_twin": ("track", world["preps"]["adf_twin"]["id"]),
+        "domain_a": ("domain", a_id),
+        "cert_in_a": ("track", cert["id"]),
+        "domain_b": ("domain", b_id),
+        "none": ("none", None),
+    }
+    work = {
+        "adf": world["work"]["adf"], "adf_twin": world["work"]["adf_twin"],
+        "domain_a": a_work, "cert_in_a": cert_work, "domain_b": b_work,
+        # No context's own work is the Chart Sandbox's kind: an attempt with no owner.
+        "none": {"mark": world["loose_uid"], "uid": world["loose_uid"]},
+    }
+    return {"ctx": ctx, "work": work}
+
+
+def _e_surfaces(ctx) -> dict:
+    kind, cid = ctx
+    scope = _ctx_params(ctx)
+    reads = {
+        "roadmaps": client.get("/api/v1/roadmaps", params={"unassigned": "true"} if kind == "none" else scope),
+        "workspace": client.get("/api/v1/workspace", params=scope),
+        "evidence": client.get("/api/v1/evidence", params=scope),
+        "attempts": client.get("/api/v1/learning/attempts", params=scope),
+        "interview": client.get("/api/v1/interview-questions", params={**scope, "limit": 500}),
+    }
+    if kind == "track":
+        reads["questions"] = client.get("/api/v1/questions", params={"subject_id": cid, "limit": 200})
+        reads["review"] = client.get("/api/v1/review/queue", params={"subject_id": cid})
+    out = {}
+    for name, r in reads.items():
+        assert r.status_code == 200, f"{name} for {ctx}: {r.status_code} {r.text[:200]}"
+        out[name] = json.dumps(r.json())
+    return out
+
+
+E_PAIRS = [(o, r) for o in E_CONTEXTS for r in E_CONTEXTS if o != r]
+
+
+@pytest.mark.parametrize("owner,reader", E_PAIRS, ids=[f"{o}->{r}" for o, r in E_PAIRS])
+def test_no_context_sees_anothers_work_on_any_surface(e_world, owner, reader):
+    mark = e_world["work"][owner]["mark"]
+    for surface, text in _e_surfaces(e_world["ctx"][reader]).items():
+        assert mark not in text, f"{owner}'s work leaked into {reader}'s {surface}"
+
+
+@pytest.mark.parametrize("owner,reader", [(o, r) for o, r in E_PAIRS if o != "none"],
+                         ids=[f"{o}->{r}" for o, r in E_PAIRS if o != "none"])
+def test_another_contexts_ids_are_unknown_and_its_uids_are_held(e_world, owner, reader):
+    """By id, another context's attempt and interview question answer exactly as an
+    unknown one (404); creating an attempt under its uid is a 409 with none of its data."""
+    w, scope = e_world["work"][owner], _ctx_params(e_world["ctx"][reader])
+    assert client.get(f"/api/v1/learning/attempts/{w['uid']}", params=scope).status_code == 404
+    assert client.get(f"/api/v1/interview-questions/{w['interview_question']}", params=scope).status_code == 404
+    taken = client.post("/api/v1/learning/attempts", json={
+        "attempt_uid": w["uid"], "challenge_id": "wip-limit-1", "concept_id": "wip", **scope,
+    })
+    assert taken.status_code == 409, taken.text
+    assert w["mark"] not in taken.text
+
+
+@pytest.mark.parametrize("label", E_CONTEXTS)
+def test_each_context_still_sees_its_own_work(e_world, label):
+    """The positive control, a deleted Domain included: its rows stay readable."""
+    w, ctx = e_world["work"][label], e_world["ctx"][label]
+    s = _e_surfaces(ctx)
+    assert w["uid"] in s["attempts"]
+    if label == "none":
+        return
+    assert w["mark"] in s["interview"]
+    if label in ("domain_a", "domain_b"):
+        scope = _ctx_params(ctx)
+        assert client.get(f"/api/v1/learning/attempts/{w['uid']}", params=scope).status_code == 200
+        assert client.get(f"/api/v1/interview-questions/{w['interview_question']}", params=scope).status_code == 200
+    if label != "domain_b":  # a tombstone's enrolment is archived: Workspace lists active work
+        assert f"{w['mark']} progress note" in s["workspace"]
+
+
+def test_no_context_never_includes_any_domains_rows(e_world):
+    """Pinned (§10.2): "no context" means no Track and no Domain, a deleted one included."""
+    s = _e_surfaces(e_world["ctx"]["none"])
+    for label in ("domain_a", "domain_b"):
+        w = e_world["work"][label]
+        for surface, text in s.items():
+            assert w["mark"] not in text and w["uid"] not in text, f"{label} in no context's {surface}"
+
+
+def test_a_domain_and_its_tracks_never_see_each_others_rows(e_world):
+    """Pinned (§10.2): the certification inside Domain A and Domain A, both ways."""
+    domain, track = e_world["work"]["domain_a"], e_world["work"]["cert_in_a"]
+    in_domain, in_track = _e_surfaces(e_world["ctx"]["domain_a"]), _e_surfaces(e_world["ctx"]["cert_in_a"])
+    for surface, text in in_track.items():
+        assert domain["mark"] not in text, f"Domain A's work in its certification's {surface}"
+    for surface, text in in_domain.items():
+        assert track["mark"] not in text, f"the certification's work in Domain A's {surface}"
+
+
+def test_a_track_reads_its_domains_roadmap_with_none_of_the_domains_work(e_world):
+    """The roadmap is available to the Track (inherited), with only its definition: the
+    Domain's progress, demonstration, private section and section read stay the Domain's."""
+    a, cert = e_world["work"]["domain_a"], e_world["ctx"]["cert_in_a"]
+    scope = _ctx_params(cert)
+    detail = client.get(f"/api/v1/roadmaps/{a['roadmap']}", params=scope)
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["status_here"] == "inherited" and detail.json()["enrolment_id"] is None
+    assert a["mark"] not in detail.text
+    guide = client.get(f"/api/v1/roadmaps/{a['roadmap']}/topics/{a['topic']}/guide", params=scope)
+    assert guide.status_code == 200, guide.text
+    assert a["mark"] not in guide.text
+    sections = {s["id"]: s for s in guide.json()["sections"]}
+    assert sections[a["shared_section"]]["read_at"] is None, "the Domain's read is its own"
+    # ...and the Domain itself sees all of it.
+    own = client.get(f"/api/v1/roadmaps/{a['roadmap']}/topics/{a['topic']}/guide",
+                     params=_ctx_params(e_world["ctx"]["domain_a"])).json()
+    assert f"{a['mark']} private section" in json.dumps(own)
+    assert {s["id"]: s for s in own["sections"]}[a["shared_section"]]["read_at"] is not None
+
+
+def test_chapter_reads_are_each_contexts_own(e_world):
+    from app.content import packs as pack_store
+    version = pack_store.latest("adf").version
+
+    def reads(label):
+        res = client.get("/api/v1/chapter-reads", params={"pack_id": "adf", "pack_version": version,
+                                                         **_ctx_params(e_world["ctx"][label])})
+        assert res.status_code == 200, res.text
+        return {r["chapter_id"] for r in res.json()}
+
+    a, cert = e_world["work"]["domain_a"]["chapter"], e_world["work"]["cert_in_a"]["chapter"]
+    assert a in reads("domain_a") and cert not in reads("domain_a")
+    assert cert in reads("cert_in_a") and a not in reads("cert_in_a")
+    for label in ("adf", "adf_twin", "none"):
+        assert {a, cert}.isdisjoint(reads(label)), label
+
+
+def test_a_deleted_domain_keeps_no_pin_and_takes_no_new_work(e_world):
+    b_id = e_world["ctx"]["domain_b"][1]
+    assert client.get(f"/api/v1/learning-domains/{b_id}/content-packs").json() == []
+    scope = {"learning_domain_id": b_id}
+    tag = uuid.uuid4().hex[:8]
+    assert client.post("/api/v1/learning/attempts", json={
+        "attempt_uid": f"pe:b-new:{tag}", "challenge_id": "wip-limit-1", "concept_id": "wip", **scope,
+    }).status_code == 409
+    assert client.put("/api/v1/interview-questions/by-source", json={
+        "source_ref": f"pe/b-new/{tag}", "question_text": "New?", **scope,
+    }).status_code == 409
