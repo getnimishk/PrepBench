@@ -481,6 +481,8 @@ Where the docs are silent about a tool the hands-on steps use, the 4.3 source or
 - `kafka-cluster cluster-id --bootstrap-server …` prints the cluster ID (`ClusterTool.java`).
 - Console producer: `--reader-property` (the older `--property` is deprecated), with `parse.key=true`,
   `key.separator` and `null.marker` (a field equal to the marker becomes null, which is how to send a tombstone);
+  `parse.headers=true` reads headers before the key; `key.separator` and `headers.delimiter` default to a tab,
+  `headers.separator` to `,` and `headers.key.separator` to `:` (`LineMessageReader.java`, read 2026-12-10);
   `--command-property` and `--command-config` for producer settings (`--producer-property` and `--producer.config` are
   **deprecated in 4.3**) (`ConsoleProducer.java`, `LineMessageReader.java`).
 - `kafka-producer-perf-test`: `--command-property k=v k=v …` (`--producer-props` deprecated), `--num-records`,

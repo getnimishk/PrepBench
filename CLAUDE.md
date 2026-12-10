@@ -195,8 +195,10 @@ topics it covers. `src/` now holds v3's sources (v2's are in git history); **v2 
 the v2 file. A preparation on v3 loses v2's other chapters' links (the Kafka Lab's, and the roadmap's for every topic but 12
 and 15, which chapter 8's alignment names), written scenarios and
 the Say-it interview questions they give; upgrading is the learner's action in the app, nothing is attached from code.
-v3's text was not checked against the Kafka notes in that PR. The one change to it: chapter 8's `--consumer-property`
-became `--command-property` (the learner's choice; deprecated in 4.3, notes §21). Chapter 5's console examples still use
+v3's text was not checked against the Kafka notes in that PR. Two changes to it: chapter 8's `--consumer-property`
+became `--command-property` (the learner's choice; deprecated in 4.3, notes §21), and chapter 5's console-producer
+example double-quotes its input so PowerShell sends real tabs, dropping two broken separator arguments (both default
+to a tab, notes §21; a review finding on #134). Chapter 5's console examples still use
 `--property`, which the notes (§21) also record as deprecated in 4.3; the pack test doesn't list it. The chapter page now draws `###` subheadings, `>` quotes, *italic*
 (guide chapters only, `Explanation guide`) and bold and code in table cells, which v3 is written with.
 **The CCDAK question bank (2026-10-29)** is `backend/app/content/question_banks/ccdak/`: a JSON file the learner imports on

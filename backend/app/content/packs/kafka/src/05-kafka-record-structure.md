@@ -79,10 +79,10 @@ Never guess what landed inside a partition—print `Partition`, `Offset`, `Times
 
 ```powershell
 # Produce a record containing Headers, Key, and Value (tab/colon delimited)
-echo 'trace-id:req-987,source:checkout`tORDER-101`t{"status":"PAID"}' |
+# Double quotes make `t a real tab; headers.delimiter and key.separator default to a tab
+echo "trace-id:req-987,source:checkout`tORDER-101`t{`"status`":`"PAID`"}" |
   kafka-console-producer.bat --bootstrap-server localhost:9092 --topic orders.lifecycle `
-    --property parse.headers=true --property parse.key=true `
-    --property headers.delimiter=`"`t`" --property key.separator=`"`t`"
+    --property parse.headers=true --property parse.key=true
 
 # Consume and print EVERY envelope field + broker-assigned coordinates
 kafka-console-consumer.bat --bootstrap-server localhost:9092 --topic orders.lifecycle --from-beginning `
