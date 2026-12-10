@@ -335,6 +335,27 @@ describe('RoadmapListPage', () => {
     expect(screen.queryByRole('button', { name: 'Archive Storage FileSystems' })).not.toBeInTheDocument();
   });
 
+  it('lists a roadmap its Domain gives it as its own, before and after Start here, with nothing to link or unlink', async () => {
+    // Given through the Domain, the Track is never in associated_subject_ids: `inherited`
+    // before Start here, `active` after (Domains spec §6.3).
+    mockPreparation.mockReturnValue({ selected: DATABRICKS, refresh: mockRefresh });
+    mockGetRoadmaps.mockResolvedValue([
+      makeRoadmap({ id: 4, title: 'Azure roadmap', associated_subject_ids: [], status_here: 'inherited', enrolment_id: null }),
+      makeRoadmap({ id: 5, title: 'Lakehouse roadmap', associated_subject_ids: [], status_here: 'active', enrolment_id: 50 }),
+    ]);
+    renderPage();
+
+    expect(await screen.findByText('Azure roadmap')).toBeInTheDocument();
+    expect(screen.getByText('Lakehouse roadmap')).toBeInTheDocument();
+    for (const title of ['Azure roadmap', 'Lakehouse roadmap']) {
+      // Unlinking is the Domain's to do (the Track's request would be a 404); linking would be redundant.
+      expect(screen.queryByRole('button', { name: `Unlink ${title} from Databricks` })).toBeNull();
+      expect(screen.queryByRole('button', { name: `Link ${title} to Databricks` })).toBeNull();
+    }
+    // Started here, it is stopped by archiving, as any roadmap started here is.
+    expect(screen.getByRole('button', { name: 'Archive Lakehouse roadmap' })).toBeInTheDocument();
+  });
+
   it('linking a loose roadmap associates it and starts it here, after confirming', async () => {
     const user = userEvent.setup();
     mockPreparation.mockReturnValue({ selected: DATABRICKS, refresh: mockRefresh });

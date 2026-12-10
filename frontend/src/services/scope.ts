@@ -22,9 +22,11 @@ export const plainScope = (scope: Scope): Scope =>
 
 /**
  * The context whose own a roadmap is, as the screens that read evidence or questions
- * for it need: a Track when it is associated with the roadmap, a Domain when the roadmap
- * is the Domain's (its status here says so: `associated_subject_ids` lists Tracks only).
- * Null for anything else -- never another context's.
+ * for it need. Null for anything else -- never another context's.
+ * - A Domain: by its status here (`associated_subject_ids` lists Tracks only).
+ * - A Track: associated with it, or given it by its Domain -- `inherited` before Start
+ *   here and `active` after, neither of which puts the Track in `associated_subject_ids`
+ *   (spec §6.3: an inherited roadmap is the Track's own).
  */
 export const roadmapOwner = (
   scope: Scope,
@@ -35,8 +37,15 @@ export const roadmapOwner = (
     return ['active', 'available', 'archived'].includes(roadmap.status_here ?? '') ? scope : null;
   }
   const id = typeof scope === 'number' ? scope : scope.id;
-  return (roadmap.associated_subject_ids ?? []).includes(id) ? id : null;
+  const own = (roadmap.associated_subject_ids ?? []).includes(id)
+    || ['active', 'inherited'].includes(roadmap.status_here ?? '');
+  return own ? id : null;
 };
+
+/** Whether the Track itself is associated with the roadmap -- what Unlink removes. A roadmap
+ *  its Domain gives it is its own (`roadmapOwner`) but not linked to it: it has nothing to unlink. */
+export const trackLinked = (trackId: number, roadmap: { associated_subject_ids?: number[] | null }): boolean =>
+  (roadmap.associated_subject_ids ?? []).includes(trackId);
 
 export const scopeParams = (scope: Scope): Record<string, number> => {
   if (scope === null) return {};

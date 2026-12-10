@@ -498,6 +498,26 @@ describe('Phase 3 — Unified Home & Certification Readiness Integration', () =>
     }
   });
 
+  it('gives a chosen Domain its own Home even with no preparations at all', async () => {
+    const ctx = mockContext as MockPrepContext & Record<string, unknown>;
+    Object.assign(ctx, {
+      selectedId: null, selected: null, capabilities: UNASSIGNED_CAPABILITIES, selectContext: vi.fn(),
+      domain: {
+        id: 3, name: 'Azure Data Engineering', description: null, display_order: 0, created_at: '2026-12-01T00:00:00',
+        deleted_at: null, tracks: [], pack_count: 0, roadmap_count: 0, content_packs: [], saved_answer_count: 0,
+      },
+    });
+    mockGetSubjects.mockResolvedValue([]);
+    try {
+      renderHomePage();
+      expect(await screen.findByRole('heading', { name: 'Azure Data Engineering', level: 1 })).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'Nothing to measure yet' })).toBeNull();
+    } finally {
+      delete ctx.domain;
+      delete ctx.selectContext;
+    }
+  });
+
   it('waits for a loading preparation provider instead of showing PSM I (Phase 8)', async () => {
     // Nothing stored, the provider still loading, Home's own subjects already read:
     // this used to fall through to the first certification and render PSM I.

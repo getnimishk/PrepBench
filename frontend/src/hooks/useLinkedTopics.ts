@@ -4,7 +4,7 @@
 
 import { useEffect, useState } from 'react';
 import { getRoadmap, getScopedRoadmaps } from '../services/api';
-import type { Scope } from '../services/scope';
+import { roadmapOwner, type Scope } from '../services/scope';
 
 export interface LinkedTopic {
   roadmapId: number;
@@ -44,11 +44,10 @@ export function useLinkedTopics(subjectId: Scope, packId: string | null, query: 
       })();
     (async () => {
       try {
-        // Its own: associated with this preparation (a pack links only through one).
-        const isOwn = typeof subjectId === 'number' || subjectId.kind === 'track'
-          ? (r: { associated_subject_ids?: number[] }) => (r.associated_subject_ids ?? [])
-            .includes(typeof subjectId === 'number' ? subjectId : subjectId.id)
-          : (r: { status_here?: string | null }) => ['active', 'available', 'archived'].includes(r.status_here ?? '');
+        // Its own (a pack links only through one): one rule, `roadmapOwner`, so a Track
+        // keeps the roadmaps its Domain gives it.
+        const isOwn = (r: { associated_subject_ids?: number[] | null; status_here?: string | null }) =>
+          roadmapOwner(subjectId, r) !== null;
         const own = (await getScopedRoadmaps(subjectId))
           .filter((r) => isOwn(r) && r.linked_pack_id === packId);
         const details = await Promise.all(own.map((r) => getRoadmap(r.id, subjectId)));

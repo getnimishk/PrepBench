@@ -12,7 +12,7 @@ import {
   associateRoadmap, createRoadmap, deleteRoadmap, getRoadmapDeletePreview, getScopedRoadmaps, restoreRoadmap,
   retireRoadmap, startRoadmap, stopRoadmap, unassociateRoadmap,
 } from '../services/api';
-import { scopeParams } from '../services/scope';
+import { roadmapOwner, scopeParams, trackLinked } from '../services/scope';
 import { RoadmapSummary } from '../types/roadmap';
 import { RoadmapImportModal } from '../components/roadmap/RoadmapImportModal';
 import { formatPercentage } from '../components/roadmap/progressDisplay';
@@ -52,12 +52,15 @@ export const RoadmapListPage: React.FC = () => {
   const preparation = active ? { id: active.ref.id, name: active.name } : null;
   const preparationId = scope;
   const inDomain = active?.kind === 'domain';
-  // A roadmap is this context's own: a Track's by its association, or one its Domain
-  // gives it (inherited); a Domain's by its status here (the roadmap lists only Tracks).
+  // A roadmap is this context's own: a Track's by its association or one its Domain gives
+  // it (inherited, then active once started: `roadmapOwner`); a Domain's by its status here
+  // (the roadmap lists only Tracks).
   const isMine = (r: RoadmapSummary) => (inDomain
     ? ['active', 'available'].includes(r.status_here ?? '')
-    : preparation !== null
-      && ((r.associated_subject_ids ?? []).includes(preparation.id) || r.status_here === 'inherited'));
+    : preparation !== null && roadmapOwner(preparation.id, r) !== null);
+  // What Unlink would remove: a Track's own link, never one its Domain gives it (that is
+  // the Domain's to change, and the request would be a 404).
+  const canUnlink = (r: RoadmapSummary) => inDomain || (preparation !== null && trackLinked(preparation.id, r));
   const [roadmaps, setRoadmaps] = useState<RoadmapSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
@@ -294,7 +297,7 @@ export const RoadmapListPage: React.FC = () => {
                 </IconButton>
               </Tooltip>
             )}
-            {!isUnlinked && preparation && (
+            {!isUnlinked && preparation && canUnlink(roadmap) && (
               <Tooltip title={`Unlink from ${preparation.name}`}>
                 <IconButton size="small" onClick={() => setLinkChange({ roadmap, to: 'unlink' })} aria-label={`Unlink ${roadmap.title} from ${preparation.name}`}>
                   <Unlink size={16} />

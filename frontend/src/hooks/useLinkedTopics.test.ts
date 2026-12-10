@@ -36,6 +36,17 @@ beforeEach(() => {
 });
 
 describe('useLinkedTopics', () => {
+  it('counts a roadmap the preparation\'s Domain gives it as its own, started or not (Domains spec §6.3)', async () => {
+    api.getScopedRoadmaps.mockResolvedValue([
+      { id: 7, associated_subject_ids: [], status_here: 'inherited', linked_pack_id: 'adf' },
+      { id: 8, associated_subject_ids: [], status_here: 'active', linked_pack_id: 'adf' },
+      { id: 9, associated_subject_ids: [2], status_here: null, linked_pack_id: 'adf' }, // another preparation's
+    ]);
+    const { result } = renderHook(() => useLinkedTopics(6, 'adf', { chapter: 'incremental' }));
+    await waitFor(() => expect(result.current).not.toBeNull());
+    expect(api.getRoadmap.mock.calls.map((c) => c[0]).sort()).toEqual([7, 8]);
+  });
+
   it('finds the preparation\'s own topics mapped to a scenario\'s chapter', async () => {
     const { result } = renderHook(() => useLinkedTopics(6, 'adf', { chapter: 'incremental' }));
     await waitFor(() => expect(result.current).toHaveLength(1));

@@ -827,17 +827,8 @@ export const HomePage: React.FC = () => {
     );
   }
 
-  if (subjects.length === 0) {
-    return (
-      <PageHead
-        title="Nothing to measure yet"
-        sub="Import a question bank and PrepBench will start keeping track of where you stand."
-        actions={<Button variant="contained" onClick={() => navigate('/question-bank')}>Import questions</Button>}
-      />
-    );
-  }
-
-  // A Domain chosen: its own Home (Domains spec §7), never a Track's and never "nothing chosen".
+  // A Domain chosen: its own Home (Domains spec §7), never a Track's and never "nothing chosen" --
+  // with no preparations too, since its own roadmaps and guides don't need one.
   if (primary == null && ctxDomain) {
     return (
       <DomainHome
@@ -845,6 +836,16 @@ export const HomePage: React.FC = () => {
         tracks={subjects.filter((s) => s.learning_domain_id === ctxDomain.id && !s.is_archived)}
         capabilities={ctxCapabilities ?? UNASSIGNED_CAPABILITIES}
         onOpenTrack={(id) => (selectContext ? selectContext({ kind: 'track', id }) : select(id))}
+      />
+    );
+  }
+
+  if (subjects.length === 0) {
+    return (
+      <PageHead
+        title="Nothing to measure yet"
+        sub="Import a question bank and PrepBench will start keeping track of where you stand."
+        actions={<Button variant="contained" onClick={() => navigate('/question-bank')}>Import questions</Button>}
       />
     );
   }
