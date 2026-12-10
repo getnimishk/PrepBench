@@ -171,7 +171,29 @@ def main() -> int:
             ("profile", "/api/v1/profile"),
         ):
             served[name] = client.get(url).status_code
+        # The Domains release (spec §12, E3): the Domains list, and every preparation's
+        # roadmaps, Workspace and Evidence -- the screens that read the data the M-3 step
+        # moved (associations, enrolments, progress, private sections).
+        for name, url in (
+            ("domains", "/api/v1/learning-domains?include_deleted=true"),
+            ("roadmaps, no context", "/api/v1/roadmaps?unassigned=true"),
+            ("workspace, no context", "/api/v1/workspace"),
+            ("evidence, no context", "/api/v1/evidence"),
+        ):
+            served[name] = client.get(url).status_code
+        subjects = client.get("/api/v1/subjects").json()
+        per_preparation = {"roadmaps": 0, "workspace": 0, "evidence": 0, "failed": []}
+        for subject in subjects:
+            for surface, url in (("roadmaps", "/api/v1/roadmaps"), ("workspace", "/api/v1/workspace"),
+                                 ("evidence", "/api/v1/evidence")):
+                code = client.get(url, params={"subject_id": subject["id"]}).status_code
+                if code == 200:
+                    per_preparation[surface] += 1
+                else:
+                    per_preparation["failed"].append(f"{surface} for preparation {subject['id']}: {code}")
+        served["per preparation"] = 200 if not per_preparation["failed"] else 500
         print(f"Endpoints: {served}")
+        print(f"Per preparation ({len(subjects)}): {per_preparation}")
 
     unchanged = SOURCE.read_bytes() == before_bytes
     print(f"Original database unchanged: {unchanged}")

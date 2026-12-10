@@ -49,15 +49,15 @@ Certification hub's id links were fixed in #90.) Full Playwright runs here use
 (D1), so a certification (the Databricks Associate and Professional, CCDAK) had no guide, scenarios or lab: those lived on
 a skill. The learner parked six options on 2026-11-02 and then asked for Domains, whose decision 6 replaces D1: a
 certification reads the guides its Domain pins (the learner puts it in a Domain on the Domains screen). Nothing is moved
-from code. Where this file still says "packs attach only to skills", read "a skill or a Domain; a certification reads
-its Domain's".
+from code.
 
-**Domains (Learning Areas), approved 2026-12-08; phases A to D built; phase E (the clean-up) waits for the go-ahead.** The learner asked for Domains, a grouping of Tracks
+**Domains (Learning Areas), approved 2026-12-08; phases A to E built (E is the release check).** The learner asked for Domains, a grouping of Tracks
 (today's preparations) that is a learning context of its own. `docs/product/learning-areas-scope-and-roadmaps.md` §0 is the frozen
 decision register (decisions 1-22). `docs/product/domains-architecture-spec-v1.md` is the approved specification (Gates 2
-and 3): schema, migration and recovery, API, tests and phases A-E, one PR each. When Domains ship, its decision 6 replaces D1
-and closes the parked note above. Until then, D1 and today's behaviour stand. Each phase starts on the learner's go-ahead,
-and the CLAUDE.md entries the spec lists (§11) change in the PR that changes the behaviour. Code uses
+and 3): schema, migration and recovery, API, tests and phases A-E, one PR each. **Its decision 6 replaces D1:** a guide
+(content pack) is pinned by a skill or a Domain; a certification reads only its Domain's pins
+(`content_pack_service.effective_pins`, phase C). Each phase started on the learner's go-ahead, and the CLAUDE.md entries
+the spec lists (§11) changed in the PR that changed the behaviour. Code uses
 `learning_domains` / `learning_domain_id`, because "domain" already means an exam domain.
 **Phase A (2026-12-08)** is the schema and the rules, with no screen or API change:
 - tables `learning_domains`, `context_pack_pins` (replaces `subject_content_packs`, kept unread for one release) and
@@ -145,6 +145,18 @@ with its preparations beneath it); the choice is stored as `prepbench.selectedCo
 - Tests mocking `usePreparation` wrap the mock in `withActive()` (`src/test/activeContext.ts`), which derives `active`,
   `scope` and capabilities from `selected`.
 
+**Phase E (2026-12-10): the release check** (spec §12.6). No feature and no schema change.
+- `test_phase8_isolation_matrix.py` has the full Domain dimension through the API: the two ADF Tracks, Domain A (live),
+  a certification inside it, Domain B (a tombstone) and no context, over attempts, interview questions, Workspace,
+  Evidence, roadmaps, guides, section and chapter reads and pins. Roadmap titles and shared sections carry a
+  definition marker (a Domain's roadmap is meant to be available to its Tracks); work never crosses.
+- `scripts/upgrade_check.py` also calls the Domains list and every preparation's roadmaps, Workspace and Evidence on the
+  upgraded copy. Rehearse on a **file copy** of the `.db` and `-wal`, never the learner's file.
+- The backup taken before the data steps is `backups/pre-<first pending step>-<time>.db`: an install upgrading from before
+  Domains gets `pre-domains-pins-v1-...`. Recovery restores the **oldest** `pre-domains-*.db` and starts the previous
+  release (`docs/wiki/Domains.md`, `docs/releases/domains.md`).
+- The legacy columns and `subject_content_packs` stay, unread, until a later clean-up release (spec §4.1, principle 5).
+
 **The learning journey (roadmap → topic → guide → practice → demonstration), 2026-10-28.** One rule names
 the next topic everywhere -- Home (skill tracks), the roadmap panel and phase rows, a finished topic's
 "Next:", the Study Library and the chapter's topic strip: `services/roadmapNext.ts` (in progress first,
@@ -161,9 +173,10 @@ install on Windows, written against the 4.3 docs. Every fact traces to `docs/res
 learner's ChatGPT-era notes and images disagree with the docs, and the guide follows the docs. Chapters are written
 as Markdown in `backend/app/content/packs/kafka/src/` and built into the newest `v<N>.json` by
 `backend/scripts/build_content_pack.py`; edit the sources and rebuild, never the JSON (`tests/test_kafka_pack.py` fails if they differ, a table isn't last in
-its section, a section is cited that the notes lack, or a 4.3-deprecated tool option appears). Packs attach only to
-skills (the settled D1; the learner chose to keep it), so the guide is for a **separate "Kafka" skill**: CCDAK stays
-the certification. Moving the Kafka roadmap from CCDAK to that skill is a learner action (Roadmaps: unlink, then
+its section, a section is cited that the notes lack, or a 4.3-deprecated tool option appears). The guide was written
+for a **separate "Kafka" skill**, when packs attached only to skills (D1); CCDAK stays the certification. Since Domains
+(decision 6), CCDAK can read it too, by sharing a Domain that pins the pack: that grouping is the learner's action.
+Moving the Kafka roadmap from CCDAK to that skill is a learner action (Roadmaps: unlink, then
 assign), never done from code. **v2 (2026-10-28) adds 18 written scenarios** in four levels, in ADF's format (check,
 case, debrief, a lens and a Say-it question per role), one JSON file each under `src/scenarios/`; chapters' practice
 links are built from the scenarios, and scenario facts trace to the same notes. **v1 (the guide alone, PR #109) is
@@ -227,7 +240,8 @@ roadmap's own success criterion as learning evidence), cites notes sections, has
 Edition can run them ("read, not run" otherwise) and ends with a design trade-off and an interview takeaway.
 `tests/test_databricks_pack.py` reads the topic list from the workbook and fails on a missing or misnamed topic, an
 uncited section, a former product name taught as current, a `DENY` taught as Unity Catalog SQL, or a stated pass mark.
-Packs attach only to skills (D1): the guide is for the existing Databricks skill; attaching it is the learner's action.
+The guide is for the existing Databricks skill; since Domains (decision 6), the two Databricks certifications can read it
+through a Domain that pins it. Attaching or pinning it is the learner's action.
 **The Databricks Data Engineer Associate question bank (2026-10-29/30)** is
 `backend/app/content/question_banks/dbdea/` (`certification: "Databricks Certified Data Engineer Associate"`, matched
 exactly on import), built from one source file per exam section by `build_question_bank.py`: **300 questions** sized by

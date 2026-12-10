@@ -57,11 +57,11 @@ Three of them are newer than the rest and worth placing: `subjects` and `home` a
 
 ## Data model
 
-Thirty-three tables, grouped by the feature that owns them:
+Forty-one tables in a fresh database, grouped by the feature that owns them:
 
 | Area | Tables |
 |---|---|
-| Preparations | `subjects` · `subject_content_packs` |
+| Preparations and Domains | `subjects` · `learning_domains` · `context_pack_pins` |
 | Roles | `roles` · `role_requirements` · `role_diagnostic_attempts` |
 | Questions | `questions` · `question_options` |
 | Exams | `exam_sessions` · `exam_answers` |
@@ -70,13 +70,15 @@ Thirty-three tables, grouped by the feature that owns them:
 | System design | `system_design_prompts` · `system_design_attempts` · `system_design_drafts` |
 | Design review | `design_reviews` · `design_options` · `design_review_attempts` |
 | Interview practice | `interview_questions` · `interview_sessions` · `practice_recordings` · `recording_analyses` |
-| Roadmaps and curriculum | `roadmaps` · `roadmap_phases` · `roadmap_topics` · `roadmap_resources` · `topic_demonstrations` · `topic_guide_sections` |
+| Roadmaps and curriculum | `roadmaps` · `roadmap_phases` · `roadmap_topics` · `roadmap_resources` · `roadmap_associations` · `roadmap_enrolments` · `topic_progress` · `topic_demonstrations` · `topic_guide_sections` · `section_reads` · `chapter_reads` · `curriculum_changes` |
 | Learning Lab | `learning_attempts` · `lab_journal_entries` |
 | AI providers | `llm_provider_config` · `llm_task_binding` |
-| Seeding | `seeded_content` |
+| Seeding and migrations | `seeded_content` · `schema_migrations` |
 | Settings | `app_settings` |
 
-A preparation (the `subjects` table) is the one thing other features hang off: a certification, a skill, or a role built from a job description. `exam_sessions` gained a nullable `subject_id` and a `session_kind` rather than being split, so historical sessions keep working; see [Readiness](Readiness#mocks-and-drills). Built-in content packs (`backend/app/content/packs/`: the ADF study guide with 23 chapters and 18 written scenarios, the ADLS guide with 11 chapters, and the Apache Kafka guide with 21 chapters and, from version 2, 18 written scenarios) are files, not tables. The Kafka pack is written as one Markdown file per chapter and one JSON file per scenario under `kafka/src/` and built into its newest `v<N>.json` by `backend/scripts/build_content_pack.py`; a test fails if the two differ. `subject_content_packs` records which pack, at which version, a preparation has attached.
+A preparation (the `subjects` table) is the one thing other features hang off: a certification, a skill, or a role built from a job description. `exam_sessions` gained a nullable `subject_id` and a `session_kind` rather than being split, so historical sessions keep working; see [Readiness](Readiness#mocks-and-drills). Built-in content packs (`backend/app/content/packs/`: the ADF study guide with 23 chapters and 18 written scenarios, the ADLS guide with 11 chapters, and the Apache Kafka guide with 21 chapters and, from version 2, 18 written scenarios) are files, not tables. The Kafka pack is written as one Markdown file per chapter and one JSON file per scenario under `kafka/src/` and built into its newest `v<N>.json` by `backend/scripts/build_content_pack.py`; a test fails if the two differ. `context_pack_pins` records which pack, at which version, a skill or a [Domain](Domains) has pinned; a certification reads its Domain's pins. An install upgraded from before Domains still has the old `subject_content_packs` table and some old progress columns on `roadmaps`, `roadmap_topics` and `topic_guide_sections`: they are kept, never read or written, until a later clean-up release.
+
+A roadmap is one shared definition. `roadmap_associations` say where it is available (a preparation or a Domain), and each context that starts it gets a `roadmap_enrolments` row holding its own progress (`topic_progress`), section reads, private sections, demonstrations and plan sheets. Shared edits carry a revision and are logged in `curriculum_changes`.
 
 ## Preparation scope
 
@@ -89,16 +91,19 @@ Almost every read and write belongs to one preparation, and the rules for that a
   - learning attempts;
   - interview sessions. A session's owner is the owner of the questions it holds, so a session holding a preparation's own question is reachable only as that preparation, while a session of shared questions reads anywhere.
 - **A preparation is identified by its slug, not its id.** The slug never changes, while SQLite can hand a deleted preparation's id to a new one. The six built-in capability profiles are matched by exact slug. Links between hubs (`/interview?subject=…`, `/certification?subject=…`) carry the slug, and the hubs read a slug before an id.
+- **A Domain is a context too.** A Domain (`learning_domains`) groups preparations and keeps work of its own: requests name it with `learning_domain_id`, never together with `subject_id` (both is a 400). A Domain never sees its preparations' rows, nor they its rows, and "no preparation" means no preparation **and** no Domain (`app/services/context_resolver.py`, `owned_by`). A deleted Domain with history stays as a read-only tombstone: its rows are readable, and every write to it is a 409. See [Domains](Domains).
 - **Capabilities come from the record.** Whether a preparation has interview rounds, a roadmap, a study guide or a Learning Lab is read from its own data: its question count, attached packs, linked roadmaps and saved lab questions. Nothing is set by hand for a particular id.
 
-`backend/tests/test_phase8_isolation_matrix.py` checks these rules across every pair of preparations. A few reads are unscoped on purpose (the review queue, analytics, the question and roadmap catalogues, the all-preparations Home overview), and every caller scopes them; `docs/implementation/PHASE-8-REPORT.md` lists them. Separately, the recordings library lists every take; whether it should be per-preparation is an open product decision.
+`backend/tests/test_phase8_isolation_matrix.py` checks these rules across every pair of preparations, and across Domains: a live Domain, a certification inside it, a tombstoned Domain and no context. A few reads are unscoped on purpose (the review queue, analytics, the question and roadmap catalogues, the all-preparations Home overview), and every caller scopes them; `docs/implementation/PHASE-8-REPORT.md` lists them. Separately, the recordings library lists every take; whether it should be per-preparation is an open product decision.
 
 ### Schema changes without Alembic
 
-There is no migration tool. Startup does two things in `app/main.py`:
+There is no migration tool. Startup is `prepare_database()` in `app/core/database.py`:
 
-1. `Base.metadata.create_all(bind=engine)` — creates any table that does not exist.
-2. `apply_lightweight_migrations()` — adds missing columns and indexes to tables that already exist.
+1. If an existing install has a data step still to run, it copies the database to `backups/` next to it first, before any schema change.
+2. `Base.metadata.create_all(bind=engine)` creates any table that does not exist.
+3. `apply_lightweight_migrations()` adds missing columns, indexes and triggers to tables that already exist.
+4. The data steps run, each once, recorded in `schema_migrations`: `domains_pins_v1` (pins), `domains_m3_v1` (roadmap progress into enrolments), `domains_plans_v1` (plan sheets per enrolment). A reset keeps `schema_migrations`.
 
 This is a deliberate trade for a single-user local app. Alembic's value is coordinating schema changes across environments and people; here there is one database, on one machine, owned by one person, and a failed migration means a user's study history is gone with no DBA to call. Additive-only column adds cannot destroy data.
 

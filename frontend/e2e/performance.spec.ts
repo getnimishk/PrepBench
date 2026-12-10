@@ -95,8 +95,10 @@ test('screens stay usable with a large bank, a large roadmap and many areas', as
 
   // 3. A 300-topic roadmap, in every view.
   const topics = Array.from({ length: 300 }, (_, i) => ({ title: `Large topic ${i}`, phase_name: `Phase ${Math.floor(i / 15)}`, estimated_hours: 2 }));
+  // Into the preparation picked above: a start date and weekly budget are a preparation's own
+  // (Domains spec §12.1), and importing in one starts the roadmap there, schedule included.
   const imported = await request.post('/api/v1/roadmaps/import/confirm', {
-    data: { title: `Large roadmap ${t}`, topics, resources: [], weekly_hours_budget: 10, start_date: '2026-09-01' },
+    data: { title: `Large roadmap ${t}`, topics, resources: [], weekly_hours_budget: 10, start_date: '2026-09-01', subject_id: prepId },
   });
   expect(imported.status(), await imported.text()).toBe(201);
   const roadmapId = (await imported.json()).roadmap_id;

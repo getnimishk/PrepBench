@@ -31,6 +31,10 @@ Databricks ships as a **skill** on purpose. The exam exists, but PrepBench has n
 
 A certification subject carries a `certification` string matching `Question.certification` exactly, which is how several hundred existing questions resolve to a subject with no data migration.
 
+### Learning Domains have no readiness
+
+A [Domain](Domains) (a learning area, not the exam domains below) groups subjects, but readiness stays each certification's own, computed exactly as above. A Domain has no exam profile, no mocks and no verdict, and nothing is added up across its subjects: the Domain Home shows each certification's own verdict, read from its readiness, beside its roadmaps and guides. A skill inside a Domain still never reaches READY.
+
 ## Mocks and drills
 
 `exam_sessions.session_kind` is `mock` or `drill`, and the distinction is load-bearing.

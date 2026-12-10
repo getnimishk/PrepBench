@@ -761,7 +761,9 @@ download (`GET /system/backup`) but no restore. The recovery procedure, written 
 and `docs/wiki`:
 1. Stop PrepBench.
 2. Move `exam_simulator.db`, `-wal` and `-shm` aside.
-3. Copy the **oldest** `backups/pre-domains-m3-<timestamp>.db` to `exam_simulator.db`.
+3. Copy the **oldest** `backups/pre-domains-*.db` to `exam_simulator.db`. **[Fact, phase E]** The backup is
+   named after the first data step still to run (`pre-<step>-<timestamp>.db`), so an install upgrading from
+   before Domains gets `pre-domains-pins-v1-<timestamp>.db`, not `pre-domains-m3-...` as first written here.
 4. Start the **previous** release.
 
 The backup predates every Domains schema change (§9.4 step 0), so it is exactly the previous release's
@@ -1208,6 +1210,58 @@ No data step and no schema change: the columns came in phase A.
   Domain Home, scenario work saved as `d<id>:` and the Say-it list. `/say-it` is in the accessibility,
   responsive and navigation route lists. A Domain's screens, each seeded with its own content
   (`seedDomainContext`), are audited with axe in both themes and checked at every width down to 390px.
+
+### 12.6 Phase E as built: the release check (2026-12-10)
+
+No feature, no schema change and no data step.
+
+- **[Fact] E1, the matrix (§10.2).** `test_phase8_isolation_matrix.py` gains the full Domain dimension, written
+  through the API (phase A's part wrote Domain rows straight to the database, before there was one). The contexts
+  are the `adf` and `adf_twin` Tracks, Domain A (live, pinning `adf`), a certification inside Domain A, Domain B
+  (given history, then deleted, so a tombstone) and no context. Each keeps its own work: a roadmap made there with
+  its progress note, demonstration, private section and section read; an attempt; a Say-it answer; a chapter read.
+  - For every ordered pair, the reader's roadmaps, Workspace, Evidence, attempts and interview questions (and, for
+    a Track, questions and review queue) hold none of the owner's work.
+  - By id, the owner's attempt and interview question are a 404 to the reader, and an attempt created under the
+    owner's uid is a 409 with none of its data.
+  - Each context, the tombstone included, still sees its own work (the positive control).
+  - The two pinned cases: no context never includes any Domain's rows, and Domain A and its certification never see
+    each other's.
+  - A Track reads its Domain's roadmap (`inherited`) with the definition only: none of the Domain's progress,
+    demonstration, private section or section read. Chapter reads are each context's own. A tombstone has no pins
+    and takes no new attempt or Say-it answer (409).
+
+  **[Design]** Roadmap titles and shared sections carry a *definition* marker, apart from the *work* marker, because
+  a Domain's roadmap is meant to be available to its Tracks, and a tombstone's roadmaps become loose ones anyone may
+  link. Checked by mutation: making "no context" match `subject_id IS NULL` alone fails exactly the eight Domain to
+  no-context cases.
+- **[Fact] E3, the rehearsal.** On a file copy (`.db` and `-wal`) of the learner's database, taken 2026-12-10 with
+  the app closed, `upgrade_check.py` passed:
+  - 9597 rows before, 9613 after, and 0 schema differences from a fresh install (41 tables);
+  - integrity and foreign keys clean, and no orphans;
+  - `domains_pins_v1` moved 2 pins, `domains_m3_v1` made 5 associations and 5 enrolments (1 archived), 1 progress row
+    and 15 private sections, and `domains_plans_v1` had nothing to move;
+  - the backup was taken first.
+
+  The learner's files were unchanged (hashes before and after), and the copy was deleted. The script now also calls
+  the Domains list, the no-context lists and every preparation's roadmaps, Workspace and Evidence (8 preparations,
+  all 200). This found the backup name in §9.6, now corrected.
+- **[Fact] E4, the docs.**
+  - CLAUDE.md: the pass over every D1 mention (decision 6 replaces it), and a phase E entry.
+  - The wiki: a new `Domains.md`; `Architecture.md` (41 tables, Domain scope, `prepare_database()` and the data
+    steps); `Readiness.md` (a Domain has no readiness).
+  - Release notes, with the recovery procedure: `docs/releases/domains.md`.
+- **[Fact] E2, the full Playwright run** (`PREPBENCH_E2E_WORKERS=3`, 2026-12-10): 114 passed and one failed under load
+  (`roadmap-sheets.spec.ts`, "socket hang up"), which passed alone (3 of 3).
+  - The performance project, skipped by that failure, then ran alone and failed for a real reason. Its seed imported a
+    roadmap with a start date and weekly budget into no preparation, which phase B made a refusal (§12.1). It had not
+    run since, because every full run since phase B had a load failure somewhere, and the project runs only when
+    everything else passes.
+  - The seed now imports into the preparation it already picks. It passes, every timing inside its budget.
+  - The navigation crawl ran with Vite's `fs.allow` widened for the run only (the worktree reaches `node_modules`
+    through a junction); the config is unchanged.
+- **Not in phase E.** Dropping the legacy columns and `subject_content_packs` (§4.1, principle 5) is a later
+  clean-up release.
 
 ---
 
