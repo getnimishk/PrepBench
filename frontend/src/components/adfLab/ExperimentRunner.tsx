@@ -29,7 +29,7 @@ import {
   causesOf, changesFrom, observationOf, type ExperimentDefinition, type LeverValue, type Levers, type ModelRun,
 } from '../../services/adfLab/definition';
 import type { WireLearningAttempt } from '../../types/learning';
-import type { Subject } from '../../types/subject';
+import type { ActiveContext } from '../../context/PreparationContext';
 
 /**
  * One lab experiment (or one fault mode of one), through the eight stages of the PrepBench loop.
@@ -92,7 +92,7 @@ const Verdict: React.FC<{ attempt?: WireLearningAttempt; right: string; wrong: s
 
 export const ExperimentRunner = <C,>({ lab, prep, def, experiment, modeSwitch, titleSuffix }: {
   lab: LabSpec;
-  prep: Subject;
+  prep: ActiveContext;
   def: ExperimentDefinition<C>;
   experiment: LabExperiment;
   /** For an experiment with fault modes: the control that moves between them. */
@@ -106,7 +106,7 @@ export const ExperimentRunner = <C,>({ lab, prep, def, experiment, modeSwitch, t
   );
 
   // The topics of this preparation's own roadmap that the experiment's topic numbers map to.
-  const linkedTopics = useLinkedTopics(prep.id, lab.packId, { topicNumbers: experiment.topics.map((t) => t.number) });
+  const linkedTopics = useLinkedTopics(prep.ref, lab.packId, { topicNumbers: experiment.topics.map((t) => t.number) });
 
   // ---- what the model needs -------------------------------------------------------------------
   const [context, setContext] = useState<{ value: C } | null>(null);
@@ -129,13 +129,13 @@ export const ExperimentRunner = <C,>({ lab, prep, def, experiment, modeSwitch, t
   const loadAttempts = useCallback(async () => {
     setAttemptsError(null);
     try {
-      const rows = await fetchLabAttempts(prep.id, lab.ids);
+      const rows = await fetchLabAttempts(prep.ref, lab.ids);
       setAttempts(rows);
-      setRunNo((current) => current ?? latestRun(rows, prep.id, def.track, lab.ids));
+      setRunNo((current) => current ?? latestRun(rows, prep.ref, def.track, lab.ids));
     } catch (err) {
       setAttemptsError(apiErrorMessage(err, 'Your attempts did not load.'));
     }
-  }, [prep.id, def.track, lab.ids]);
+  }, [prep.ref, def.track, lab.ids]);
   useEffect(() => { setRunNo(null); setAttempts(null); void loadAttempts(); }, [loadAttempts]);
 
   // ---- this visit's interaction, not learner state ---------------------------------------------
@@ -161,7 +161,7 @@ export const ExperimentRunner = <C,>({ lab, prep, def, experiment, modeSwitch, t
   if (!context || !preset || !applyRuns || attempts === null || runNo === null) return <LoadingState label="Loading the experiment…" />;
 
   const c = context.value;
-  const key: RunKey = { subjectId: prep.id, track: def.track, run: runNo };
+  const key: RunKey = { subjectId: prep.ref.id, context: prep.ref.kind, track: def.track, run: runNo };
   const rows = runAttempts(attempts, key, lab.ids);
   const stage = stageOf(rows, { understood, ran: mine !== null });
   const predictRow = rows.predict;
@@ -187,22 +187,22 @@ export const ExperimentRunner = <C,>({ lab, prep, def, experiment, modeSwitch, t
     // A run a deleted preparation's attempts still hold is skipped, so this run may be a later one.
     const opened = await openPredict(key, def.model, lab.ids);
     if (opened.run !== key.run) setRunNo(opened.run);
-    await commitPrediction(prep.id, opened.attempt.attempt_uid, picked);
+    await commitPrediction(prep.ref, opened.attempt.attempt_uid, picked);
   });
   const runModel = () => setMine({ levers, run: def.run(c, levers) });
   const record = () => mine && predictRow && write(() => recordObservation(
-    prep.id, predictRow.attempt_uid, changes, observationOf(preset, mine.run), predictRow.prediction === preset.outcome,
+    prep.ref, predictRow.attempt_uid, changes, observationOf(preset, mine.run), predictRow.prediction === preset.outcome,
   ));
   const answerReason = () => write(async () => {
     const opened = await openStage(key, 'reason', def.model, lab.ids);
-    await answerStage(prep.id, opened.attempt_uid, { prediction: reason, correct: causesOf(preset).includes(reason), mechanisms: [reason] });
+    await answerStage(prep.ref, opened.attempt_uid, { prediction: reason, correct: causesOf(preset).includes(reason), mechanisms: [reason] });
   });
   const answerApply = () => write(async () => {
     const i = def.apply.options.findIndex((o) => o.id === apply);
     const option = def.apply.options[i];
     const right = applyCorrect(i);
     const opened = await openStage(key, 'apply', def.model, lab.ids);
-    await answerStage(prep.id, opened.attempt_uid, {
+    await answerStage(prep.ref, opened.attempt_uid, {
       prediction: apply, correct: right, transfer: right,
       manipulation: changesFrom(def.preset, option.levers),
       observed: observationOf(preset, applyRuns[i]),
@@ -213,10 +213,10 @@ export const ExperimentRunner = <C,>({ lab, prep, def, experiment, modeSwitch, t
   const shownExplanation = explanation ?? predictRow?.explanation_text ?? '';
   const explanationSaved = Boolean(predictRow?.explanation_text)
     && shownExplanation.trim() === (predictRow?.explanation_text ?? '').trim();
-  const explain = () => predictRow && write(() => saveExplanation(prep.id, predictRow.attempt_uid, shownExplanation.trim()));
+  const explain = () => predictRow && write(() => saveExplanation(prep.ref, predictRow.attempt_uid, shownExplanation.trim()));
   const answerRetrieve = () => write(async () => {
     const opened = await openStage(key, 'retrieve', def.model, lab.ids);
-    await answerStage(prep.id, opened.attempt_uid, { prediction: retrieve, correct: retrieve === def.retrieve.answer });
+    await answerStage(prep.ref, opened.attempt_uid, { prediction: retrieve, correct: retrieve === def.retrieve.answer });
   });
   const startAgain = () => {
     setRunNo(runNo + 1);
@@ -478,7 +478,7 @@ export const ExperimentRunner = <C,>({ lab, prep, def, experiment, modeSwitch, t
       {stage === COMPLETE && predictRow && (
         <LabRunInterviewQuestion
           lab={lab} experiment={experiment} track={def.track} modeTitle={titleSuffix}
-          subjectId={prep.id} run={predictRow} idPrefix={p}
+          scope={prep.ref} run={predictRow} idPrefix={p}
         />
       )}
       {stage === COMPLETE && (

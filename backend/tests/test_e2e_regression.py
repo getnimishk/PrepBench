@@ -452,6 +452,7 @@ def test_home_ranks_nothing_even_with_a_busy_database(db):
     assert set(body) == {
         "resumable", "unreviewed_total", "due_for_review", "per_subject",
         "mock_count", "mock_accuracy", "subjects_total", "subjects_ready",
+        "domains",  # Domains spec §7: Domains with their Tracks, ranked by nothing
     }
 
 

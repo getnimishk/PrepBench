@@ -4,6 +4,7 @@
 
 import type { WireLearningAttempt } from '../../types/learning';
 import { getLearningAttempts, patchLearningAttempt, startLearningAttempt } from '../api';
+import { plainScope, scopeParams, type ContextRef } from '../scope';
 import { isAttemptIdTaken } from '../apiError';
 import type { AdfLabSlug } from './experiments';
 
@@ -19,7 +20,8 @@ import type { AdfLabSlug } from './experiments';
  * A learner's run through one experiment ties its stage rows together by a deterministic
  * correlation in the existing columns:
  *
- *   attempt_uid           ab:<subjectId>:<track>:r<run>:<stage>     (the run is the prefix)
+ *   attempt_uid           ab:<subjectId>:<track>:r<run>:<stage>     (the run is the prefix;
+ *                         ab:d<domainId>:... for a Domain's run, Domains spec §6.9)
  *   scenario_fingerprint  adf-lab=<track>;run=<run>;model=<model>    (same for every stage)
  *   challenge_id          adf.lab.<track>.<stage>
  *   concept_id            adf.lab.<slug>
@@ -60,25 +62,50 @@ export const ADF_LAB_IDS: LabIds = { uid: 'ab', challenge: ADF_LAB_PREFIX, finge
 export type Track = AdfLabSlug | `${AdfLabSlug}.${string}` | string;
 
 export interface RunKey {
+  /** The Track's id -- or, with `context: 'domain'`, the Domain's. */
   subjectId: number;
+  /** Whose run it is: a Track (the default) or a Domain (Domains spec §6.9). */
+  context?: 'track' | 'domain';
   track: Track;
   run: number;
 }
 
+/** Who a lab's work belongs to: a Track's id (as every older caller passes it), or a context. */
+export type LabScope = number | ContextRef;
+
+export const labRef = (scope: LabScope): ContextRef =>
+  (typeof scope === 'number' ? { kind: 'track', id: scope } : scope);
+
+const keyRef = (k: Pick<RunKey, 'subjectId' | 'context'>): ContextRef =>
+  ({ kind: k.context === 'domain' ? 'domain' : 'track', id: k.subjectId });
+
+const sameContext = (k: Pick<RunKey, 'subjectId' | 'context'>, ref: ContextRef) =>
+  k.subjectId === ref.id && (k.context ?? 'track') === ref.kind;
+
+/** The context part of an id: `6` for a Track, `d3` for a Domain. */
+const segment = (k: Pick<RunKey, 'subjectId' | 'context'>) => (k.context === 'domain' ? `d${k.subjectId}` : `${k.subjectId}`);
+
 export const slugOf = (track: Track): string => track.split('.')[0];
-export const runPrefix = (k: RunKey, ids: LabIds = ADF_LAB_IDS) => `${ids.uid}:${k.subjectId}:${k.track}:r${k.run}:`;
+export const runPrefix = (k: RunKey, ids: LabIds = ADF_LAB_IDS) => `${ids.uid}:${segment(k)}:${k.track}:r${k.run}:`;
 export const stageUid = (k: RunKey, stage: StageAttempt, ids: LabIds = ADF_LAB_IDS) => `${runPrefix(k, ids)}${stage}`;
 export const stageChallenge = (track: Track, stage: StageAttempt, ids: LabIds = ADF_LAB_IDS) => `${ids.challenge}${track}.${stage}`;
 export const runFingerprint = (k: RunKey, model: string, ids: LabIds = ADF_LAB_IDS) =>
   `${ids.fingerprint}=${k.track};run=${k.run};model=${model}`;
 
-const uidPattern = (ids: LabIds) => new RegExp(`^${ids.uid}:(\\d+):([a-z][a-z.-]*):r(\\d+):([a-z]+)$`);
+// The context segment widens from (\d+) to (d?\d+) for a Domain's runs (spec §6.9). Anchored on the
+// lab's own prefix and a colon, so `dbl:` is never read as a Domain id, nor a Domain's scenario id
+// (`d3:...`) as a lab run.
+const uidPattern = (ids: LabIds) => new RegExp(`^${ids.uid}:(d?\\d+):([a-z][a-z.-]*):r(\\d+):([a-z]+)$`);
 
 /** The run an attempt belongs to, read from its id. Null for anything that is not one of this lab's. */
 export function parseStageUid(uid: string, ids: LabIds = ADF_LAB_IDS): (RunKey & { stage: StageAttempt }) | null {
   const m = uidPattern(ids).exec(uid);
   if (!m || !(STAGE_ATTEMPTS as readonly string[]).includes(m[4])) return null;
-  return { subjectId: Number(m[1]), track: m[2] as Track, run: Number(m[3]), stage: m[4] as StageAttempt };
+  const domain = m[1].startsWith('d');
+  return {
+    subjectId: Number(domain ? m[1].slice(1) : m[1]), ...(domain ? { context: 'domain' as const } : {}),
+    track: m[2] as Track, run: Number(m[3]), stage: m[4] as StageAttempt,
+  };
 }
 
 /** Is this attempt one of the lab's? Told apart by id, never by guessing. */
@@ -87,18 +114,23 @@ export const isLabAttempt = (a: Pick<WireLearningAttempt, 'challenge_id' | 'atte
 export const isAdfLabAttempt = (a: Pick<WireLearningAttempt, 'challenge_id' | 'attempt_uid'>) => isLabAttempt(a, ADF_LAB_IDS);
 
 /** This preparation's attempts in one lab. Scoped by the server, and checked again here. */
-export async function fetchLabAttempts(subjectId: number, ids: LabIds = ADF_LAB_IDS): Promise<WireLearningAttempt[]> {
-  const all = await getLearningAttempts({ subject_id: subjectId });
-  return all.filter((a) => isLabAttempt(a, ids) && a.subject_id === subjectId
-    && parseStageUid(a.attempt_uid, ids)?.subjectId === subjectId);
+export async function fetchLabAttempts(subjectId: LabScope, ids: LabIds = ADF_LAB_IDS): Promise<WireLearningAttempt[]> {
+  const ref = labRef(subjectId);
+  const all = await getLearningAttempts(scopeParams(ref));
+  return all.filter((a) => {
+    const parsed = parseStageUid(a.attempt_uid, ids);
+    const owner = ref.kind === 'domain' ? a.learning_domain_id : a.subject_id;
+    return isLabAttempt(a, ids) && owner === ref.id && parsed !== null && sameContext(parsed, ref);
+  });
 }
 export const fetchAdfLabAttempts = (subjectId: number) => fetchLabAttempts(subjectId, ADF_LAB_IDS);
 
 /** The latest run of one track that has any attempt; 1 when there is none yet. */
-export function latestRun(attempts: WireLearningAttempt[], subjectId: number, track: Track, ids: LabIds = ADF_LAB_IDS): number {
+export function latestRun(attempts: WireLearningAttempt[], subjectId: LabScope, track: Track, ids: LabIds = ADF_LAB_IDS): number {
+  const ref = labRef(subjectId);
   const runs = attempts
     .map((a) => parseStageUid(a.attempt_uid, ids))
-    .filter((k): k is NonNullable<typeof k> => k !== null && k.subjectId === subjectId && k.track === track)
+    .filter((k): k is NonNullable<typeof k> => k !== null && sameContext(k, ref) && k.track === track)
     .map((k) => k.run);
   return runs.length ? Math.max(...runs) : 1;
 }
@@ -110,7 +142,7 @@ export function runAttempts(
   const out: Partial<Record<StageAttempt, WireLearningAttempt>> = {};
   for (const a of attempts) {
     const parsed = parseStageUid(a.attempt_uid, ids);
-    if (parsed && parsed.subjectId === k.subjectId && parsed.track === k.track && parsed.run === k.run) out[parsed.stage] = a;
+    if (parsed && sameContext(parsed, keyRef(k)) && parsed.track === k.track && parsed.run === k.run) out[parsed.stage] = a;
   }
   return out;
 }
@@ -124,7 +156,7 @@ export function openStage(k: RunKey, stage: StageAttempt, model: string, ids: La
     scenario_fingerprint: runFingerprint(k, model, ids),
     mode: stage === 'retrieve' ? 'retrieval' : 'guided',
     hint_count: 0,
-    subject_id: k.subjectId,
+    ...scopeParams(keyRef(k)),
   });
 }
 
@@ -153,8 +185,8 @@ export async function openPredict(
 }
 
 /** Commit the Predict stage's prediction. The server refuses a second, different one. */
-export function commitPrediction(subjectId: number, uid: string, prediction: string): Promise<WireLearningAttempt> {
-  return patchLearningAttempt(uid, { prediction }, subjectId);
+export function commitPrediction(subjectId: LabScope, uid: string, prediction: string): Promise<WireLearningAttempt> {
+  return patchLearningAttempt(uid, { prediction }, plainScope(subjectId));
 }
 
 /** A lever change, from the scenario's setting to the learner's. Values are the model's own. */
@@ -166,10 +198,10 @@ export type LeverChange = Record<string, { from: string | number | null; to: str
  * refuses the record before the commit, and keeps each field write-once.
  */
 export function recordObservation(
-  subjectId: number, uid: string, manipulation: LeverChange, observed: Record<string, unknown>, correct: boolean,
+  subjectId: LabScope, uid: string, manipulation: LeverChange, observed: Record<string, unknown>, correct: boolean,
 ): Promise<WireLearningAttempt> {
   return patchLearningAttempt(
-    uid, { manipulation, observed: { ...observed, source: 'simulation' }, completed: true, correct }, subjectId,
+    uid, { manipulation, observed: { ...observed, source: 'simulation' }, completed: true, correct }, plainScope(subjectId),
   );
 }
 
@@ -177,7 +209,7 @@ export function recordObservation(
  * Answer a stage that is chosen and graded at once (Reason, Apply, Retrieve): commit the
  * choice, record anything the model worked out for it, and close it with the grade.
  */
-export function answerStage(subjectId: number, uid: string, body: {
+export function answerStage(subjectId: LabScope, uid: string, body: {
   prediction: string;
   correct: boolean;
   transfer?: boolean;
@@ -193,10 +225,10 @@ export function answerStage(subjectId: number, uid: string, body: {
     completed: true,
     correct: body.correct,
     ...(body.transfer !== undefined ? { transfer: body.transfer } : {}),
-  }, subjectId);
+  }, plainScope(subjectId));
 }
 
 /** The learner's own explanation, on the Predict attempt. Their words; never graded. */
-export function saveExplanation(subjectId: number, uid: string, text: string): Promise<WireLearningAttempt> {
-  return patchLearningAttempt(uid, { explanation_text: text }, subjectId);
+export function saveExplanation(subjectId: LabScope, uid: string, text: string): Promise<WireLearningAttempt> {
+  return patchLearningAttempt(uid, { explanation_text: text }, plainScope(subjectId));
 }

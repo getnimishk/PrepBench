@@ -8,7 +8,7 @@ from typing import List, Optional
 from sqlalchemy.orm import Session
 
 from app.models.learning_attempt import LearningAttempt
-from app.services.context_resolver import ContextRef, owned_by
+from app.services.context_resolver import Scope, as_ref, owned_by
 
 
 class LearningAttemptRepository:
@@ -23,12 +23,13 @@ class LearningAttemptRepository:
         )
 
     @staticmethod
-    def _owned_by(subject_id: Optional[int]):
-        """This preparation's attempts -- or, with no preparation, those with none:
-        no Track and no Domain (Domains spec §5; "no context" is never a Domain)."""
-        return owned_by(LearningAttempt, ContextRef.track(subject_id))
+    def _owned_by(scope: Scope):
+        """This context's attempts (a Track's id, or a ContextRef for a Domain) -- or,
+        with none, those with no Track and no Domain (Domains spec §5; "no context" is
+        never a Domain)."""
+        return owned_by(LearningAttempt, as_ref(scope))
 
-    def get_in_scope(self, attempt_uid: str, subject_id: Optional[int]) -> Optional[LearningAttempt]:
+    def get_in_scope(self, attempt_uid: str, subject_id: Scope) -> Optional[LearningAttempt]:
         """The attempt only if it is this preparation's -- or, with no preparation,
         only if it has none. Scoped in the query, so another preparation's row is
         never loaded, let alone returned."""
@@ -38,7 +39,7 @@ class LearningAttemptRepository:
             .first()
         )
 
-    def list_in_scope(self, subject_id: Optional[int], limit: int = 5000) -> List[LearningAttempt]:
+    def list_in_scope(self, subject_id: Scope, limit: int = 5000) -> List[LearningAttempt]:
         """Every attempt in one scope, newest first: the scope `get_in_scope` uses.
 
         Unlike `list_attempts`, None here means "no preparation", not "every
@@ -54,7 +55,7 @@ class LearningAttemptRepository:
 
     def list_attempts(
         self,
-        subject_id: Optional[int] = None,
+        subject_id: Scope = None,
         concept_id: Optional[str] = None,
         limit: int = 500,
     ) -> List[LearningAttempt]:

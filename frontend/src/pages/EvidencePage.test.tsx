@@ -11,7 +11,21 @@ import { UNASSIGNED_CAPABILITIES } from '../services/capabilities';
 import type { EvidenceItem, EvidenceResponse } from '../types/portfolio';
 
 const getEvidence = vi.fn();
-vi.mock('../services/api', () => ({ getEvidence: (...a: any[]) => getEvidence(...a) }));
+const getLearningDomains = vi.fn();
+vi.mock('../services/api', () => ({
+  getEvidence: (...a: any[]) => getEvidence(...a),
+  getLearningDomains: (...a: any[]) => getLearningDomains(...a),
+}));
+
+/** What usePreparation gives for a Track (or nothing chosen). */
+function track(id: number | null, name = '') {
+  return id === null
+    ? { selected: null, selectedId: null, active: null, scope: null }
+    : {
+      selected: { id, name }, selectedId: id, scope: id,
+      active: { ref: { kind: 'track', id }, name, kind: 'skill', content_packs: [] },
+    };
+}
 
 let preparation: any;
 vi.mock('../context/PreparationContext', () => ({ usePreparation: () => preparation }));
@@ -34,7 +48,9 @@ const renderPage = () => render(<MemoryRouter><EvidencePage /></MemoryRouter>);
 
 beforeEach(() => {
   getEvidence.mockReset();
-  preparation = { selected: { id: 7, name: 'ADF skill' }, selectedId: 7, loading: false, capabilities: SKILL };
+  getLearningDomains.mockReset();
+  getLearningDomains.mockResolvedValue([]);
+  preparation = { ...track(7, 'ADF skill'), loading: false, capabilities: SKILL };
 });
 
 describe('EvidencePage', () => {
@@ -76,7 +92,7 @@ describe('EvidencePage', () => {
   });
 
   it('keeps readiness on Certification: it links there for a certification, and claims nothing itself', async () => {
-    preparation = { selected: { id: 1, name: 'PSM I' }, selectedId: 1, loading: false, capabilities: CERT };
+    preparation = { ...track(1, 'PSM I'), loading: false, capabilities: CERT };
     getEvidence.mockImplementation(async (sid: number | null) => (sid === 1
       ? response(1, [ev({ id: 'm', kind: 'mock_exam', source: 'certification', assessed_by: 'exam', title: 'Mock 1',
         demonstrates: 'Exam performance under timed conditions',
@@ -100,7 +116,7 @@ describe('EvidencePage', () => {
   });
 
   it('does not offer a mock for a certification with no questions loaded', async () => {
-    preparation = { selected: { id: 4, name: 'Kafka CCDAK' }, selectedId: 4, loading: false,
+    preparation = { ...track(4, 'Kafka CCDAK'), loading: false,
       capabilities: { ...CERT, questionAvailability: false } };
     getEvidence.mockResolvedValue(response(4, []));
     renderPage();
@@ -110,7 +126,7 @@ describe('EvidencePage', () => {
   });
 
   it('with no preparation chosen, shows only work that belongs to none', async () => {
-    preparation = { selected: null, selectedId: null, loading: false, capabilities: UNASSIGNED_CAPABILITIES };
+    preparation = { ...track(null), loading: false, capabilities: UNASSIGNED_CAPABILITIES };
     getEvidence.mockResolvedValue(response(null, [ev({ id: 's', kind: 'system_design', source: 'interview', level: 'completed',
       assessed_by: 'ai', title: 'URL shortener', demonstrates: 'System design answer',
       basis: 'Answer submitted; graded by AI, which is not a verified grade' })]));
@@ -120,5 +136,23 @@ describe('EvidencePage', () => {
     expect(await within(unowned).findByText('AI-assessed, not verified', { exact: false })).toBeInTheDocument();
     await waitFor(() => expect(getEvidence).toHaveBeenCalledTimes(1));
     expect(getEvidence).toHaveBeenCalledWith(null);
+  });
+});
+
+describe('EvidencePage in a Domain (Domains spec §6.11)', () => {
+  it("asks for the Domain's own evidence and says nothing is added up across its preparations", async () => {
+    const AZURE = { kind: 'domain', id: 3 };
+    preparation = {
+      selected: null, selectedId: null, scope: AZURE, loading: false,
+      capabilities: { ...UNASSIGNED_CAPABILITIES, workspace: true, evidence: true },
+      active: { ref: AZURE, name: 'Azure', kind: 'domain', content_packs: [] },
+    };
+    getEvidence.mockResolvedValue({ subject_id: null, learning_domain_id: 3, items: [],
+      counts: { activity: 0, completed: 0, demonstrated: 0, evidenced: 0 } });
+    render(<MemoryRouter><EvidencePage /></MemoryRouter>);
+    const own = await screen.findByRole('region', { name: 'Azure' });
+    expect(getEvidence).toHaveBeenCalledWith(AZURE);
+    expect(within(own).getByText(/nothing is added up across them/)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Check exam readiness' })).not.toBeInTheDocument();
   });
 });

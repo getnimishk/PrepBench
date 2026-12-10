@@ -12,12 +12,13 @@ import type { RoadmapStatusHere } from '../../types/roadmap';
 
 const select = vi.fn();
 let selectedId: number | null = 6;
+import { withActive } from '../../test/activeContext';
 vi.mock('../../context/PreparationContext', () => ({
-  usePreparation: () => ({
+  usePreparation: () => withActive(({
     selectedId,
     select,
     preparations: [{ id: 2, name: 'Databricks Data Platform' }, { id: 6, name: 'ADF' }],
-  }),
+  })),
 }));
 
 const associateRoadmap = vi.fn();

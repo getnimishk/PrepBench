@@ -10,6 +10,7 @@ import {
 } from '@mui/material';
 import { UploadCloud, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { validateRoadmapImport, confirmRoadmapImport } from '../../services/api';
+import { scopeParams, type Scope } from '../../services/scope';
 import { RoadmapImportPreview } from '../../types/roadmap';
 
 import { apiErrorMessage } from '../../services/apiError';
@@ -19,8 +20,9 @@ interface Props {
   onClose: () => void;
   onImported: (roadmapId: number) => void;
   /** The preparation it is imported in: linked and started there, with the workbook's
-   *  progress and the schedule. Null: a roadmap definition only -- no progress, no schedule. */
-  subjectId?: number | null;
+   *  progress and the schedule. Null: a roadmap definition only -- no progress, no schedule.
+   *  A Track's id, or a Domain's ref (Domains spec §6.3). */
+  subjectId?: Scope;
 }
 
 /** Whether a row records anything beyond "not started" (the server's own test). */
@@ -92,7 +94,7 @@ export const RoadmapImportModal: React.FC<Props> = ({ open, onClose, onImported,
         resources: preview.resources,
         sheets: preview.sheets,
         ...(subjectId != null ? {
-          subject_id: subjectId,
+          ...scopeParams(subjectId),
           start_date: startDate || null,
           weekly_hours_budget: weeklyHours ? Number(weeklyHours) : null,
         } : {}),

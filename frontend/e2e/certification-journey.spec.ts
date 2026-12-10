@@ -121,7 +121,7 @@ test('the certification journey, from picking PSM I to an updated readiness, che
   // ---------------------------------------------------------------------------
   await page.goto('/');
   await pickPreparation(page, PSM_I);
-  expect(await page.evaluate(() => localStorage.getItem('prepbench.selectedPreparationId'))).toBe(String(psm.id));
+  expect(await page.evaluate(() => localStorage.getItem('prepbench.selectedContext'))).toBe(`t:${psm.id}`);
 
   // ---------------------------------------------------------------------------
   // 2. Home names what stands between the learner and the pass mark.

@@ -149,6 +149,10 @@ export interface LearningDomain {
   tracks: DomainTrack[];
   pack_count: number;
   roadmap_count: number;
+  /** The guides it pins, as a Track's `content_packs`: its capabilities read them (spec §6.13). */
+  content_packs: SubjectContentPack[];
+  /** Say-it answers saved in this Domain (§6.10). */
+  saved_answer_count: number;
 }
 
 export interface DomainHistory {

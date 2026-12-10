@@ -5,6 +5,7 @@
 import type { Scenario, ScenarioContent, ScenarioRole } from '../../types/contentPack';
 import type { WireLearningAttempt } from '../../types/learning';
 import { getLearningAttempts, patchLearningAttempt, startLearningAttempt } from '../api';
+import { plainScope, scopeParams, type ContextRef, type Scope } from '../scope';
 import { isAttemptIdTaken } from '../apiError';
 
 // A scenario's progress, kept as learning attempts (skills plan D7).
@@ -55,7 +56,10 @@ export const SAY_IT_MAX = 1500;
 export const EXPLANATION_MAX = 4000;
 
 export interface ScenarioKey {
+  /** The Track's id -- or, with `context: 'domain'`, the Domain's. */
   subjectId: number;
+  /** Whose work it is: a Track (the default) or a Domain (Domains spec §6.9). */
+  context?: 'track' | 'domain';
   packId: string;
   version: number;
   scenarioId: string;
@@ -79,6 +83,13 @@ export const lensFingerprint = (version: number, role: ScenarioRole) => `pack_ve
 export const sayItSourceRef = (packId: string, version: number, scenarioId: string, role: ScenarioRole) =>
   `${packId}@${version}/scenario/${scenarioId}/lens/${role}`;
 
+/** A `sayItSourceRef` read back into its parts, or null for any other source. */
+export function parseSayItSource(ref: string | null | undefined) {
+  const m = ref ? /^([a-z0-9][a-z0-9_-]*)@(\d+)\/scenario\/([^/]+)\/lens\/([a-z]+)$/.exec(ref) : null;
+  if (!m) return null;
+  return { packId: m[1], version: Number(m[2]), scenarioId: m[3], role: m[4] };
+}
+
 /** 32-bit FNV-1a, as hex: short, stable, and only used when a readable id won't fit. */
 function fnv1a(input: string): string {
   let hash = 0x811c9dc5;
@@ -101,11 +112,19 @@ function fnv1a(input: string): string {
  * subject_id set to NULL). The first id whose attempt is absent or belongs to
  * this preparation is the one to use -- see openAttempt.
  */
+/** The context a key's work belongs to, as the API names it. */
+export const scenarioScope = (key: Pick<ScenarioKey, 'subjectId' | 'context'>): ContextRef =>
+  ({ kind: key.context === 'domain' ? 'domain' : 'track', id: key.subjectId });
+
+/** `s<subjectId>:` for a Track, `d<domainId>:` for a Domain -- never confused with a
+ *  lab's `dbl:` (spec §6.9): a Domain's id is digits right after the `d`. */
+const uidPrefix = (key: ScenarioKey) => `${key.context === 'domain' ? 'd' : 's'}${key.subjectId}`;
+
 export function scenarioAttemptUid(key: ScenarioKey, part: string, generation = 0): string {
   const suffix = generation > 0 ? `~${generation}` : '';
-  const readable = `s${key.subjectId}:${key.packId}@${key.version}:${key.scenarioId}:${part}${suffix}`;
+  const readable = `${uidPrefix(key)}:${key.packId}@${key.version}:${key.scenarioId}:${part}${suffix}`;
   if (readable.length <= 64) return readable;
-  return `s${key.subjectId}:${fnv1a(readable)}${fnv1a(`${readable}#`)}`;
+  return `${uidPrefix(key)}:${fnv1a(readable)}${fnv1a(`${readable}#`)}`;
 }
 
 // ---- the lens's explanation_text ----------------------------------------------
@@ -248,8 +267,8 @@ export function lastRole(progress: ScenarioProgress): ScenarioRole {
   return best?.role ?? 'po';
 }
 
-/** The preparation's attempts. */
-export const fetchPreparationAttempts = (subjectId: number) => getLearningAttempts({ subject_id: subjectId });
+/** The context's attempts: a Track's (by id) or a Domain's. */
+export const fetchPreparationAttempts = (scope: Exclude<Scope, null>) => getLearningAttempts(scopeParams(scope));
 
 // ---- writing -----------------------------------------------------------------------
 
@@ -275,10 +294,11 @@ async function openAttempt(
     const uid = scenarioAttemptUid(key, part, generation);
     try {
       const attempt = await startLearningAttempt({
-        attempt_uid: uid, ...body, mode: 'guided', hint_count: 0, subject_id: key.subjectId,
+        attempt_uid: uid, ...body, mode: 'guided', hint_count: 0, ...scopeParams(scenarioScope(key)),
       });
-      // The server answers only with this preparation's own row; checked again here.
-      if (attempt.subject_id === key.subjectId) return uid;
+      // The server answers only with this context's own row; checked again here.
+      const owner = key.context === 'domain' ? attempt.learning_domain_id : attempt.subject_id;
+      if (owner === key.subjectId) return uid;
     } catch (err) {
       if (!isAttemptIdTaken(err)) throw err;
     }
@@ -302,7 +322,7 @@ export async function answerCheck(
     concept_id: scenarioConceptId(key.packId, chapterId),
     scenario_fingerprint: checkFingerprint(key.version),
   });
-  return patchLearningAttempt(uid, { prediction: String(chosen), completed: true, correct }, key.subjectId);
+  return patchLearningAttempt(uid, { prediction: String(chosen), completed: true, correct }, plainScope(scenarioScope(key)));
 }
 
 /**
@@ -325,15 +345,15 @@ export async function commitCaseNotes(
     prediction: CASE_NOTES_COMMITTED,
     explanation_text: text,
     completed: true,
-  }, key.subjectId);
+  }, plainScope(scenarioScope(key)));
 }
 
 /** After the debrief: the notes plus the Say-it answer, on the lens's own attempt. */
-export const saveLensText = (subjectId: number, attemptUid: string, text: string) =>
-  patchLearningAttempt(attemptUid, { explanation_text: text }, subjectId);
+export const saveLensText = (subjectId: Exclude<Scope, null>, attemptUid: string, text: string) =>
+  patchLearningAttempt(attemptUid, { explanation_text: text }, plainScope(subjectId));
 
 /** Which Say-it points the learner says they covered. Their own reading; never graded. */
-export const saveCoverage = (subjectId: number, attemptUid: string, covered: number[], total: number) =>
+export const saveCoverage = (subjectId: Exclude<Scope, null>, attemptUid: string, covered: number[], total: number) =>
   patchLearningAttempt(attemptUid, {
     rubric_coverage: Object.fromEntries(Array.from({ length: total }, (_, i) => [String(i), covered.includes(i)])),
-  }, subjectId);
+  }, plainScope(subjectId));

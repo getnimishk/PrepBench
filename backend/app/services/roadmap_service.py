@@ -727,7 +727,7 @@ class RoadmapService:
         """A new definition. Created in a preparation, it is associated with it and
         started there, with the schedule given; otherwise it has no association, and
         a schedule (which belongs to a context) is refused."""
-        ctx = self._track_or_none(req.subject_id)
+        ctx = self._context_or_none(req.subject_id, req.learning_domain_id)
         if ctx is None and (req.start_date is not None or req.weekly_hours_budget is not None):
             raise InvalidExamStateException(
                 "A start date and weekly budget belong to a preparation. Choose one, or leave them empty."
@@ -744,12 +744,14 @@ class RoadmapService:
             raise
         return self.to_detail(self.repo.get_roadmap(roadmap.id), ctx)
 
-    def _track_or_none(self, subject_id: Optional[int]) -> Optional[ContextRef]:
-        if subject_id is None:
-            return None
-        from app.services.context_resolver import resolve
+    def _context_or_none(self, subject_id: Optional[int], learning_domain_id: Optional[int]) -> Optional[ContextRef]:
+        """The Track or Domain a roadmap is made in; a deleted Domain takes nothing new (409)."""
+        from app.services.context_resolver import require_writable, resolve
 
-        return resolve(self.db, subject_id, None)
+        ctx = resolve(self.db, subject_id, learning_domain_id)
+        if ctx is not None:
+            require_writable(ctx)
+        return ctx
 
     def associate_and_enrol(self, roadmap_id: int, ctx: ContextRef, start_date=None,
                             weekly_hours_budget=None) -> RoadmapEnrolment:

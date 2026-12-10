@@ -4,14 +4,15 @@
 
 import { describe, expect, it } from 'vitest';
 import { NAV_GROUPS, isNavKeySupported, sectionFor } from './navigation';
+import { getDomainCapabilities } from '../../services/capabilities';
 import { getSubjectCapabilities, UNASSIGNED_CAPABILITIES } from '../../services/capabilities';
 
 describe('the navigation table', () => {
-  it("is the prototype's rail: six groups, twenty destinations, in its order", () => {
+  it("is the prototype's rail: six groups, twenty destinations, in its order, and a Domain's Say-it answers", () => {
     expect(NAV_GROUPS.map((g) => [g.heading, g.items.map((i) => i.label)])).toEqual([
       ['Today', ['Home']],
       ['Certification', ['Roadmaps', 'Study Library', 'Practice', 'Review Queue', 'Mock Exam', 'Question Bank']],
-      ['Interview', ['Rounds', 'System Design', 'Design Reviews', 'Recordings']],
+      ['Interview', ['Rounds', 'System Design', 'Design Reviews', 'Recordings', 'Say-it answers']],
       ['Evidence', ['Evidence', 'Insights']],
       ['Workspace', ['Workspace', 'My Preparations', 'Settings']],
       ['Learning Lab', ['All Sandboxes', 'Agile Metrics', 'Scenarios', 'Lakehouse Lab']],
@@ -182,5 +183,29 @@ describe('Agile Metrics keeps its pre-Phase-7 scope', () => {
     expect(isNavKeySupported('agile-sandbox', getSubjectCapabilities(2), { id: 2 })).toBe(true); // Lakehouse Lab available
     expect(isNavKeySupported('agile-sandbox', getSubjectCapabilities(4), { id: 4 })).toBe(false); // Kafka
     expect(isNavKeySupported('agile-sandbox', getSubjectCapabilities(3), { id: 3 })).toBe(false); // System Design
+  });
+});
+
+describe('a Domain in the rail (Domains spec §8, decision 12)', () => {
+  const domain = getDomainCapabilities({
+    roadmap_count: 1, saved_answer_count: 0,
+    content_packs: [{ pack_id: 'kafka', pack_version: 2, latest_version: 2, title: 'Kafka', chapter_count: 21,
+      written_scenario_count: 18, source: 'own', origin: 'learner' }],
+  });
+
+  it('opens its own entries and nothing of a Track', () => {
+    const open = (key: Parameters<typeof isNavKeySupported>[0]) => isNavKeySupported(key, domain, null, 'domain');
+    for (const key of ['home', 'roadmaps', 'learn', 'scenarios', 'lab', 'workspace', 'evidence', 'say-it', 'preparations'] as const) {
+      expect(open(key)).toBe(true);
+    }
+    for (const key of ['practice', 'review', 'exam', 'bank', 'interview', 'recordings', 'system-design',
+      'design-reviews', 'insights', 'agile-sandbox', 'databricks-sandbox'] as const) {
+      expect(open(key)).toBe(false);
+    }
+  });
+
+  it('never offers Say-it answers to a Track', () => {
+    expect(isNavKeySupported('say-it', { ...domain }, { id: 6 }, 'track')).toBe(false);
+    expect(sectionFor('/say-it')).toEqual({ key: 'say-it', title: 'Say-it answers' });
   });
 });

@@ -76,9 +76,13 @@ const ScenarioRow: React.FC<{
  * pinned (D2, D4).
  */
 export const ScenarioSandboxPage: React.FC = () => {
-  const { selected, loading: loadingPreparation } = usePreparation();
+  // A Track or a Domain whose guides have scenarios; the work is that context's own (spec §6.9).
+  const { active: selected, scope, loading: loadingPreparation } = usePreparation();
   const links = selected?.content_packs ?? [];
   const linkKey = links.map((l) => `${l.pack_id}@${l.pack_version}`).join(',');
+  // The context once its record has loaded. `scope` alone isn't enough: a stored choice gives
+  // it before the preparations arrive, and it doesn't change when they do.
+  const contextKey = selected ? `${selected.ref.kind}:${selected.ref.id}` : null;
 
   const [packs, setPacks] = useState<ContentPackDetail[] | null>(null);
   const [attempts, setAttempts] = useState<WireLearningAttempt[]>([]);
@@ -87,7 +91,7 @@ export const ScenarioSandboxPage: React.FC = () => {
   const [reload, setReload] = useState(0);
 
   useEffect(() => {
-    if (!selected) return undefined;
+    if (!selected || scope === null) return undefined;
     let cancelled = false;
     setPacks(null);
     setError(null);
@@ -95,7 +99,7 @@ export const ScenarioSandboxPage: React.FC = () => {
     // on the page; it doesn't hide the scenarios of every other pack.
     Promise.all([
       Promise.allSettled(links.map((l) => getContentPack(l.pack_id, l.pack_version))),
-      links.length ? fetchPreparationAttempts(selected.id) : Promise.resolve([]),
+      links.length ? fetchPreparationAttempts(scope) : Promise.resolve([]),
     ])
       .then(([settled, recorded]) => {
         if (cancelled) return;
@@ -107,7 +111,7 @@ export const ScenarioSandboxPage: React.FC = () => {
     return () => { cancelled = true; };
     // linkKey stands for `links`: a new array on every render, the same links.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected?.id, linkKey, reload]);
+  }, [contextKey, linkKey, reload]);
 
   const head = (
     <PageHead
@@ -142,10 +146,10 @@ export const ScenarioSandboxPage: React.FC = () => {
   if (!selected || withScenarios.length === 0) {
     const why = !selected
       ? 'Scenarios come from the built-in guide of a Skill preparation. Choose or create one to practise them.'
-      : selected.kind !== 'skill'
-        ? `Scenarios come from the built-in guide of a Skill preparation, and ${selected.name} is a certification.`
+      : selected.kind === 'certification' && links.length === 0
+        ? `Scenarios come from the built-in guide of a Skill preparation or a Domain, and ${selected.name} is a certification.`
         : links.length === 0
-          ? `Scenarios come from a built-in guide, and ${selected.name} has none attached.`
+          ? `Scenarios come from a built-in guide, and ${selected.name} has none ${selected.kind === 'domain' ? 'pinned' : 'attached'}.`
           : unloaded.length === links.length
             ? `The guides attached to ${selected.name} couldn't be loaded.`
             : `The guides attached to ${selected.name} have no scenarios yet.`;
@@ -160,7 +164,10 @@ export const ScenarioSandboxPage: React.FC = () => {
             action={(
               <Actions sx={{ justifyContent: 'center' }}>
                 {selected?.kind === 'skill' && (
-                  <Button variant="contained" component={RouterLink} to={`/preparations/${selected.id}/edit`}>Attach a guide</Button>
+                  <Button variant="contained" component={RouterLink} to={`/preparations/${selected.ref.id}/edit`}>Attach a guide</Button>
+                )}
+                {selected?.kind === 'domain' && (
+                  <Button variant="contained" component={RouterLink} to="/domains">Pin a guide</Button>
                 )}
                 <Button variant="outlined" component={RouterLink} to="/preparations/new">New Skill preparation</Button>
               </Actions>

@@ -4,6 +4,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiErrorMessage } from '../../services/apiError';
+import type { Scope } from '../../services/scope';
 
 export type Loaded<T> =
   | { status: 'loading' }
@@ -13,7 +14,8 @@ export type Loaded<T> =
 /**
  * The two scopes Workspace and Evidence show, each read on its own request:
  *
- *   own      the chosen preparation's -- not asked for at all when none is chosen
+ *   own      the chosen context's (a preparation's, or a Domain's own rows, never
+ *            its preparations') -- not asked for at all when none is chosen
  *   unowned  work that belongs to no preparation (subject_id omitted)
  *
  * They are never merged: the page shows them apart, labelled. Switching
@@ -22,8 +24,8 @@ export type Loaded<T> =
  * shown under the new one.
  */
 export function usePortfolioScopes<T>(
-  load: (subjectId: number | null) => Promise<T>,
-  selectedId: number | null,
+  load: (scope: Scope) => Promise<T>,
+  selectedId: Scope,
   what: string,
 ) {
   const [own, setOwn] = useState<Loaded<T> | null>(null);
@@ -34,9 +36,9 @@ export function usePortfolioScopes<T>(
   useEffect(() => {
     const mine = ++seq.current;
     const current = () => mine === seq.current;
-    const read = (subjectId: number | null, set: (v: Loaded<T>) => void) => {
+    const read = (scope: Scope, set: (v: Loaded<T>) => void) => {
       set({ status: 'loading' });
-      load(subjectId)
+      load(scope)
         .then((data) => { if (current()) set({ status: 'ready', data }); })
         .catch((err) => { if (current()) set({ status: 'error', message: apiErrorMessage(err, `${what} did not load.`) }); });
     };

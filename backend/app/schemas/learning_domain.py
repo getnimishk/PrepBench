@@ -8,6 +8,8 @@ from typing import List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.schemas.content_pack import SubjectContentPackResponse
+
 
 class LearningDomainCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -46,6 +48,10 @@ class LearningDomainResponse(BaseModel):
     # What the Domain itself has: guides it pins and roadmaps associated with it.
     pack_count: int = 0
     roadmap_count: int = 0
+    # The guides it pins, as a Track's `content_packs` (its capabilities read them:
+    # Domains spec §6.13), and the Say-it answers saved in it (§6.10).
+    content_packs: List[SubjectContentPackResponse] = []
+    saved_answer_count: int = 0
 
 
 class DomainHistory(BaseModel):

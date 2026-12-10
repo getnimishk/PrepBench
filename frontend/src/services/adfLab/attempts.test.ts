@@ -145,3 +145,40 @@ describe('every write goes through LearningService, on the chosen preparation', 
     expect(isAdfLabAttempt({ challenge_id: 'adf/1/check/0', attempt_uid: 's7:adf@1:1:c0' })).toBe(false);
   });
 });
+
+describe('a Domain’s lab runs (Domains spec §6.9)', () => {
+  const D = { subjectId: 3, context: 'domain' as const, track: 'watermark' as const, run: 1 };
+
+  it('name the Domain as d<id> and read back as the Domain’s', () => {
+    expect(stageUid(D, 'predict')).toBe('ab:d3:watermark:r1:predict');
+    expect(parseStageUid('ab:d3:watermark:r1:predict')).toEqual({ ...D, stage: 'predict' });
+    expect(parseStageUid('ab:3:watermark:r1:predict')).toEqual({ subjectId: 3, track: 'watermark', run: 1, stage: 'predict' });
+  });
+
+  it('never read the Databricks Lab’s dbl: prefix, or a Domain’s scenario id, as a Domain run', () => {
+    expect(parseStageUid('dbl:3:retention:r1:predict')).toBeNull();
+    expect(parseStageUid('d3:adf@1:1:c2')).toBeNull();
+    expect(parseStageUid('dbl:d3:retention:r1:predict', { uid: 'dbl', challenge: 'databricks.lab.', fingerprint: 'databricks-lab' }))
+      .toEqual({ subjectId: 3, context: 'domain', track: 'retention', run: 1, stage: 'predict' });
+  });
+
+  it('open on the Domain and keep a Domain’s runs apart from Track 3’s', async () => {
+    await openStage(D, 'predict', 'semiconductor-v1');
+    const body = vi.mocked(api.startLearningAttempt).mock.calls[0][0];
+    expect(body).toMatchObject({ attempt_uid: 'ab:d3:watermark:r1:predict', learning_domain_id: 3 });
+    expect(body).not.toHaveProperty('subject_id');
+
+    const rows = [
+      wire({ attempt_uid: 'ab:d3:watermark:r4:predict', challenge_id: 'adf.lab.watermark.predict', learning_domain_id: 3 }),
+      wire({ attempt_uid: 'ab:3:watermark:r9:predict', challenge_id: 'adf.lab.watermark.predict', subject_id: 3 }),
+    ];
+    expect(latestRun(rows, { kind: 'domain', id: 3 }, 'watermark')).toBe(4);
+    expect(latestRun(rows, 3, 'watermark')).toBe(9);
+    expect(Object.keys(runAttempts(rows, { ...D, run: 9 }))).toEqual([]);
+  });
+
+  it('write to the Domain by its ref', async () => {
+    await commitPrediction({ kind: 'domain', id: 3 }, 'ab:d3:watermark:r1:predict', 'x');
+    expect(api.patchLearningAttempt).toHaveBeenCalledWith('ab:d3:watermark:r1:predict', { prediction: 'x' }, { kind: 'domain', id: 3 });
+  });
+});

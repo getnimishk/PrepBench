@@ -266,6 +266,8 @@ export interface RoadmapImportConfirm {
    *  workbook's progress and the schedule. Without one, progress or a schedule is
    *  refused (there is nowhere to put them). */
   subject_id?: number | null;
+  /** Or the Domain it is imported in (Domains spec §6.3), never both. */
+  learning_domain_id?: number | null;
   start_date?: string | null;
   weekly_hours_budget?: number | null;
 }
@@ -287,6 +289,8 @@ export interface RoadmapCreateRequest {
   start_date?: string | null;
   weekly_hours_budget?: number | null;
   subject_id?: number | null;
+  /** Or the Domain it is created in (Domains spec §6.3), never both. */
+  learning_domain_id?: number | null;
 }
 
 /** One phase as the plan editor leaves it; its position in the list is its order. */

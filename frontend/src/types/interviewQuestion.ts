@@ -33,6 +33,8 @@ export interface InterviewQuestion {
   practice_count?: number;
   /** The preparation it was saved from, e.g. a Skill's scenario. */
   subject_id?: number | null;
+  /** The Domain it was saved in, instead (Domains spec §6.10). */
+  learning_domain_id?: number | null;
   /** The built-in content it came from, e.g. "adf@1/scenario/1/lens/po". */
   source_ref?: string | null;
 }
@@ -41,6 +43,8 @@ export interface InterviewQuestion {
 export interface InterviewQuestionSourceSave {
   source_ref: string;
   subject_id?: number | null;
+  /** Saved in a Domain instead (Domains spec §6.10). Never both. */
+  learning_domain_id?: number | null;
   round_type?: InterviewRoundType;
   question_text: string;
   category?: string | null;

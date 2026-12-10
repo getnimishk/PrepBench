@@ -82,13 +82,19 @@ def confirm_roadmap_import(req: RoadmapImportConfirm, db: Session = Depends(get_
 # Also a literal path, so it stays above "/{roadmap_id}".
 @router.get("/reference-sheets", response_model=List[ReferenceSheetResponse])
 def list_reference_sheets(
-    subject_id: int = Query(description="The preparation whose reference sheets to list."),
+    subject_id: Optional[int] = Query(None, description="The preparation whose reference sheets to list."),
+    learning_domain_id: Optional[int] = Query(None, description="Or the Domain's (never both)."),
     db: Session = Depends(get_db),
 ):
-    """One preparation's reference sheets (not its plan sheets), across the roadmaps
+    """One context's reference sheets (not its plan sheets), across the roadmaps
     it has (active, available or inherited) -- what the Study Library lists. One
     request, so the library need not fetch every roadmap's detail to find them."""
-    return RoadmapService(db).list_reference_sheets(resolve(db, subject_id, None))
+    ctx = resolve(db, subject_id, learning_domain_id)
+    if ctx is None:
+        from fastapi import HTTPException
+
+        raise HTTPException(status_code=422, detail="Name the preparation or Domain whose reference sheets to list.")
+    return RoadmapService(db).list_reference_sheets(ctx)
 
 
 @router.get("", response_model=List[RoadmapSummaryResponse])

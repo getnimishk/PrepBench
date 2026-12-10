@@ -27,7 +27,8 @@ import { Actions, Detail, Note, PageHead, Panel, PanelHead, Pill, Row } from '..
  */
 export const GuidePage: React.FC = () => {
   const { packId } = useParams<{ packId: string }>();
-  const { selected } = usePreparation();
+  // A Track or a Domain that reads the guide keeps its own place in it (Domains spec §6.9).
+  const { active: selected, scope } = usePreparation();
   const [searchParams] = useSearchParams();
   const reads = selected?.content_packs?.find((cp) => cp.pack_id === packId) ?? null;
   const linkedVersion = reads?.pack_version ?? null;
@@ -35,7 +36,7 @@ export const GuidePage: React.FC = () => {
   // Previewing the version already read is just reading it.
   const preview = asked !== null && asked !== linkedVersion ? asked : null;
   const shownVersion = preview ?? linkedVersion;
-  const subjectId = selected?.id ?? null;
+  const subjectId = selected ? scope : null;
 
   const [pack, setPack] = useState<ContentPackDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -105,7 +106,7 @@ export const GuidePage: React.FC = () => {
       {preview === null && linkedVersion === null && (
         <Note sx={{ mb: '16px' }}>
           {selected
-            ? `Not attached to ${selected.name} — attach it to keep your place. Showing version ${pack.version} (the latest).`
+            ? `Not attached to ${selected.name} — ${selected.kind === 'domain' ? 'pin' : 'attach'} it to keep your place. Showing version ${pack.version} (the latest).`
             : `No preparation selected. Showing version ${pack.version} (the latest).`}
         </Note>
       )}

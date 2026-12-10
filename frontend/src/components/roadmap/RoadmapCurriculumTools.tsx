@@ -9,6 +9,7 @@ import {
 } from '@mui/material';
 import { applyCourseLessons, applyTitleRepair, previewCourseLessons, previewTitleRepair } from '../../services/api';
 import { apiErrorMessage } from '../../services/apiError';
+import type { Scope } from '../../services/scope';
 import type {
   CourseLesson, CourseLessonRelabelPreview, RoadmapDetail, TopicTitleRepairPreview,
 } from '../../types/roadmap';
@@ -28,7 +29,7 @@ import { Detail, Panel, PanelHead, Row } from '../ui/primitives';
  */
 /** `subjectId`: the preparation picked, which the change log records each repair under. */
 export const RoadmapCurriculumTools: React.FC<{
-  roadmap: RoadmapDetail; subjectId: number | null; onChanged: () => void;
+  roadmap: RoadmapDetail; subjectId: Scope; onChanged: () => void;
 }> = ({ roadmap, subjectId, onChanged }) => {
   const [repairOpen, setRepairOpen] = useState(false);
   const [lessonsOpen, setLessonsOpen] = useState(false);
@@ -58,7 +59,7 @@ export const RoadmapCurriculumTools: React.FC<{
 };
 
 const TitleRepairDialog: React.FC<{
-  roadmap: RoadmapDetail; subjectId: number | null; onClose: () => void; onChanged: () => void;
+  roadmap: RoadmapDetail; subjectId: Scope; onClose: () => void; onChanged: () => void;
 }> = ({ roadmap, subjectId, onClose, onChanged }) => {
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<TopicTitleRepairPreview | null>(null);
@@ -177,7 +178,7 @@ function lessonFrom(raw: unknown): CourseLesson | null {
 }
 
 const CourseLessonsDialog: React.FC<{
-  roadmap: RoadmapDetail; subjectId: number | null; onClose: () => void; onChanged: () => void;
+  roadmap: RoadmapDetail; subjectId: Scope; onClose: () => void; onChanged: () => void;
 }> = ({ roadmap, subjectId, onClose, onChanged }) => {
   const [lessons, setLessons] = useState<CourseLesson[] | null>(null);
   const [skipped, setSkipped] = useState(0);

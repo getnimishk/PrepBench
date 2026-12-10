@@ -796,10 +796,12 @@ class RoadmapImportService:
 
         with_progress = [t for t in req.topics if self._carries_progress(t)]
         ctx = None
-        if req.subject_id is not None:
-            from app.services.context_resolver import resolve
+        if req.subject_id is not None or req.learning_domain_id is not None:
+            from app.services.context_resolver import require_writable, resolve
 
-            ctx = resolve(self.db, req.subject_id, None)
+            # A Track or a Domain (Domains spec §6.3); both is a 400, a deleted Domain a 409.
+            ctx = resolve(self.db, req.subject_id, req.learning_domain_id)
+            require_writable(ctx)
         elif with_progress:
             raise ImportValidationException(
                 f"This workbook records progress on {len(with_progress)} topic(s). Choose the preparation "

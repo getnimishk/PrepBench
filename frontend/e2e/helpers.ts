@@ -161,6 +161,52 @@ export async function createTombstonedDomain(request: APIRequestContext, stem: s
   return domain;
 }
 
+export interface SeededDomain extends CreatedDomain {
+  roadmapId: number;
+  topicId: number;
+}
+
+/**
+ * A Domain with something on every screen a Domain has (Domains spec §7): a skill in it,
+ * the ADF guide pinned, a roadmap made (so started) in it with a topic, a scenario check
+ * answered in it and a Say-it answer saved in it -- all the Domain's own rows.
+ */
+export async function seedDomainContext(request: APIRequestContext, stem: string): Promise<SeededDomain> {
+  const skill = await request.post('/api/v1/subjects', { data: { name: `${stem} Skill ${tag()}`, kind: 'skill' } });
+  expect(skill.status(), await skill.text()).toBe(201);
+  const domain = await createDomain(request, stem, [(await skill.json()).id], 'adf');
+  const made = await request.post('/api/v1/roadmaps', { data: { title: `${stem} plan ${tag()}`, learning_domain_id: domain.id } });
+  expect(made.status(), await made.text()).toBe(201);
+  const roadmapId = (await made.json()).id as number;
+  const phase = await (await request.post(`/api/v1/roadmaps/${roadmapId}/phases`, { data: { name: `${stem} phase` } })).json();
+  const topic = await (await request.post(`/api/v1/roadmaps/${roadmapId}/topics`, {
+    data: { phase_id: phase.id, title: `${stem} topic`, estimated_hours: 2, success_criteria: 'Explain it.' },
+  })).json();
+  const pack = await (await request.get('/api/v1/content-packs/adf')).json();
+  const started = await request.post('/api/v1/learning/attempts', {
+    data: {
+      attempt_uid: `d${domain.id}:adf@${pack.version}:1:c0`, challenge_id: 'adf/1/check/0', concept_id: 'adf/incremental',
+      scenario_fingerprint: `pack_version=${pack.version}`, mode: 'guided', hint_count: 0, learning_domain_id: domain.id,
+    },
+  });
+  expect(started.status(), await started.text()).toBe(201);
+  const saved = await request.put('/api/v1/interview-questions/by-source', {
+    data: {
+      source_ref: `adf@${pack.version}/scenario/1/lens/po`, learning_domain_id: domain.id, round_type: 'technical',
+      question_text: `How would you explain an incremental load? (${stem})`, category: 'Azure Data Factory',
+      prepared_answer: 'A watermark that moves only after the copy succeeds.', key_talking_points: ['watermark'],
+    },
+  });
+  expect(saved.status(), await saved.text()).toBeLessThan(300);
+  return { ...domain, roadmapId, topicId: topic.id as number };
+}
+
+/** The screens a Domain has, with its own content (see seedDomainContext). */
+export const DOMAIN_ROUTES = (d: SeededDomain) => [
+  '/', '/say-it', '/workspace', '/evidence', '/roadmaps', `/roadmaps/${d.roadmapId}`,
+  `/roadmaps/${d.roadmapId}/topics/${d.topicId}`, '/learn', '/learn/guides/adf', '/scenarios', '/scenarios/adf/1', '/lab/adf',
+];
+
 /**
  * A role (a job the learner is preparing for) through the API, with one
  * requirement linked to `skillId` when given -- a link a learner confirmed.

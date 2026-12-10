@@ -11,7 +11,21 @@ import { UNASSIGNED_CAPABILITIES } from '../services/capabilities';
 import type { WorkspaceItem, WorkspaceResponse } from '../types/portfolio';
 
 const getWorkspace = vi.fn();
-vi.mock('../services/api', () => ({ getWorkspace: (...a: any[]) => getWorkspace(...a) }));
+const getLearningDomains = vi.fn();
+vi.mock('../services/api', () => ({
+  getWorkspace: (...a: any[]) => getWorkspace(...a),
+  getLearningDomains: (...a: any[]) => getLearningDomains(...a),
+}));
+
+/** What usePreparation gives for a Track (or nothing chosen). */
+function track(id: number | null, name = '') {
+  return id === null
+    ? { selected: null, selectedId: null, active: null, scope: null }
+    : {
+      selected: { id, name }, selectedId: id, scope: id,
+      active: { ref: { kind: 'track', id }, name, kind: 'skill', content_packs: [] },
+    };
+}
 
 let preparation: any;
 vi.mock('../context/PreparationContext', () => ({ usePreparation: () => preparation }));
@@ -29,7 +43,9 @@ const renderPage = () => render(<MemoryRouter><WorkspacePage /></MemoryRouter>);
 
 beforeEach(() => {
   getWorkspace.mockReset();
-  preparation = { selected: { id: 7, name: 'ADF skill' }, selectedId: 7, loading: false, capabilities: CAPS };
+  getLearningDomains.mockReset();
+  getLearningDomains.mockResolvedValue([]);
+  preparation = { ...track(7, 'ADF skill'), loading: false, capabilities: CAPS };
 });
 
 describe('WorkspacePage', () => {
@@ -83,7 +99,7 @@ describe('WorkspacePage', () => {
   });
 
   it('with no preparation chosen, asks for nothing but the no-preparation scope', async () => {
-    preparation = { selected: null, selectedId: null, loading: false, capabilities: UNASSIGNED_CAPABILITIES };
+    preparation = { ...track(null), loading: false, capabilities: UNASSIGNED_CAPABILITIES };
     getWorkspace.mockResolvedValue(response(null, []));
     renderPage();
     expect(await screen.findByText(/No preparation is chosen/)).toBeInTheDocument();
@@ -111,7 +127,7 @@ describe('WorkspacePage', () => {
       return Promise.resolve(response(null, []));
     });
     const view = renderPage();
-    preparation = { selected: { id: 8, name: 'Kafka' }, selectedId: 8, loading: false, capabilities: CAPS };
+    preparation = { ...track(8, 'Kafka'), loading: false, capabilities: CAPS };
     view.rerender(<MemoryRouter><WorkspacePage /></MemoryRouter>);
     const own = await screen.findByRole('region', { name: 'Kafka' });
     expect(await within(own).findByText('Kafka work')).toBeInTheDocument();
@@ -130,5 +146,43 @@ describe('WorkspacePage', () => {
     expect(await screen.findByText('This work did not load.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(screen.queryByText('This work did not load.')).not.toBeInTheDocument());
+  });
+});
+
+describe('WorkspacePage in a Domain (Domains spec §6.11)', () => {
+  const AZURE = { kind: 'domain', id: 3 };
+
+  it("asks for the Domain's own work and names the Domain, never its preparations'", async () => {
+    preparation = {
+      selected: null, selectedId: null, scope: AZURE, loading: false, capabilities: CAPS,
+      active: { ref: AZURE, name: 'Azure', kind: 'domain', content_packs: [] },
+    };
+    getWorkspace.mockImplementation(async (scope: unknown) => (scope === null
+      ? response(null, [])
+      : { subject_id: null, learning_domain_id: 3, items: [item({ id: 'attempt:d3:kafka@2:1:lens:po', kind: 'scenario_notes',
+        source: 'scenarios', title: 'Azure notes', href: '/scenarios/kafka/1' })] }));
+    renderPage();
+    const own = await screen.findByRole('region', { name: 'Azure' });
+    expect(getWorkspace).toHaveBeenCalledWith(AZURE);
+    expect(await within(own).findByText('Azure notes')).toBeInTheDocument();
+    expect(within(own).getByText(/Its preparations keep their own work/)).toBeInTheDocument();
+  });
+
+  it("shows a deleted Domain's work read-only, one Domain at a time, on request", async () => {
+    const user = userEvent.setup();
+    getLearningDomains.mockResolvedValue([
+      { id: 3, name: 'Azure', deleted_at: null, tracks: [] },
+      { id: 9, name: 'Old Azure', deleted_at: '2026-12-01T00:00:00', tracks: [] },
+    ]);
+    getWorkspace.mockImplementation(async (scope: unknown) => (
+      scope !== null && typeof scope === 'object'
+        ? { subject_id: null, learning_domain_id: 9, items: [item({ id: 'old', title: 'Kept run' })] }
+        : response(null, [])));
+    renderPage();
+    const group = await screen.findByRole('region', { name: 'Deleted Domains' });
+    expect(within(group).queryByRole('button', { name: 'Azure' })).not.toBeInTheDocument();
+    await user.click(within(group).getByRole('button', { name: 'Old Azure' }));
+    expect(getWorkspace).toHaveBeenCalledWith({ kind: 'domain', id: 9 });
+    expect(await within(group).findByText('Kept run')).toBeInTheDocument();
   });
 });

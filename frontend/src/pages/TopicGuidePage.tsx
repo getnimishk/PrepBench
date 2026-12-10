@@ -68,8 +68,8 @@ export const TopicGuidePage: React.FC = () => {
   const navigate = useNavigate();
   // Shared sections are the roadmap's own, seen by every preparation using it; reads
   // and private sections are the picked preparation's enrolment (Domains, phase B).
-  const { selectedId, preparations } = usePreparation();
-  const pickedName = preparations.find((p) => p.id === selectedId)?.name ?? 'this preparation';
+  const { scope, active: picked } = usePreparation();
+  const pickedName = picked?.name ?? 'this preparation';
 
   const [roadmap, setRoadmap] = useState<RoadmapDetail | null>(null);
   const [guide, setGuide] = useState<TopicGuide | null>(null);
@@ -95,7 +95,7 @@ export const TopicGuidePage: React.FC = () => {
 
   const load = useCallback(async () => {
     try {
-      const [detail, g] = await Promise.all([getRoadmap(rid, selectedId), getTopicGuide(rid, tid, selectedId)]);
+      const [detail, g] = await Promise.all([getRoadmap(rid, scope), getTopicGuide(rid, tid, scope)]);
       setRoadmap(detail);
       setGuide(g);
       setLoadError(null);
@@ -104,7 +104,7 @@ export const TopicGuidePage: React.FC = () => {
     } catch (err) {
       setLoadError(loadFailed('Could not load this study guide', err));
     }
-  }, [rid, tid, selectedId]);
+  }, [rid, tid, scope]);
 
   useEffect(() => {
     void load();
@@ -133,7 +133,7 @@ export const TopicGuidePage: React.FC = () => {
     setDrafting(true);
     setNotice(null);
     try {
-      const result = await draftTopicGuide(rid, tid, selectedId);
+      const result = await draftTopicGuide(rid, tid, scope);
       setGuide(result.guide);
       setNotice({
         severity: result.status === 'drafted' ? 'success' : result.status === 'unavailable' ? 'info' : 'error',
@@ -179,7 +179,7 @@ export const TopicGuidePage: React.FC = () => {
   const reloadSection = async () => {
     if (!editing) return;
     try {
-      const g = await getTopicGuide(rid, tid, selectedId);
+      const g = await getTopicGuide(rid, tid, scope);
       setGuide(g);
       const fresh = g.sections.find((x) => x.id === editing.id);
       if (fresh) openEditor(fresh);
@@ -210,8 +210,8 @@ export const TopicGuidePage: React.FC = () => {
     };
     try {
       const saved = editing
-        ? await updateTopicGuideSection(rid, tid, editing.id, payload, selectedId)
-        : await addTopicGuideSection(rid, tid, payload, selectedId);
+        ? await updateTopicGuideSection(rid, tid, editing.id, payload, scope)
+        : await addTopicGuideSection(rid, tid, payload, scope);
       setEditorOpen(false);
       await load();
       setActiveId(saved.id);
@@ -230,7 +230,7 @@ export const TopicGuidePage: React.FC = () => {
   /** A private section becomes the roadmap's own, seen by every preparation using it. */
   const shareSection = async (section: TopicGuideSection) => {
     try {
-      await shareTopicGuideSection(rid, tid, section.id, selectedId);
+      await shareTopicGuideSection(rid, tid, section.id, scope);
       await load();
       setNotice({ severity: 'success', text: 'Shared: every preparation using this roadmap now sees this section.' });
     } catch (err) {
@@ -240,7 +240,7 @@ export const TopicGuidePage: React.FC = () => {
 
   const removeSection = async (section: TopicGuideSection) => {
     try {
-      await deleteTopicGuideSection(rid, tid, section.id, selectedId);
+      await deleteTopicGuideSection(rid, tid, section.id, scope);
       await load();
     } catch (err) {
       setNotice({ severity: 'error', text: apiErrorMessage(err, 'Could not delete the section.') });
@@ -250,7 +250,7 @@ export const TopicGuidePage: React.FC = () => {
   const toggleRead = async (section: TopicGuideSection) => {
     if (readEnrolment == null) return;
     try {
-      await setTopicGuideSectionRead(rid, readEnrolment, section.id, !section.read_at, selectedId);
+      await setTopicGuideSectionRead(rid, readEnrolment, section.id, !section.read_at, scope);
       await load();
     } catch (err) {
       setNotice({ severity: 'error', text: apiErrorMessage(err, 'Could not record that. Nothing was changed.') });

@@ -454,8 +454,8 @@ export const DomainsPage: React.FC = () => {
               history.
             </Detail>
             <Detail sx={{ mt: '10px' }}>
-              Choosing a Domain in the header picker comes in a later update. Until then, a Domain gives its
-              preparations its guides.
+              Choose a Domain in the header picker to learn in it. Its roadmaps, guides, scenarios and labs
+              then keep their own progress, apart from its preparations&apos;.
             </Detail>
           </Panel>
         </Grid>

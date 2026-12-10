@@ -35,6 +35,8 @@ vi.mock('../../context/ThemeContext', () => ({
 vi.mock('../../context/PreparationContext', () => ({
   usePreparation: () => ({
     preparations: [], selected: { id: 1, name: 'PSM I' }, selectedId: 1, select: vi.fn(),
+    domains: [], context: { kind: 'track', id: 1 }, selectContext: vi.fn(),
+    active: { ref: { kind: 'track', id: 1 }, name: 'PSM I', kind: 'certification', content_packs: [] },
     loading: false, error: null, refresh: vi.fn(),
   }),
 }));

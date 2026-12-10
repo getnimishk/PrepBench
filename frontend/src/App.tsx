@@ -49,6 +49,7 @@ import { ChartSandboxPage } from './pages/ChartSandboxPage';
 import { DatabricksSandboxPage } from './pages/DatabricksSandboxPage';
 import { AdfLabPage } from './pages/AdfLabPage';
 import { WorkspacePage } from './pages/WorkspacePage';
+import { DomainSayItPage } from './pages/DomainSayItPage';
 import { EvidencePage } from './pages/EvidencePage';
 import { AdfExperimentPage } from './pages/AdfExperimentPage';
 import { KafkaExperimentPage, KafkaLabPage } from './pages/KafkaLabPage';
@@ -228,6 +229,7 @@ const App: React.FC = () => {
             <Route path="/analytics" element={<AppLayout><AnalyticsPage /></AppLayout>} />
             <Route path="/workspace" element={<AppLayout><WorkspacePage /></AppLayout>} />
             <Route path="/evidence" element={<AppLayout><EvidencePage /></AppLayout>} />
+            <Route path="/say-it" element={<AppLayout><DomainSayItPage /></AppLayout>} />
             <Route path="/analytics/area" element={<AppLayout><InsightsDomainPage /></AppLayout>} />
             {/* /history and /system-design/history are both folded into
                 Review, which is the only page that answers "what have I been

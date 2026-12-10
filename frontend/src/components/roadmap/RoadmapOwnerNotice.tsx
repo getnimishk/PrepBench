@@ -31,13 +31,16 @@ export const RoadmapOwnerNotice: React.FC<{
   /** Called after Start here / Restore, so the page reads the roadmap again. */
   onChanged?: () => void;
 }> = ({ roadmap, onChanged }) => {
-  const { selectedId, preparations, select } = usePreparation();
+  // The picked context: a Track (by id, as before) or a Domain (Domains spec §6.3).
+  const { scope, active, select, preparations } = usePreparation();
+  const selectedId = scope;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const status = roadmap.status_here ?? null;
   if (selectedId == null || status === 'active') return null;
 
-  const picked = preparations.find((p) => p.id === selectedId) ?? null;
+  const inDomain = typeof selectedId === 'object' && selectedId.kind === 'domain';
+  const picked = active;
   const pickedName = picked ? picked.name : 'the preparation you picked';
 
   const act = async (link: boolean) => {
@@ -64,7 +67,8 @@ export const RoadmapOwnerNotice: React.FC<{
       </>
     );
     // Unlinked since it was stopped: linked here again first, so it is available to restore.
-    const linked = (roadmap.associated_subject_ids ?? []).includes(selectedId);
+    // A Domain's links aren't listed on the roadmap; linking again is harmless, so it always does.
+    const linked = !inDomain && typeof selectedId === 'number' && (roadmap.associated_subject_ids ?? []).includes(selectedId);
     action = <Button variant="outlined" size="small" disabled={busy} onClick={() => void act(!linked)}>Restore</Button>;
   } else if (status === 'available' || status === 'inherited') {
     message = (

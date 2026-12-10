@@ -42,7 +42,7 @@ const COUNT_LABELS: Record<string, string> = {
 
 /** What this app keeps in the browser, by key. */
 const BROWSER_KEYS: { key: string; label: string }[] = [
-  { key: 'prepbench.selectedPreparationId', label: 'The preparation picked in the header' },
+  { key: 'prepbench.selectedContext', label: 'The preparation or Domain picked in the header' },
   { key: 'prepbench.displayPreferences', label: 'A copy of your display preferences, so pages open in the right theme' },
   { key: 'prepbench.learning.attempts.v1', label: 'Chart Sandbox answers from before they were saved to the database, waiting to be moved' },
 ];

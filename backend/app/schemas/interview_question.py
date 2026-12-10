@@ -29,6 +29,8 @@ class InterviewQuestionResponse(InterviewQuestionBase):
     # endpoint; 0 elsewhere rather than a guess.
     practice_count: int = 0
     subject_id: Optional[int] = None
+    # A Domain's answer (Domains spec §6.10): never in the shared library or a Track's.
+    learning_domain_id: Optional[int] = None
     source_ref: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
@@ -52,6 +54,7 @@ class InterviewQuestionFilter(BaseModel):
     category: Optional[str] = None
     keyword: Optional[str] = None
     subject_id: Optional[int] = None
+    learning_domain_id: Optional[int] = None
     source_ref: Optional[str] = None
 
 
@@ -66,6 +69,8 @@ class InterviewQuestionSourceSave(BaseModel):
 
     source_ref: str = Field(min_length=1, max_length=150)
     subject_id: Optional[int] = None
+    # Saved in a Domain instead (Domains spec §6.10). Never both: 400.
+    learning_domain_id: Optional[int] = None
     round_type: InterviewRoundType = InterviewRoundType.TECHNICAL
     question_text: str = Field(min_length=1)
     category: Optional[str] = Field(default=None, max_length=150)

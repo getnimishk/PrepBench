@@ -4,7 +4,8 @@
 
 import {
   Activity, BarChart3, BookOpen, Database, FileCheck2, FlaskConical, FolderOpen, History, LayoutDashboard, Layers,
-  Library, Map as RouteMap, Mic, Mic2, Network, PlayCircle, ScrollText, Settings, ShieldCheck, Workflow,
+  Library, Map as RouteMap, MessageSquareQuote, Mic, Mic2, Network, PlayCircle, ScrollText, Settings, ShieldCheck,
+  Workflow,
 } from 'lucide-react';
 import type { SubjectCapabilityProfile } from '../../types/capabilities';
 
@@ -23,6 +24,8 @@ export type NavKey =
   | 'home' | 'roadmaps' | 'learn' | 'practice' | 'review' | 'exam' | 'bank'
   | 'interview' | 'system-design' | 'design-reviews' | 'recordings'
   | 'evidence' | 'insights' | 'workspace' | 'preparations' | 'settings'
+  // A Domain's read-only Say-it answers (Domains spec §6.10): shown only for a Domain.
+  | 'say-it'
   // Learning Lab: the hub and each sandbox as it goes live.
   | 'lab' | 'agile-sandbox' | 'scenarios' | 'databricks-sandbox';
 
@@ -31,6 +34,8 @@ export interface NavEntry {
   label: string;
   path: string;
   icon: typeof LayoutDashboard;
+  /** Drawn only while a Domain is the context: a Track has no such screen to disable. */
+  domainOnly?: boolean;
 }
 
 export const NAV_GROUPS: { heading: string; items: NavEntry[] }[] = [
@@ -56,6 +61,7 @@ export const NAV_GROUPS: { heading: string; items: NavEntry[] }[] = [
       { key: 'system-design', label: 'System Design', path: '/system-design', icon: Network },
       { key: 'design-reviews', label: 'Design Reviews', path: '/design-reviews', icon: ScrollText },
       { key: 'recordings', label: 'Recordings', path: '/recordings', icon: Mic2 },
+      { key: 'say-it', label: 'Say-it answers', path: '/say-it', icon: MessageSquareQuote, domainOnly: true },
     ],
   },
   {
@@ -108,8 +114,15 @@ export function isNavKeySupported(
   key: NavKey,
   capabilities?: SubjectCapabilityProfile,
   subject?: { id?: number; name?: string } | null,
+  /** 'domain' while a Domain is the context (Domains spec §8, decision 12). */
+  contextKind?: 'track' | 'domain' | null,
 ): boolean {
   if (!capabilities) return true;
+  if (contextKind === 'domain') {
+    // The frozen v1 set: what a Domain holds of its own. Insights and Agile Metrics
+    // read a Track's mocks or no context's attempts, never a Domain's.
+    if (key === 'insights' || key === 'agile-sandbox') return false;
+  }
   switch (key) {
     case 'home':
     case 'settings':
@@ -152,6 +165,8 @@ export function isNavKeySupported(
       return Boolean(capabilities.scenarios);
     case 'databricks-sandbox':
       return Boolean(capabilities.lakehouseLab);
+    case 'say-it':
+      return contextKind === 'domain' && Boolean(capabilities.sayItAnswers);
     default:
       return true;
   }
@@ -183,6 +198,7 @@ const SECTION_RULES: [RegExp, NavKey][] = [
   [/^\/question-bank(\/|$)/, 'bank'],
   [/^\/interview(-practice)?(\/|$)/, 'interview'],
   [/^\/recordings(\/|$)/, 'recordings'],
+  [/^\/say-it(\/|$)/, 'say-it'],
   [/^\/system-design(\/|$)/, 'system-design'],
   [/^\/design-reviews(\/|$)/, 'design-reviews'],
   [/^\/analytics(\/|$)/, 'insights'],

@@ -9,6 +9,7 @@ import {
   ToggleButton, ToggleButtonGroup, Typography,
 } from '@mui/material';
 import { getContentPack, getInterviewQuestions, saveInterviewQuestionFromSource } from '../services/api';
+import { scopeParams } from '../services/scope';
 import { apiErrorMessage } from '../services/apiError';
 import { usePreparation } from '../context/PreparationContext';
 import { useLinkedTopics } from '../hooks/useLinkedTopics';
@@ -19,7 +20,7 @@ import { DATABRICKS_LAB } from '../services/databricksLab/lab';
 import {
   EXPLANATION_MAX, NOTE_MAX, ROLES, SAY_IT_MAX,
   answerCheck, commitCaseNotes, fetchPreparationAttempts, lastRole, lensTasks, saveCoverage, saveLensText,
-  sayItSourceRef, scenarioProgress, serializeLensText, type ScenarioKey,
+  sayItSourceRef, scenarioProgress, scenarioScope, serializeLensText, type ScenarioKey,
 } from '../services/scenarios/scenarioAttempts';
 import type { ContentPackDetail, ScenarioContent, ScenarioDebriefBlock, ScenarioRole } from '../types/contentPack';
 import type { InterviewQuestion } from '../types/interviewQuestion';
@@ -67,8 +68,10 @@ const upsert = (all: WireLearningAttempt[], one: WireLearningAttempt) => {
  */
 export const ScenarioPage: React.FC = () => {
   const { packId = '', scenarioId = '' } = useParams<{ packId: string; scenarioId: string }>();
-  const { selected, loading: loadingPreparation } = usePreparation();
-  const link = selected?.content_packs?.find((cp) => cp.pack_id === packId) ?? null;
+  // The context the work is kept in: a Track, or a Domain (Domains spec §6.9).
+  const { active, loading: loadingPreparation } = usePreparation();
+  const selected = active;
+  const link = active?.content_packs?.find((cp) => cp.pack_id === packId) ?? null;
   const version = link?.pack_version ?? null;
 
   const [pack, setPack] = useState<ContentPackDetail | null>(null);
@@ -103,21 +106,27 @@ export const ScenarioPage: React.FC = () => {
     return () => { cancelled = true; };
   }, [packId, version, loadingPreparation, reload]);
 
-  const subjectId = link ? selected?.id ?? null : null;
+  const subjectId = link ? active?.ref.id ?? null : null;
+  const inDomain = active?.kind === 'domain';
+  // A Track is asked for by its id, as before; a Domain by its ref.
+  const scope = useMemo(
+    () => (subjectId == null ? null : inDomain ? { kind: 'domain' as const, id: subjectId } : subjectId),
+    [subjectId, inDomain],
+  );
   const refreshAttempts = useCallback(async () => {
-    if (subjectId == null) return;
-    setAttempts(await fetchPreparationAttempts(subjectId));
-  }, [subjectId]);
+    if (scope == null) return;
+    setAttempts(await fetchPreparationAttempts(scope));
+  }, [scope]);
 
   useEffect(() => {
-    if (subjectId == null) { setAttempts([]); return undefined; }
+    if (scope == null) { setAttempts([]); return undefined; }
     let cancelled = false;
     setAttempts(null);
-    fetchPreparationAttempts(subjectId)
+    fetchPreparationAttempts(scope)
       .then((a) => { if (!cancelled) setAttempts(a); })
       .catch((err) => { if (!cancelled) setLoadError(apiErrorMessage(err, '')); });
     return () => { cancelled = true; };
-  }, [subjectId, reload]);
+  }, [scope, reload]);
 
   const scenario = pack?.scenario_levels.flatMap((l) => l.scenarios).find((s) => s.id === scenarioId) ?? null;
   const content = (scenario?.content ?? null) as ScenarioContent | null;
@@ -126,10 +135,10 @@ export const ScenarioPage: React.FC = () => {
     [pack, scenario, attempts],
   );
   const key: ScenarioKey | null = pack && subjectId != null
-    ? { subjectId, packId: pack.pack_id, version: pack.version, scenarioId }
+    ? { subjectId, context: inDomain ? 'domain' : 'track', packId: pack.pack_id, version: pack.version, scenarioId }
     : null;
-  // The topics of this preparation's own roadmaps whose study-guide chapter this scenario practises.
-  const linkedTopics = useLinkedTopics(subjectId ?? null, link ? packId : null, { chapter: scenario?.chapter ?? '' });
+  // The topics of this context's own roadmaps whose study-guide chapter this scenario practises.
+  const linkedTopics = useLinkedTopics(scope, link ? packId : null, { chapter: scenario?.chapter ?? '' });
 
   // Open on the role last practised here.
   useEffect(() => {
@@ -139,15 +148,15 @@ export const ScenarioPage: React.FC = () => {
   // Is this role's Say-it question already in the library?
   const activeRole = role ?? 'po';
   const sourceRef = pack ? sayItSourceRef(pack.pack_id, pack.version, scenarioId, activeRole) : null;
-  const libraryKey = sourceRef && subjectId != null ? `${subjectId}|${sourceRef}` : null;
+  const libraryKey = sourceRef && subjectId != null ? `${inDomain ? 'd' : 't'}${subjectId}|${sourceRef}` : null;
   useEffect(() => {
-    if (!libraryKey || library[libraryKey] !== undefined) return undefined;
+    if (!libraryKey || library[libraryKey] !== undefined || scope == null) return undefined;
     let cancelled = false;
-    getInterviewQuestions({ source_ref: sourceRef!, subject_id: subjectId!, limit: 1 })
+    getInterviewQuestions({ source_ref: sourceRef!, ...scopeParams(scope), limit: 1 })
       .then((r) => { if (!cancelled) setLibrary((prev) => ({ ...prev, [libraryKey]: r.items[0] ?? null })); })
       .catch(() => { /* the button still works; it just can't say "update" */ });
     return () => { cancelled = true; };
-  }, [libraryKey, sourceRef, subjectId, library]);
+  }, [libraryKey, sourceRef, scope, library]);
 
   const eyebrow = pack ? `Learning Lab · ${pack.title} scenarios` : 'Learning Lab · Scenarios';
   const back = <Button variant="outlined" component={RouterLink} to="/scenarios">All scenarios</Button>;
@@ -182,12 +191,15 @@ export const ScenarioPage: React.FC = () => {
         <PageHead eyebrow={eyebrow} title={`${scenario.number} · ${scenario.title}`} sub={scenario.outcome} actions={back} />
         <Note>
           {selected
-            ? `Scenarios are practised in a Skill preparation with the ${pack.title} guide attached, so your work is kept there. ${selected.name} doesn't have it.`
-            : `Scenarios are practised in a Skill preparation with the ${pack.title} guide attached, so your work is kept there. No preparation is selected.`}
+            ? `Scenarios are practised in a Skill preparation or a Domain with the ${pack.title} guide attached, so your work is kept there. ${selected.name} doesn't have it.`
+            : `Scenarios are practised in a Skill preparation or a Domain with the ${pack.title} guide attached, so your work is kept there. Nothing is selected.`}
         </Note>
         <Actions sx={{ mt: '14px' }}>
           {selected?.kind === 'skill' && (
-            <Button variant="contained" component={RouterLink} to={`/preparations/${selected.id}/edit`}>Attach the guide to {selected.name}</Button>
+            <Button variant="contained" component={RouterLink} to={`/preparations/${selected.ref.id}/edit`}>Attach the guide to {selected.name}</Button>
+          )}
+          {selected?.kind === 'domain' && (
+            <Button variant="contained" component={RouterLink} to="/domains">Pin the guide to {selected.name}</Button>
           )}
           <Button variant="outlined" component={RouterLink} to={chapterPath}>Read the guide chapter</Button>
         </Actions>
@@ -249,10 +261,10 @@ export const ScenarioPage: React.FC = () => {
   const sayItTooLong = lensText(sayIt).length > EXPLANATION_MAX;
 
   const saveSayIt = async () => {
-    if (!committed || subjectId == null) return;
+    if (!committed || scope == null) return;
     const text = sayIt.trim();
     if (text !== committed.sayIt.trim()) {
-      const saved = await saveLensText(subjectId, committed.attemptUid, lensText(sayIt));
+      const saved = await saveLensText(scope, committed.attemptUid, lensText(sayIt));
       setAttempts((prev) => upsert(prev ?? [], saved));
     }
     setSavedSay((prev) => ({ ...prev, [activeRole]: text }));
@@ -263,11 +275,11 @@ export const ScenarioPage: React.FC = () => {
   // whole map, so they go one after another -- two in flight could land out of
   // order and leave the server holding the older one.
   const onToggle = (i: number, on: boolean) => {
-    if (!committed || subjectId == null) return;
+    if (!committed || scope == null) return;
     const next = on ? [...covered, i].sort((x, y) => x - y) : covered.filter((x) => x !== i);
     const forRole = activeRole;
     const uid = committed.attemptUid;
-    const forPreparation = subjectId;
+    const forPreparation = scope;
     setCoverDrafts((prev) => ({ ...prev, [forRole]: next }));
     coverageQueue.current = coverageQueue.current.then(async () => {
       try {
@@ -284,7 +296,7 @@ export const ScenarioPage: React.FC = () => {
     await saveSayIt();
     const result = await saveInterviewQuestionFromSource({
       source_ref: sourceRef!,
-      subject_id: key.subjectId,
+      ...scopeParams(scenarioScope(key)),
       round_type: 'technical',
       question_text: lens.sayIt.question,
       category: pack.title,
@@ -306,7 +318,7 @@ export const ScenarioPage: React.FC = () => {
         actions={back}
       />
       <Detail sx={{ mb: '16px' }}>
-        Everything in the case is fictional; every rule in the debrief is from the vendor&apos;s documentation. Your work is kept in {selected!.name}.
+        Everything in the case is fictional; every rule in the debrief is from the vendor&apos;s documentation. Your work is kept in {selected!.name}{inDomain ? ' (this Domain, not its preparations)' : ''}.
       </Detail>
 
       {actionError && <Alert severity="error" sx={{ mb: '16px' }}>{actionError}</Alert>}

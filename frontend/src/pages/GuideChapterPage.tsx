@@ -38,7 +38,8 @@ const ALIGNMENT_HEADING = 'Roadmap alignment';
  */
 export const GuideChapterPage: React.FC = () => {
   const { packId, chapterId } = useParams<{ packId: string; chapterId: string }>();
-  const { selected } = usePreparation();
+  // A Track or a Domain that reads the guide keeps its own place in it (Domains spec §6.9).
+  const { active: selected, scope } = usePreparation();
   const [searchParams] = useSearchParams();
   // The topic this chapter was opened from, if any; carried through previous/next.
   const topicContext = readTopicContext(searchParams);
@@ -47,7 +48,7 @@ export const GuideChapterPage: React.FC = () => {
   const asked = readPreviewVersion(searchParams);
   const preview = asked !== null && asked !== linkedVersion ? asked : null;
   const shownVersion = preview ?? linkedVersion;
-  const subjectId = selected?.id ?? null;
+  const subjectId = selected ? scope : null;
   // A mark is possible only in a preparation that reads this guide, at the version it reads.
   const canMark = preview === null && linkedVersion !== null && subjectId !== null;
 
@@ -201,7 +202,7 @@ export const GuideChapterPage: React.FC = () => {
       {preview === null && linkedVersion === null && (
         <Note sx={{ mb: '16px' }}>
           {selected
-            ? `Not attached to ${selected.name} — attach it to keep your place. Showing version ${pack.version} (the latest).`
+            ? `Not attached to ${selected.name} — ${selected.kind === 'domain' ? 'pin' : 'attach'} it to keep your place. Showing version ${pack.version} (the latest).`
             : `No preparation selected. Showing version ${pack.version} (the latest).`}
         </Note>
       )}

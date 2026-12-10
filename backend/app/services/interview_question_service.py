@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
 
+from app.services.context_resolver import ContextRef, require_writable, resolve
 from app.core.exceptions import ResourceNotFoundException
 from app.core.logging_config import logger
 from app.llm.gateway import LLMGateway
@@ -83,21 +84,24 @@ class InterviewQuestionService:
             "limit": limit,
         }
 
-    def _in_scope(self, question_id: int, subject_id: Optional[int]):
+    def _in_scope(self, question_id: int, subject_id):
         """The question this scope may reach, or the same 404 as an unknown id.
 
         A named preparation that does not exist is refused, rather than read as "no
         preparation" -- which would quietly widen nothing, but would hide a wrong id."""
         from app.models.subject import Subject
 
-        if subject_id is not None and self.db.get(Subject, subject_id) is None:
+        if isinstance(subject_id, ContextRef):
+            if subject_id.kind == "domain":
+                resolve(self.db, None, subject_id.id)  # an unknown Domain is a 404
+        elif subject_id is not None and self.db.get(Subject, subject_id) is None:
             raise ResourceNotFoundException("Subject", subject_id)
         q = self.repo.get_in_scope(question_id, subject_id)
         if q is None:
             raise ResourceNotFoundException("InterviewQuestion", question_id)
         return q
 
-    def get_question(self, question_id: int, subject_id: Optional[int] = None) -> InterviewQuestionResponse:
+    def get_question(self, question_id: int, subject_id=None) -> InterviewQuestionResponse:
         return InterviewQuestionResponse.model_validate(self._in_scope(question_id, subject_id))
 
     def save_from_source(self, req: InterviewQuestionSourceSave) -> InterviewQuestionSourceSaveResult:
@@ -113,6 +117,11 @@ class InterviewQuestionService:
 
         if req.subject_id is not None and self.db.get(Subject, req.subject_id) is None:
             raise ResourceNotFoundException("Subject", req.subject_id)
+        # A Domain's answer: never with a Track (400), unknown is 404, a tombstone 409.
+        scope = ContextRef.track(req.subject_id)
+        if req.learning_domain_id is not None:
+            require_writable(resolve(self.db, req.subject_id, req.learning_domain_id))
+            scope = ContextRef.domain(req.learning_domain_id)
 
         def write(question) -> None:
             question.round_type = req.round_type
@@ -122,12 +131,13 @@ class InterviewQuestionService:
             self.db.commit()
             self.db.refresh(question)
 
-        question = self.repo.get_by_source(req.source_ref, req.subject_id)
+        question = self.repo.get_by_source(req.source_ref, scope)
         created = question is None
         if created:
             question = InterviewQuestion(
                 source_ref=req.source_ref,
                 subject_id=req.subject_id,
+                learning_domain_id=req.learning_domain_id,
                 category=req.category,
                 is_ai_generated=False,
             )
@@ -138,7 +148,7 @@ class InterviewQuestionService:
             # Two first saves of the same source arrived together and the other
             # insert won. Still one question: update the row that exists.
             self.db.rollback()
-            question = self.repo.get_by_source(req.source_ref, req.subject_id)
+            question = self.repo.get_by_source(req.source_ref, scope)
             if question is None:
                 raise
             created = False

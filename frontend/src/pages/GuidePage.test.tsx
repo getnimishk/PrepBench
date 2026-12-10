@@ -9,6 +9,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { GuidePage } from './GuidePage';
 
 const api = { getContentPack: vi.fn(), getChapterReads: vi.fn() };
+import { withActive } from '../test/activeContext';
 vi.mock('../services/api', () => ({
   getContentPack: (...a: any[]) => api.getContentPack(...a),
   getChapterReads: (...a: any[]) => api.getChapterReads(...a),
@@ -16,7 +17,7 @@ vi.mock('../services/api', () => ({
 
 let selected: any = null;
 vi.mock('../context/PreparationContext', () => ({
-  usePreparation: () => ({ selected }),
+  usePreparation: () => withActive(({ selected })),
 }));
 
 const PACK_V1 = {

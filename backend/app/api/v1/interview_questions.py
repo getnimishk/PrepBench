@@ -17,6 +17,7 @@ from app.schemas.interview_question import (
     GenerateInterviewQuestionRequest,
     RoundTypeInfo,
 )
+from app.services.context_resolver import ContextRef, resolve
 from app.services.interview_question_service import InterviewQuestionService
 from app.services.interview_question_import_service import InterviewQuestionImportService
 
@@ -83,11 +84,18 @@ def list_questions(
                     "to no preparation, never every preparation's.",
     ),
     source_ref: Optional[str] = None,
+    learning_domain_id: Optional[int] = Query(
+        None, description="This Domain's own answers (its Say-it list). Never with subject_id.",
+    ),
     db: Session = Depends(get_db),
 ):
+    if subject_id is not None and learning_domain_id is not None:
+        resolve(db, subject_id, learning_domain_id)  # the 400
+    if learning_domain_id is not None:
+        resolve(db, None, learning_domain_id)  # an unknown Domain is a 404
     filter_params = InterviewQuestionFilter(
         round_type=round_type, category=category, keyword=keyword,
-        subject_id=subject_id, source_ref=source_ref,
+        subject_id=subject_id, learning_domain_id=learning_domain_id, source_ref=source_ref,
     )
     service = InterviewQuestionService(db)
     return service.list_questions(skip=skip, limit=limit, filter_params=filter_params)
@@ -101,10 +109,13 @@ def get_question(
         description="The preparation asking. It reaches the shared library and its own questions; "
                     "omitted, the shared library only. Another preparation's question is a 404, like an unknown id.",
     ),
+    learning_domain_id: Optional[int] = Query(None, description="The Domain asking, instead. Never both."),
     db: Session = Depends(get_db),
 ):
+    if subject_id is not None and learning_domain_id is not None:
+        resolve(db, subject_id, learning_domain_id)  # the 400
     service = InterviewQuestionService(db)
-    return service.get_question(question_id, subject_id)
+    return service.get_question(question_id, ContextRef.domain(learning_domain_id) or subject_id)
 
 
 @router.put("/{question_id}", response_model=InterviewQuestionResponse)

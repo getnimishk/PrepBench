@@ -200,6 +200,8 @@ class RoadmapCreate(BaseModel):
     # The preparation it is created in: the roadmap is associated with it and
     # started there. Omitted: a definition with no association.
     subject_id: Optional[int] = None
+    # Or the Domain it is created in (Domains spec §6.3), never both.
+    learning_domain_id: Optional[int] = None
 
 
 class RoadmapUpdate(BaseModel):
@@ -501,6 +503,8 @@ class RoadmapImportConfirm(BaseModel):
     # workbook's progress and the schedule above. Omitted: a definition only, and
     # then the workbook must carry no progress and no schedule is accepted.
     subject_id: Optional[int] = None
+    # Or the Domain it is imported in (Domains spec §6.3), never both.
+    learning_domain_id: Optional[int] = None
 
 
 class RoadmapImportResult(BaseModel):

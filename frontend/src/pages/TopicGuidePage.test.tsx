@@ -14,8 +14,9 @@ const api = {
   shareTopicGuideSection: vi.fn(), setTopicGuideSectionRead: vi.fn(),
 };
 let selectedId: number | null = null;
+import { withActive } from '../test/activeContext';
 vi.mock('../context/PreparationContext', () => ({
-  usePreparation: () => ({ selectedId, preparations: [{ id: 6, name: 'ADF' }] }),
+  usePreparation: () => withActive(({ selectedId, preparations: [{ id: 6, name: 'ADF' }] })),
 }));
 vi.mock('../services/api', () => ({
   getRoadmap: (...a: unknown[]) => api.getRoadmap(...a),

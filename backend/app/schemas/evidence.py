@@ -50,5 +50,6 @@ class EvidenceCounts(BaseModel):
 class EvidenceResponse(BaseModel):
     # The scope answered: a preparation, or null for work that belongs to none.
     subject_id: Optional[int] = None
+    learning_domain_id: Optional[int] = None
     counts: EvidenceCounts
     items: List[EvidenceItem]

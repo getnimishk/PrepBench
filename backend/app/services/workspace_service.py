@@ -32,8 +32,9 @@ from app.models.system_design_attempt import SystemDesignAttempt
 from app.models.system_design_draft import SystemDesignDraft
 from app.repositories.learning_attempt_repository import LearningAttemptRepository
 from app.schemas.workspace import WorkspaceItem, WorkspaceResponse
+from app.services.context_resolver import Scope, as_ref
 from app.services.portfolio_sources import (
-    adf_runs, classify, enrolments_owned_by, excerpt, latest, question_owned_by, roadmaps_associated_with,
+    adf_runs, classify, context_segment, enrolments_owned_by, excerpt, latest, question_owned_by, roadmaps_associated_with,
 )
 
 _STAGES = ("predict", "reason", "apply", "retrieve")
@@ -45,16 +46,22 @@ class WorkspaceService:
     def __init__(self, db: Session):
         self.db = db
 
-    def workspace(self, subject_id: Optional[int]) -> WorkspaceResponse:
+    def workspace(self, subject_id: Scope) -> WorkspaceResponse:
+        """One context's work: a Track's id, a Domain's ContextRef, or None (no context)."""
+        ref = as_ref(subject_id)
         items: List[WorkspaceItem] = []
-        items += self._learning(subject_id)
-        items += self._interview(subject_id)
-        items += self._roadmap(subject_id)
-        if subject_id is None:
+        items += self._learning(ref)
+        items += self._interview(ref)
+        items += self._roadmap(ref)
+        if ref is None:
             # These formats have no owner, so they belong to no preparation's workspace.
             items += self._unowned_formats()
         items.sort(key=lambda i: (i.updated_at is not None, i.updated_at), reverse=True)
-        return WorkspaceResponse(subject_id=subject_id, items=items)
+        return WorkspaceResponse(
+            subject_id=ref.id if ref is not None and ref.kind == "track" else None,
+            learning_domain_id=ref.id if ref is not None and ref.kind == "domain" else None,
+            items=items,
+        )
 
     # ---- learning attempts: labs, scenarios, the Chart Sandbox --------------------------------
 
@@ -70,7 +77,7 @@ class WorkspaceService:
             finished = sum(1 for s in _STAGES if stages.get(s) is not None and stages[s].completed_at)
             out.append(WorkspaceItem(
                 # The ADF lab's ids are as they always were; another lab's carry its name, so the two never meet.
-                id=f"lab_run:{predict.subject_id}:{track}:{run}" if lab == "adf" else f"lab_run:{predict.subject_id}:{lab}:{track}:{run}",
+                id=f"lab_run:{context_segment(predict)}:{track}:{run}" if lab == "adf" else f"lab_run:{context_segment(predict)}:{lab}:{track}:{run}",
                 kind="lab_run", source="learning_lab", title=kind.title, context=f"Run {run}",
                 excerpt=excerpt(predict.explanation_text),
                 detail=f"{finished} of 4 graded stages finished",
@@ -128,7 +135,7 @@ class WorkspaceService:
             ))
 
         recordings = self.db.query(PracticeRecording).outerjoin(PracticeRecording.interview_question)
-        if subject_id is None:
+        if as_ref(subject_id) is None:
             recordings = recordings.filter(
                 (PracticeRecording.interview_question_id.is_(None)) | question_owned_by(None)
             )

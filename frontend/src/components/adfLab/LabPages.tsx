@@ -16,7 +16,7 @@ import type { ExperimentDefinition } from '../../services/adfLab/definition';
 import type { LabSpec } from '../../services/adfLab/lab';
 import { COMPLETE, STAGES, stageOf } from '../../services/adfLab/stages';
 import type { WireLearningAttempt } from '../../types/learning';
-import type { Subject } from '../../types/subject';
+import type { ActiveContext } from '../../context/PreparationContext';
 
 /**
  * The two screens every lab on the shared runner has: its hub (`basePath`) and one experiment
@@ -31,22 +31,22 @@ export const LabHubPage: React.FC<{ lab: LabSpec }> = ({ lab }) => (
   <LabGate lab={lab} title={lab.name}>{(prep) => <Hub lab={lab} prep={prep} />}</LabGate>
 );
 
-const Hub: React.FC<{ lab: LabSpec; prep: Subject }> = ({ lab, prep }) => {
+const Hub: React.FC<{ lab: LabSpec; prep: ActiveContext }> = ({ lab, prep }) => {
   const [attempts, setAttempts] = useState<WireLearningAttempt[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let cancelled = false;
     setAttempts(null);
-    fetchLabAttempts(prep.id, lab.ids)
+    fetchLabAttempts(prep.ref, lab.ids)
       .then((rows) => { if (!cancelled) setAttempts(rows); })
       .catch((err) => { if (!cancelled) setError(apiErrorMessage(err, 'Your attempts did not load.')); });
     return () => { cancelled = true; };
-  }, [prep.id, lab.ids]);
+  }, [prep.ref, lab.ids]);
 
   /** Where a track's latest run is, from the server's rows. */
   const trackState = (track: Track) => {
-    const run = latestRun(attempts ?? [], prep.id, track, lab.ids);
-    const rows = runAttempts(attempts ?? [], { subjectId: prep.id, track, run }, lab.ids);
+    const run = latestRun(attempts ?? [], prep.ref, track, lab.ids);
+    const rows = runAttempts(attempts ?? [], { subjectId: prep.ref.id, context: prep.ref.kind, track, run }, lab.ids);
     if (Object.keys(rows).length === 0) return { run, started: false, stage: 0 };
     return { run, started: true, stage: stageOf(rows, { understood: true, ran: false }) };
   };

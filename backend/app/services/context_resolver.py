@@ -24,7 +24,7 @@ reference with `ContextRef.track(subject_id)` (None for no preparation).
 Domains become selectable in phase D.
 """
 from dataclasses import dataclass
-from typing import Literal, Optional
+from typing import Literal, Optional, Union
 
 from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
@@ -83,6 +83,16 @@ def resolve(db: Session, subject_id: Optional[int], learning_domain_id: Optional
             raise ResourceNotFoundException("Domain", learning_domain_id)
         return Context("domain", domain.id, name=domain.name, is_tombstoned=domain.deleted_at is not None)
     return None
+
+
+Scope = Union[int, ContextRef, None]
+
+
+def as_ref(scope: "Scope") -> Optional[ContextRef]:
+    """A scope given as a Track id (the older callers), a ContextRef, or None."""
+    if scope is None or isinstance(scope, ContextRef):
+        return scope
+    return ContextRef("track", int(scope))
 
 
 def require_writable(context: Optional[Context]) -> None:

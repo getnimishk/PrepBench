@@ -12,6 +12,7 @@ import {
   associateRoadmap, createRoadmap, deleteRoadmap, getRoadmapDeletePreview, getScopedRoadmaps, restoreRoadmap,
   retireRoadmap, startRoadmap, stopRoadmap, unassociateRoadmap,
 } from '../services/api';
+import { roadmapOwner, scopeParams, trackLinked } from '../services/scope';
 import { RoadmapSummary } from '../types/roadmap';
 import { RoadmapImportModal } from '../components/roadmap/RoadmapImportModal';
 import { formatPercentage } from '../components/roadmap/progressDisplay';
@@ -46,8 +47,20 @@ const hours = (h: number) => (Number.isInteger(h) ? `${h}h` : `${h.toFixed(1)}h`
  */
 export const RoadmapListPage: React.FC = () => {
   const navigate = useNavigate();
-  const { selected: preparation, refresh: refreshPreparations } = usePreparation();
-  const preparationId = preparation?.id ?? null;
+  // The picked context: a Track or a Domain (Domains spec §6.3). `preparationId` is its scope.
+  const { active, scope, refresh: refreshPreparations } = usePreparation();
+  const preparation = active ? { id: active.ref.id, name: active.name } : null;
+  const preparationId = scope;
+  const inDomain = active?.kind === 'domain';
+  // A roadmap is this context's own: a Track's by its association or one its Domain gives
+  // it (inherited, then active once started: `roadmapOwner`); a Domain's by its status here
+  // (the roadmap lists only Tracks).
+  const isMine = (r: RoadmapSummary) => (inDomain
+    ? ['active', 'available'].includes(r.status_here ?? '')
+    : preparation !== null && roadmapOwner(preparation.id, r) !== null);
+  // What Unlink would remove: a Track's own link, never one its Domain gives it (that is
+  // the Domain's to change, and the request would be a 404).
+  const canUnlink = (r: RoadmapSummary) => inDomain || (preparation !== null && trackLinked(preparation.id, r));
   const [roadmaps, setRoadmaps] = useState<RoadmapSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
@@ -124,7 +137,7 @@ export const RoadmapListPage: React.FC = () => {
         title: newTitle.trim(),
         // Omitted rather than sent as null when nothing is selected, so the
         // request is exactly what it was before preparations existed.
-        ...(preparation ? { subject_id: preparation.id } : {}),
+        ...scopeParams(preparationId),
       });
       setCreateOpen(false);
       setNewTitle('');
@@ -185,7 +198,7 @@ export const RoadmapListPage: React.FC = () => {
     if (preparationId == null) return;
     setActionError(null);
     try {
-      if (!(roadmap.associated_subject_ids ?? []).includes(preparationId)) {
+      if (!isMine(roadmap)) {
         await associateRoadmap(roadmap.id, preparationId);
       }
       await startRoadmap(roadmap.id, preparationId);
@@ -207,10 +220,10 @@ export const RoadmapListPage: React.FC = () => {
     setActionError(null);
     try {
       if (to === 'link') {
-        await associateRoadmap(roadmap.id, preparation.id);
-        await startRoadmap(roadmap.id, preparation.id);
+        await associateRoadmap(roadmap.id, preparationId!);
+        await startRoadmap(roadmap.id, preparationId!);
       } else {
-        await unassociateRoadmap(roadmap.id, preparation.id);
+        await unassociateRoadmap(roadmap.id, preparationId!);
       }
       setLinkChange(null);
       fetchRoadmaps();
@@ -221,10 +234,10 @@ export const RoadmapListPage: React.FC = () => {
     }
   };
 
-  const mine = preparation ? roadmaps.filter((r) => (r.associated_subject_ids ?? []).includes(preparation.id)) : [];
-  const unlinked = roadmaps.filter(isUnassociated);
+  const mine = preparation ? roadmaps.filter(isMine) : [];
+  const unlinked = roadmaps.filter((r) => isUnassociated(r) && !isMine(r));
   const visible = [...mine, ...unlinked];
-  const active = chooseRoadmap(roadmaps, preparation?.id ?? null);
+  const activeRoadmap = chooseRoadmap(roadmaps, preparationId);
 
   if (loading) return <LoadingState label="Loading your roadmaps…" />;
 
@@ -284,7 +297,7 @@ export const RoadmapListPage: React.FC = () => {
                 </IconButton>
               </Tooltip>
             )}
-            {!isUnlinked && preparation && (
+            {!isUnlinked && preparation && canUnlink(roadmap) && (
               <Tooltip title={`Unlink from ${preparation.name}`}>
                 <IconButton size="small" onClick={() => setLinkChange({ roadmap, to: 'unlink' })} aria-label={`Unlink ${roadmap.title} from ${preparation.name}`}>
                   <Unlink size={16} />
@@ -351,9 +364,9 @@ export const RoadmapListPage: React.FC = () => {
             <Button variant="contained" onClick={() => setImportOpen(true)}>+ Import Roadmap</Button>
             <Button variant="outlined" onClick={() => setCreateOpen(true)}>New roadmap</Button>
             <Button variant="outlined" component={RouterLink} to="/learn">Study Library →</Button>
-            {active && (
-              <Button variant="outlined" component={RouterLink} to={`/roadmaps/${active.roadmap.id}`}>
-                Active Syllabus ({active.roadmap.title}) →
+            {activeRoadmap && (
+              <Button variant="outlined" component={RouterLink} to={`/roadmaps/${activeRoadmap.roadmap.id}`}>
+                Active Syllabus ({activeRoadmap.roadmap.title}) →
               </Button>
             )}
           </>
@@ -429,7 +442,7 @@ export const RoadmapListPage: React.FC = () => {
               <Row
                 key={r.id}
                 title={r.title}
-                detail={`${isUnassociated(r) ? 'Not linked to a preparation' : `Belongs to ${preparation?.name ?? 'this preparation'}`}`
+                detail={`${isUnassociated(r) && r.status_here !== 'archived' && !isMine(r) ? 'Not linked to a preparation' : `Belongs to ${preparation?.name ?? 'this preparation'}`}`
                   + ` · ${r.progress.total_topics} topic${r.progress.total_topics === 1 ? '' : 's'}`
                   + (r.progress.completed_count + r.progress.in_progress_count > 0
                     ? ` · ${r.progress.completed_count} complete, ${r.progress.in_progress_count} in progress`

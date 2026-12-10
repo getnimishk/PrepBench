@@ -52,7 +52,7 @@ certification reads the guides its Domain pins (the learner puts it in a Domain 
 from code. Where this file still says "packs attach only to skills", read "a skill or a Domain; a certification reads
 its Domain's".
 
-**Domains (Learning Areas), approved 2026-12-08; phases A, B, C and D part 1 built; a Domain can't be picked yet.** The learner asked for Domains, a grouping of Tracks
+**Domains (Learning Areas), approved 2026-12-08; phases A to D built; phase E (the clean-up) waits for the go-ahead.** The learner asked for Domains, a grouping of Tracks
 (today's preparations) that is a learning context of its own. `docs/product/learning-areas-scope-and-roadmaps.md` §0 is the frozen
 decision register (decisions 1-22). `docs/product/domains-architecture-spec-v1.md` is the approved specification (Gates 2
 and 3): schema, migration and recovery, API, tests and phases A-E, one PR each. When Domains ship, its decision 6 replaces D1
@@ -123,9 +123,27 @@ deletes Domains, puts preparations in them and pins their guides, through `/lear
 preparation's. Leaving a Domain archives the roadmaps the preparation had only through it (Start here restores the same
 enrolment). Deleting reads `delete-preview`: with history of its own (enrolment, attempt, Say-it answer, chapter mark,
 change-log row) it becomes a read-only tombstone under "Deleted Domains", otherwise it is removed; its preparations
-become standalone with their history either way. A Domain is **not** selectable in the picker until part 2 (D1, D3-D5:
-picker, Domain Home and sidebar, Domain attempts and Say-it, Workspace and Evidence), which waits for the learner's
-go-ahead.
+become standalone with their history either way.
+
+**Phase D part 2 (2026-12-10): a Domain is a context of its own** (spec §12.5). The header picker lists Domains (each
+with its preparations beneath it); the choice is stored as `prepbench.selectedContext` (`t:<id>` / `d:<id>`).
+- `usePreparation()`: `selected` / `selectedId` stay the **Track** (null when a Domain is chosen). A screen that works in
+  either context reads `active` (name, kind, guides) and `scope` (a Track's id, `{kind: 'domain', id}`, or null) and
+  sends it through `services/scope.ts` (`scopeParams`: `subject_id` or `learning_domain_id`, never both). Never read
+  `selected` for "the context" on such a screen.
+- A Domain's work is its own rows (`learning_domain_id`): scenario attempts `d<id>:...` (a Track's `s<id>:...`), lab runs
+  `ab:d<id>:` / `kb:d<id>:` / `dbl:d<id>:`, Say-it answers, chapter marks. Id patterns are `(d?\d+)` anchored on their own
+  prefix, so `dbl:` is never a Domain. A Domain never sees its Tracks' rows, nor they its; a tombstone's rows are
+  readable and every write to it is a 409.
+- A roadmap is a Domain's own by `status_here` (`associated_subject_ids` lists Tracks only): `roadmapOwner`,
+  `chooseRoadmap`. A Track counts one its Domain gives it (`inherited`) as its own. `POST /roadmaps` and the import
+  take `learning_domain_id`.
+- Domain Home (`components/home/DomainHome.tsx`): its roadmaps, guides, practice, and each preparation as itself. No
+  percentage and no readiness across preparations, ever. Domain capabilities (`getDomainCapabilities`) never include a
+  certification. `/say-it` lists the Domain's saved answers; Insights and Agile Metrics are disabled in a Domain.
+- Workspace and Evidence show a Domain only its own rows, with a read-only Deleted Domains group.
+- Tests mocking `usePreparation` wrap the mock in `withActive()` (`src/test/activeContext.ts`), which derives `active`,
+  `scope` and capabilities from `selected`.
 
 **The learning journey (roadmap → topic → guide → practice → demonstration), 2026-10-28.** One rule names
 the next topic everywhere -- Home (skill tracks), the roadmap panel and phase rows, a finished topic's
