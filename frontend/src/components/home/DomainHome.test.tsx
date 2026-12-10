@@ -43,9 +43,9 @@ const DOMAIN = {
 
 const readiness = (state: string, mocks: number) => ({ state, mock_count: mocks, domains: [], weakest_domain: null }) as any;
 const ADF = { id: 6, name: 'ADF', kind: 'skill', question_count: 0, readiness: readiness('needs_evaluation', 0), learning_domain_id: 3 } as any;
-const DP203 = { id: 9, name: 'DP-203', kind: 'certification', question_count: 120, readiness: readiness('ready', 2), learning_domain_id: 3 } as any;
-const PSM = { id: 1, slug: 'psm-i', name: 'Scrum / PSM I', kind: 'certification', question_count: 709, readiness: readiness('not_ready', 7), learning_domain_id: 3 } as any;
-const EMPTY_CERT = { id: 11, name: 'New cert', kind: 'certification', question_count: 0, readiness: readiness('needs_evaluation', 0), learning_domain_id: 3 } as any;
+const DP203 = { id: 9, name: 'DP-203', kind: 'certification', question_count: 120, has_exam_profile: true, readiness: readiness('ready', 2), learning_domain_id: 3 } as any;
+const PSM = { id: 1, slug: 'psm-i', name: 'Scrum / PSM I', kind: 'certification', question_count: 709, has_exam_profile: true, readiness: readiness('not_ready', 7), learning_domain_id: 3 } as any;
+const EMPTY_CERT = { id: 11, name: 'New cert', kind: 'certification', question_count: 0, has_exam_profile: false, readiness: readiness('needs_evaluation', 0), learning_domain_id: 3 } as any;
 
 const show = (
   caps: SubjectCapabilityProfile = { ...UNASSIGNED_CAPABILITIES, scenarios: true, sayItAnswers: true, learningLabStatus: 'AVAILABLE' },
@@ -151,6 +151,14 @@ describe('a Domain’s Home', () => {
     const card = screen.getByRole('article', { name: 'New cert' });
     expect(within(card).getByText('No questions loaded')).toBeInTheDocument();
     expect(within(card).getByRole('button', { name: 'Question bank, opens New cert' })).toBeInTheDocument();
+    expect(within(card).queryByRole('button', { name: /Mock exam/ })).toBeNull();
+  });
+
+  it('offers no mock for a certification with questions but no exam profile', () => {
+    const noProfile = { ...DP203, id: 12, name: 'No profile', has_exam_profile: false };
+    show({ ...UNASSIGNED_CAPABILITIES }, [noProfile]);
+    const card = screen.getByRole('article', { name: 'No profile' });
+    expect(within(card).getByRole('button', { name: 'Question bank, opens No profile' })).toBeInTheDocument();
     expect(within(card).queryByRole('button', { name: /Mock exam/ })).toBeNull();
   });
 });

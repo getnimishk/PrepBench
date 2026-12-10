@@ -226,7 +226,9 @@ function practiceLinks(track: Subject): { label: string; path: string }[] {
   if (track.kind !== 'certification') return [];
   const caps = getSubjectCapabilities(track);
   return PRACTICE.filter(({ key }) => (
-    isNavKeySupported(key, caps, track, 'track') && (key !== 'exam' || track.question_count > 0)
+    isNavKeySupported(key, caps, track, 'track')
+    // A mock needs questions and an exam profile, or Exam Setup only says there is none.
+    && (key !== 'exam' || (track.question_count > 0 && track.has_exam_profile))
   ));
 }
 
