@@ -64,6 +64,7 @@ const INDEX: SourceRow[] = Array.from({ length: 5000 }, (_, i) => ({
 vi.mock('../../services/lakehouse/sourceIndex', () => ({ loadSourceIndex: vi.fn(async () => INDEX) }));
 
 const mockPreparation = vi.fn();
+import { trackContext } from '../../test/activeContext';
 vi.mock('../../context/PreparationContext', () => ({ usePreparation: () => mockPreparation() }));
 
 import * as api from '../../services/api';
@@ -95,7 +96,7 @@ beforeEach(() => {
   store.length = 0;
   vi.mocked(api.startLearningAttempt).mockClear();
   vi.mocked(api.patchLearningAttempt).mockClear();
-  mockPreparation.mockReturnValue({ selected: ADF, selectedId: 6, loading: false });
+  mockPreparation.mockReturnValue({ ...trackContext(ADF), loading: false });
 });
 
 describe('the eight-stage loop', () => {
@@ -279,7 +280,7 @@ describe('state comes back from the server', () => {
 
 describe('who it is for, and what it claims', () => {
   it('asks for a preparation when none is chosen, and picks none', async () => {
-    mockPreparation.mockReturnValue({ selected: null, selectedId: null, loading: false });
+    mockPreparation.mockReturnValue({ ...trackContext(null), loading: false });
     renderAt('/lab/adf/watermark');
     expect(await screen.findByText(/Pick one from the header first/)).toBeInTheDocument();
     expect(api.getLakehousePack).not.toHaveBeenCalledWith('anything');
@@ -287,7 +288,7 @@ describe('who it is for, and what it claims', () => {
   });
 
   it('does not open for a preparation without the ADF guide, by its address or otherwise', async () => {
-    mockPreparation.mockReturnValue({ selected: PSM, selectedId: 1, loading: false });
+    mockPreparation.mockReturnValue({ ...trackContext(PSM), loading: false });
     renderAt('/lab/adf/watermark');
     expect(await screen.findByText(/has no Azure Data Factory guide attached/)).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Predict' })).not.toBeInTheDocument();

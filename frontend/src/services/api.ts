@@ -2,6 +2,8 @@
 // Licensed under the PolyForm Noncommercial License 1.0.0 (see LICENSE).
 // Commercial use requires a separate licence from the copyright holder.
 
+import { scopeParams, type ContextRef, type Scope } from './scope';
+export { scopeParams, type ContextRef, type Scope } from './scope';
 import axios from 'axios';
 import { connection } from './connection';
 import { isUnreachable } from './apiError';
@@ -668,15 +670,19 @@ export const getInterviewQuestions = async (params?: {
   category?: string;
   keyword?: string;
   subject_id?: number;
+  /** A Domain's own answers (its Say-it list). Never with subject_id. */
+  learning_domain_id?: number;
   source_ref?: string;
 }) => {
   const res = await api.get<{ items: InterviewQuestion[]; total: number; skip: number; limit: number }>(`/interview-questions`, { params });
   return res.data;
 };
 
+// ---- contexts: a Track, a Domain, or none (Domains spec §5) -- see ./scope ----
+
 // ---- learning attempts: the Chart Sandbox's evidence ----
 
-export const getLearningAttempts = async (params?: { subject_id?: number; concept_id?: string }) => {
+export const getLearningAttempts = async (params?: { subject_id?: number; learning_domain_id?: number; concept_id?: string }) => {
   const res = await api.get<WireLearningAttempt[]>('/learning/attempts', params ? { params } : undefined);
   return res.data;
 };
@@ -686,6 +692,8 @@ export const startLearningAttempt = async (body: {
   attempt_uid: string; challenge_id: string; concept_id: string;
   scenario_fingerprint: string; mode: string; started_at?: string; hint_count: number;
   subject_id?: number;
+  /** A Domain's attempt instead (Domains spec §6.9). Never both. */
+  learning_domain_id?: number;
 }) => {
   const res = await api.post<WireLearningAttempt>('/learning/attempts', body);
   return res.data;
@@ -699,28 +707,28 @@ export const startLearningAttempt = async (body: {
  * another preparation's attempt as not found.
  */
 export const patchLearningAttempt = async (
-  attemptUid: string, body: Record<string, unknown>, subjectId: number | null,
+  attemptUid: string, body: Record<string, unknown>, subjectId: Scope,
 ) => {
   const res = await api.patch<WireLearningAttempt>(
     `/learning/attempts/${encodeURIComponent(attemptUid)}`, body,
-    subjectId === null ? undefined : { params: { subject_id: subjectId } },
+    subjectId === null ? undefined : { params: scopeParams(subjectId) },
   );
   return res.data;
 };
 
 // ---- workspace and evidence: read models over the rows above and others ----
 
-const portfolioScope = (subjectId: number | null) =>
-  subjectId === null ? undefined : { params: { subject_id: subjectId } };
+const portfolioScope = (subjectId: Scope) =>
+  subjectId === null ? undefined : { params: scopeParams(subjectId) };
 
 /** The learner's own work in one scope. null asks for work that belongs to no preparation, never all. */
-export const getWorkspace = async (subjectId: number | null) => {
+export const getWorkspace = async (subjectId: Scope) => {
   const res = await api.get<WorkspaceResponse>('/workspace', portfolioScope(subjectId));
   return res.data;
 };
 
 /** What the record shows was demonstrated in one scope. null: work that belongs to no preparation. */
-export const getEvidence = async (subjectId: number | null) => {
+export const getEvidence = async (subjectId: Scope) => {
   const res = await api.get<EvidenceResponse>('/evidence', portfolioScope(subjectId));
   return res.data;
 };
@@ -765,9 +773,9 @@ export const getInterviewSessionReport = async (id: number, subjectId: number | 
 /** The scope is required: the preparation asking reaches the shared library and its own
  *  questions; null (no preparation) reaches the shared library only. Another preparation's
  *  question is a 404, like an unknown id. */
-const questionScope = (subjectId: number | null) => (subjectId == null ? undefined : { subject_id: subjectId });
+const questionScope = (subjectId: Scope) => (subjectId == null ? undefined : scopeParams(subjectId));
 
-export const getInterviewQuestion = async (id: number, subjectId: number | null) => {
+export const getInterviewQuestion = async (id: number, subjectId: Scope) => {
   const res = await api.get<InterviewQuestion>(`/interview-questions/${id}`, { params: questionScope(subjectId) });
   return res.data;
 };
@@ -821,11 +829,11 @@ export const getRoadmaps = async (includeArchived = false) => {
  * preparation's own, plus those that belong to no preparation. With none chosen, only
  * the unassigned ones -- never another preparation's.
  */
-export const getScopedRoadmaps = async (subjectId: number | null, includeArchived = false, includeRetired = false) => {
+export const getScopedRoadmaps = async (subjectId: Scope, includeArchived = false, includeRetired = false) => {
   // With a preparation the server already answers with its own and those associated
   // with no preparation, each with `status_here` (Domains spec §6.2). Retired ones
   // (hidden, read-only, kept) only when asked for.
-  const params = subjectId === null ? { unassigned: true } : { subject_id: subjectId };
+  const params = subjectId === null ? { unassigned: true } : scopeParams(subjectId);
   return (await api.get<RoadmapSummary[]>('/roadmaps', {
     params: { include_archived: includeArchived, ...(includeRetired ? { include_retired: true } : {}), ...params },
   })).data;
@@ -837,8 +845,7 @@ export const getScopedRoadmaps = async (subjectId: number | null, includeArchive
  * function that touches them takes the preparation as a required argument: null
  * means "no preparation" (a definition only), never "any".
  */
-const scope = (subjectId: number | null): Record<string, number> =>
-  (subjectId === null ? {} : { subject_id: subjectId });
+const scope = (subjectId: Scope): Record<string, number> => scopeParams(subjectId);
 
 /**
  * Retired topics (Domains spec §6.6) are out of progress, schedules and "next topic"
@@ -869,7 +876,7 @@ export const previewTitleRepair = async (roadmapId: number, file: File) => {
 };
 
 /** Rename exactly the previewed topics; only titles change. Refused if the plan changed since the preview. */
-export const applyTitleRepair = async (roadmapId: number, file: File, topicIds: number[], subjectId: number | null) => {
+export const applyTitleRepair = async (roadmapId: number, file: File, topicIds: number[], subjectId: Scope) => {
   const res = await api.post<TopicTitleRepairResult>(
     `/roadmaps/${roadmapId}/title-repair/apply`,
     workbookForm(file, { topic_ids: topicIds.join(',') }),
@@ -886,7 +893,7 @@ export const previewCourseLessons = async (roadmapId: number, lessons: CourseLes
 
 /** Relabel the confirmed matches as course lessons; each is checked again, only their source changes. */
 export const applyCourseLessons = async (
-  roadmapId: number, lessons: CourseLesson[], sectionIds: number[], subjectId: number | null,
+  roadmapId: number, lessons: CourseLesson[], sectionIds: number[], subjectId: Scope,
 ) => {
   const res = await api.post<CourseLessonRelabelResult>(`/roadmaps/${roadmapId}/guide/course-lessons/apply`, {
     lessons, section_ids: sectionIds,
@@ -895,15 +902,15 @@ export const applyCourseLessons = async (
 };
 
 /** The roadmap as one preparation sees it: its progress, schedule and `status_here`. */
-export const getRoadmap = async (roadmapId: number, subjectId: number | null) => {
+export const getRoadmap = async (roadmapId: number, subjectId: Scope) => {
   const res = await api.get<RoadmapDetail>(`/roadmaps/${roadmapId}`, { params: scope(subjectId) });
   return withRetiredApart(res.data);
 };
 
 /** One preparation's reference sheets, for the Study Library -- one request, no rows. */
-export const getReferenceSheets = async (subjectId: number) => {
+export const getReferenceSheets = async (subjectId: number | ContextRef) => {
   const res = await api.get<ReferenceSheet[]>(`/roadmaps/reference-sheets`, {
-    params: { subject_id: subjectId },
+    params: scopeParams(subjectId),
   });
   return res.data;
 };
@@ -913,7 +920,7 @@ export const updateRoadmapResource = async (
   roadmapId: number,
   resourceId: number,
   purpose: RoadmapResourcePurpose,
-  subjectId: number | null,
+  subjectId: Scope,
 ) => {
   const res = await api.patch<RoadmapResource>(`/roadmaps/${roadmapId}/resources/${resourceId}`, { purpose }, {
     params: scope(subjectId),
@@ -927,7 +934,7 @@ export const createRoadmap = async (data: RoadmapCreateRequest) => {
 };
 
 /** The definition's title and description, for everyone using it. */
-export const updateRoadmap = async (roadmapId: number, data: RoadmapUpdateRequest, subjectId: number | null) => {
+export const updateRoadmap = async (roadmapId: number, data: RoadmapUpdateRequest, subjectId: Scope) => {
   const res = await api.put<RoadmapDetail>(`/roadmaps/${roadmapId}`, data, { params: scope(subjectId) });
   return withRetiredApart(res.data);
 };
@@ -937,32 +944,32 @@ export const getRoadmapDeletePreview = async (roadmapId: number) =>
   (await api.get<CurriculumDeletePreview>(`/roadmaps/${roadmapId}/delete-preview`)).data;
 
 /** Delete the roadmap. With work on it anywhere, only with its name typed (409 otherwise). */
-export const deleteRoadmap = async (roadmapId: number, subjectId: number | null, confirmName?: string) => {
+export const deleteRoadmap = async (roadmapId: number, subjectId: Scope, confirmName?: string) => {
   await api.delete(`/roadmaps/${roadmapId}`, {
     params: { ...scope(subjectId), ...(confirmName ? { confirm_name: confirmName } : {}) },
   });
 };
 
 /** Hide the roadmap from every active view, read-only, keeping all its work. */
-export const retireRoadmap = async (roadmapId: number, subjectId: number | null) =>
+export const retireRoadmap = async (roadmapId: number, subjectId: Scope) =>
   withRetiredApart((await api.post<RoadmapDetail>(`/roadmaps/${roadmapId}/retire`, undefined, {
     params: scope(subjectId),
   })).data);
 
 /** Bring a retired roadmap back with everything it had. */
-export const restoreRoadmap = async (roadmapId: number, subjectId: number | null) =>
+export const restoreRoadmap = async (roadmapId: number, subjectId: Scope) =>
   withRetiredApart((await api.post<RoadmapDetail>(`/roadmaps/${roadmapId}/restore`, undefined, {
     params: scope(subjectId),
   })).data);
 
 /** Take a topic out of progress, schedules and "next topic" everywhere, keeping its work. */
-export const retireRoadmapTopic = async (roadmapId: number, topicId: number, subjectId: number | null) =>
+export const retireRoadmapTopic = async (roadmapId: number, topicId: number, subjectId: Scope) =>
   (await api.post<RoadmapTopic>(`/roadmaps/${roadmapId}/topics/${topicId}/retire`, undefined, {
     params: scope(subjectId),
   })).data;
 
 /** Bring a retired topic back with everything it had. */
-export const restoreRoadmapTopic = async (roadmapId: number, topicId: number, subjectId: number | null) =>
+export const restoreRoadmapTopic = async (roadmapId: number, topicId: number, subjectId: Scope) =>
   (await api.post<RoadmapTopic>(`/roadmaps/${roadmapId}/topics/${topicId}/restore`, undefined, {
     params: scope(subjectId),
   })).data;
@@ -970,36 +977,36 @@ export const restoreRoadmapTopic = async (roadmapId: number, topicId: number, su
 // ---- associations and enrolments (Domains, phase B) ----
 
 /** Make the roadmap available in a preparation. */
-export const associateRoadmap = async (roadmapId: number, subjectId: number) =>
+export const associateRoadmap = async (roadmapId: number, subjectId: Scope) =>
   (await api.post<RoadmapAssociation>(`/roadmaps/${roadmapId}/associations`, undefined, {
     params: scope(subjectId),
   })).data;
 
 /** Take it out of a preparation's list. Refused while the preparation has an enrolment on it. */
-export const unassociateRoadmap = async (roadmapId: number, subjectId: number) => {
+export const unassociateRoadmap = async (roadmapId: number, subjectId: Scope) => {
   await api.delete(`/roadmaps/${roadmapId}/associations`, { params: scope(subjectId) });
 };
 
 /** Start here: a new enrolment, or the archived one restored with everything it had. */
-export const startRoadmap = async (roadmapId: number, subjectId: number) =>
+export const startRoadmap = async (roadmapId: number, subjectId: Scope) =>
   (await api.post<RoadmapEnrolment>(`/roadmaps/${roadmapId}/enrolments`, undefined, {
     params: scope(subjectId),
   })).data;
 
 /** Stop (archive) a preparation's enrolment. Nothing on it is deleted. */
-export const stopRoadmap = async (roadmapId: number, enrolmentId: number, subjectId: number | null) =>
+export const stopRoadmap = async (roadmapId: number, enrolmentId: number, subjectId: Scope) =>
   (await api.delete<RoadmapEnrolment>(`/roadmaps/${roadmapId}/enrolments/${enrolmentId}`, {
     params: scope(subjectId),
   })).data;
 
 export const setRoadmapPlanDates = async (
-  roadmapId: number, enrolmentId: number, dates: RoadmapPlanDates, subjectId: number | null,
+  roadmapId: number, enrolmentId: number, dates: RoadmapPlanDates, subjectId: Scope,
 ) => (await api.put<RoadmapEnrolment>(`/roadmaps/${roadmapId}/enrolments/${enrolmentId}/plan-dates`, dates, {
   params: scope(subjectId),
 })).data;
 
 /** One enrolment's schedule. */
-export const getRoadmapSchedule = async (roadmapId: number, enrolmentId: number, subjectId: number | null) => {
+export const getRoadmapSchedule = async (roadmapId: number, enrolmentId: number, subjectId: Scope) => {
   const res = await api.get<RoadmapSchedule>(`/roadmaps/${roadmapId}/enrolments/${enrolmentId}/schedule`, {
     params: scope(subjectId),
   });
@@ -1016,7 +1023,7 @@ export const getRoadmapSchedule = async (roadmapId: number, enrolmentId: number,
 export const getDraftRoadmapSchedule = async (
   roadmapId: number,
   enrolmentId: number,
-  subjectId: number | null,
+  subjectId: Scope,
   draft: { start_date: string | null; weekly_hours_budget: number | null },
 ) => {
   const params: Record<string, string | number | boolean> = { draft: true, ...scope(subjectId) };
@@ -1028,7 +1035,7 @@ export const getDraftRoadmapSchedule = async (
 
 /** Title and phases (the definition), and on `plan.enrolment_id` the start date and
  *  budget, in one write, or none of it. */
-export const saveRoadmapPlan = async (roadmapId: number, plan: RoadmapPlanRequest, subjectId: number | null) => {
+export const saveRoadmapPlan = async (roadmapId: number, plan: RoadmapPlanRequest, subjectId: Scope) => {
   const res = await api.put<RoadmapDetail>(`/roadmaps/${roadmapId}/plan`, plan, { params: scope(subjectId) });
   return withRetiredApart(res.data);
 };
@@ -1041,7 +1048,7 @@ const enrolmentTopic = (roadmapId: number, enrolmentId: number, topicId: number)
 
 /** Every demonstration of a topic in this enrolment, newest first. */
 export const getTopicDemonstrations = async (
-  roadmapId: number, enrolmentId: number, topicId: number, subjectId: number | null,
+  roadmapId: number, enrolmentId: number, topicId: number, subjectId: Scope,
 ) => {
   const res = await api.get<TopicDemonstration[]>(`${enrolmentTopic(roadmapId, enrolmentId, topicId)}/demonstrations`, {
     params: scope(subjectId),
@@ -1060,7 +1067,7 @@ export const demonstrateTopic = async (
   topicId: number,
   responseText: string,
   selfGrade: DemonstrationGrade,
-  subjectId: number | null,
+  subjectId: Scope,
 ) => {
   const res = await api.post<TopicDemonstrationResult>(
     `${enrolmentTopic(roadmapId, enrolmentId, topicId)}/demonstrations`,
@@ -1075,7 +1082,7 @@ export const demonstrateTopic = async (
 // risk clobbering evidence_notes.
 /** One enrolment's progress on a topic. Completion comes only from a demonstration. */
 export const updateTopicProgress = async (
-  roadmapId: number, enrolmentId: number, topicId: number, data: TopicProgressUpdateRequest, subjectId: number | null,
+  roadmapId: number, enrolmentId: number, topicId: number, data: TopicProgressUpdateRequest, subjectId: Scope,
 ) => (await api.patch<RoadmapTopic>(enrolmentTopic(roadmapId, enrolmentId, topicId), data, {
   params: scope(subjectId),
 })).data;
@@ -1084,45 +1091,45 @@ const guideBase = (roadmapId: number, topicId: number) =>
   `/roadmaps/${roadmapId}/topics/${topicId}/guide`;
 
 /** The topic's guide as one preparation sees it: shared sections, its private ones, its reads. */
-export const getTopicGuide = async (roadmapId: number, topicId: number, subjectId: number | null) =>
+export const getTopicGuide = async (roadmapId: number, topicId: number, subjectId: Scope) =>
   (await api.get<TopicGuide>(guideBase(roadmapId, topicId), { params: scope(subjectId) })).data;
 
 /** Ask the configured AI to draft sections. Never throws for "no AI" or an
  *  unusable answer -- those come back as a status, with nothing saved. The AI
  *  call can take a while, so the timeout is generous. */
-export const draftTopicGuide = async (roadmapId: number, topicId: number, subjectId: number | null) =>
+export const draftTopicGuide = async (roadmapId: number, topicId: number, subjectId: Scope) =>
   (await api.post<TopicGuideDraftResult>(`${guideBase(roadmapId, topicId)}/draft`, undefined, {
     timeout: 120000, params: scope(subjectId),
   })).data;
 
 export const addTopicGuideSection = async (
-  roadmapId: number, topicId: number, data: TopicGuideSectionWrite, subjectId: number | null,
+  roadmapId: number, topicId: number, data: TopicGuideSectionWrite, subjectId: Scope,
 ) => (await api.post<TopicGuideSection>(`${guideBase(roadmapId, topicId)}/sections`, data, {
   params: scope(subjectId),
 })).data;
 
 export const updateTopicGuideSection = async (
-  roadmapId: number, topicId: number, sectionId: number, data: TopicGuideSectionWrite, subjectId: number | null,
+  roadmapId: number, topicId: number, sectionId: number, data: TopicGuideSectionWrite, subjectId: Scope,
 ) => (await api.put<TopicGuideSection>(`${guideBase(roadmapId, topicId)}/sections/${sectionId}`, data, {
   params: scope(subjectId),
 })).data;
 
 export const deleteTopicGuideSection = async (
-  roadmapId: number, topicId: number, sectionId: number, subjectId: number | null,
+  roadmapId: number, topicId: number, sectionId: number, subjectId: Scope,
 ) => {
   await api.delete(`${guideBase(roadmapId, topicId)}/sections/${sectionId}`, { params: scope(subjectId) });
 };
 
 /** Share a private section: it becomes the definition's, seen by every preparation. */
 export const shareTopicGuideSection = async (
-  roadmapId: number, topicId: number, sectionId: number, subjectId: number | null,
+  roadmapId: number, topicId: number, sectionId: number, subjectId: Scope,
 ) => (await api.post<TopicGuideSection>(`${guideBase(roadmapId, topicId)}/sections/${sectionId}/share`, undefined, {
   params: scope(subjectId),
 })).data;
 
 /** Mark a section read (or not) in one enrolment. */
 export const setTopicGuideSectionRead = async (
-  roadmapId: number, enrolmentId: number, sectionId: number, read: boolean, subjectId: number | null,
+  roadmapId: number, enrolmentId: number, sectionId: number, read: boolean, subjectId: Scope,
 ) => (await api.put<TopicGuideSection>(
   `/roadmaps/${roadmapId}/enrolments/${enrolmentId}/sections/${sectionId}/read`, undefined,
   { params: { read, ...scope(subjectId) } },
@@ -1133,7 +1140,7 @@ export const updateRoadmapTopic = async (
   roadmapId: number,
   topicId: number,
   data: RoadmapTopicUpdateRequest,
-  subjectId: number | null,
+  subjectId: Scope,
 ) => {
   const res = await api.patch<RoadmapTopic>(`/roadmaps/${roadmapId}/topics/${topicId}`, data, {
     params: scope(subjectId),
@@ -1312,27 +1319,27 @@ export const getPackFollowers = async (learningDomainId: number, packId: string)
 };
 
 /** The chapters one preparation marked read in one pack version. None chosen: none. */
-export const getChapterReads = async (subjectId: number | null, packId: string, packVersion: number) => {
+export const getChapterReads = async (subjectId: Scope, packId: string, packVersion: number) => {
   if (subjectId === null) return [] as ChapterRead[];
   const res = await api.get<ChapterRead[]>('/chapter-reads', {
-    params: { subject_id: subjectId, pack_id: packId, pack_version: packVersion },
+    params: { ...scopeParams(subjectId), pack_id: packId, pack_version: packVersion },
   });
   return res.data;
 };
 
 /** Mark a chapter read here, in the version this preparation reads. A mark is
  *  activity, never evidence: it changes no topic's status. */
-export const markChapterRead = async (subjectId: number, packId: string, packVersion: number, chapterId: string) => {
+export const markChapterRead = async (subjectId: number | ContextRef, packId: string, packVersion: number, chapterId: string) => {
   const res = await api.put<ChapterRead>('/chapter-reads', {
-    subject_id: subjectId, pack_id: packId, pack_version: packVersion, chapter_id: chapterId,
+    ...scopeParams(subjectId), pack_id: packId, pack_version: packVersion, chapter_id: chapterId,
   });
   return res.data;
 };
 
 /** Undo a chapter mark. */
-export const unmarkChapterRead = async (subjectId: number, packId: string, packVersion: number, chapterId: string) => {
+export const unmarkChapterRead = async (subjectId: number | ContextRef, packId: string, packVersion: number, chapterId: string) => {
   await api.delete('/chapter-reads', {
-    data: { subject_id: subjectId, pack_id: packId, pack_version: packVersion, chapter_id: chapterId },
+    data: { ...scopeParams(subjectId), pack_id: packId, pack_version: packVersion, chapter_id: chapterId },
   });
 };
 

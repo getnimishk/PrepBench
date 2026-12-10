@@ -188,8 +188,8 @@ def _evidence(sid: int | None) -> dict:
 
 def test_a_new_preparation_has_an_empty_workspace_and_no_evidence():
     sid = _preparation("Brand new")["id"]
-    assert _workspace(sid) == {"subject_id": sid, "items": []}
-    assert _evidence(sid) == {"subject_id": sid, "items": [],
+    assert _workspace(sid) == {"subject_id": sid, "learning_domain_id": None, "items": []}
+    assert _evidence(sid) == {"subject_id": sid, "learning_domain_id": None, "items": [],
                               "counts": {"activity": 0, "completed": 0, "demonstrated": 0, "evidenced": 0}}
 
 

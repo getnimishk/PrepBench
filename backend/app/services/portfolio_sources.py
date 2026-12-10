@@ -31,19 +31,25 @@ from app.models.interview_question import InterviewQuestion
 from app.models.learning_attempt import LearningAttempt
 from app.models.roadmap import Roadmap, RoadmapAssociation, RoadmapEnrolment
 from app.models.subject import Subject
-from app.services.context_resolver import ContextRef, owned_by, owner_of
+from app.services.context_resolver import ContextRef, Scope, as_ref, owned_by, owner_of
 
 # ---- ownership --------------------------------------------------------------------------------
 
 
-def roadmaps_associated_with(db: Session, subject_id: Optional[int]) -> List[int]:
+def roadmaps_associated_with(db: Session, subject_id: Scope) -> List[int]:
     """The roadmaps whose shared material (sections everyone using the roadmap sees)
     belongs to a scope: with a preparation, those associated with it or with its
     Domain, archived here or not; with none, those associated with no context
     (Domains spec §4, M-3). A roadmap two preparations use is in both."""
-    if subject_id is None:
+    ref = as_ref(subject_id)
+    if ref is None:
         held = {rid for (rid,) in db.query(RoadmapAssociation.roadmap_id).distinct()}
         return [rid for (rid,) in db.query(Roadmap.id) if rid not in held]
+    if ref.kind == "domain":
+        # A Domain's own associations only: never its Tracks' (Domains spec §6.11).
+        return [rid for (rid,) in db.query(RoadmapAssociation.roadmap_id).filter(
+            owned_by(RoadmapAssociation, ref)).distinct()]
+    subject_id = ref.id
     subject = db.get(Subject, subject_id)
     contexts = [owned_by(RoadmapAssociation, ContextRef.track(subject_id))]
     if subject is not None and subject.learning_domain_id is not None:
@@ -51,23 +57,30 @@ def roadmaps_associated_with(db: Session, subject_id: Optional[int]) -> List[int
     return [rid for (rid,) in db.query(RoadmapAssociation.roadmap_id).filter(or_(*contexts)).distinct()]
 
 
-def enrolments_owned_by(db: Session, subject_id: Optional[int]) -> List[int]:
+def enrolments_owned_by(db: Session, subject_id: Scope) -> List[int]:
     """A scope's roadmap enrolments, active and archived: what its progress, notes,
     reads, private sections and demonstrations hang off. None: no enrolment (each
     one belongs to a context)."""
-    if subject_id is None:
+    ref = as_ref(subject_id)
+    if ref is None:
         return []
-    return [
-        eid for (eid,) in db.query(RoadmapEnrolment.id).filter(
-            owned_by(RoadmapEnrolment, ContextRef.track(subject_id))
-        )
-    ]
+    return [eid for (eid,) in db.query(RoadmapEnrolment.id).filter(owned_by(RoadmapEnrolment, ref))]
 
 
-def question_owned_by(subject_id: Optional[int]):
+def question_owned_by(subject_id: Scope):
     """An interview question's preparation -- the only owner a recording has. None: the
     shared library, no Track and no Domain (Domains spec §5)."""
-    return owned_by(InterviewQuestion, ContextRef.track(subject_id))
+    return owned_by(InterviewQuestion, as_ref(subject_id))
+
+
+def context_segment(row) -> str:
+    """The context part of an id built from a row: the Track's id, or d<id> for a
+    Domain's (the labs' own convention, Domains spec §6.9)."""
+    if row.subject_id is not None:
+        return str(row.subject_id)
+    if row.learning_domain_id is not None:
+        return f"d{row.learning_domain_id}"
+    return "None"
 
 
 # ---- reading a learning attempt ----------------------------------------------------------------
@@ -75,9 +88,9 @@ def question_owned_by(subject_id: Optional[int]):
 # The labs on the shared experiment runner, each with its own attempt ids (frontend services/adfLab/attempts.ts
 # LabIds): the ADF Behaviour Lab (`ab:`, `adf.lab.`), the Kafka Lab (`kb:`, `kafka.lab.`) and the Databricks Lab
 # (`dbl:`, `databricks.lab.`).
-ADF_LAB = re.compile(r"^ab:(\d+):([a-z][a-z.-]*):r(\d+):([a-z]+)$")
-KAFKA_LAB = re.compile(r"^kb:(\d+):([a-z][a-z.-]*):r(\d+):([a-z]+)$")
-DATABRICKS_LAB = re.compile(r"^dbl:(\d+):([a-z][a-z.-]*):r(\d+):([a-z]+)$")
+ADF_LAB = re.compile(r"^ab:(d?\d+):([a-z][a-z.-]*):r(\d+):([a-z]+)$")
+KAFKA_LAB = re.compile(r"^kb:(d?\d+):([a-z][a-z.-]*):r(\d+):([a-z]+)$")
+DATABRICKS_LAB = re.compile(r"^dbl:(d?\d+):([a-z][a-z.-]*):r(\d+):([a-z]+)$")
 _LABS = (
     ("adf", "adf.lab.", ADF_LAB, "/lab/adf"),
     ("kafka", "kafka.lab.", KAFKA_LAB, "/lab/kafka"),
@@ -86,7 +99,7 @@ _LABS = (
 SCENARIO_CHECK = re.compile(r"^([a-z0-9][a-z0-9_-]*)/([^/]+)/check/(\d+)$")
 SCENARIO_LENS = re.compile(r"^([a-z0-9][a-z0-9_-]*)/([^/]+)/lens/([a-z-]+)$")
 PACK_VERSION = re.compile(r"pack_version=(\d+)")
-UID_PACK_VERSION = re.compile(r"^s\d+:[a-z0-9_-]+@(\d+):")
+UID_PACK_VERSION = re.compile(r"^[sd]\d+:[a-z0-9_-]+@(\d+):")
 
 
 @dataclass(frozen=True)

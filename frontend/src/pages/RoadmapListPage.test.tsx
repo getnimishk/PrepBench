@@ -24,6 +24,7 @@ const mockDeletePreview = vi.fn();
 const mockRetire = vi.fn();
 const mockRestoreRetired = vi.fn();
 
+import { withActive } from '../test/activeContext';
 vi.mock('../services/api', () => ({
   getScopedRoadmaps: (...args: any[]) => mockGetRoadmaps(...args),
   createRoadmap: (...args: any[]) => mockCreateRoadmap(...args),
@@ -38,7 +39,7 @@ vi.mock('../services/api', () => ({
 }));
 
 vi.mock('../context/PreparationContext', () => ({
-  usePreparation: () => mockPreparation(),
+  usePreparation: () => withActive(mockPreparation()),
 }));
 
 vi.mock('../components/roadmap/RoadmapImportModal', () => ({

@@ -467,6 +467,37 @@ describe('Phase 3 — Unified Home & Certification Readiness Integration', () =>
     expect(mockSelect).toHaveBeenCalledWith(6);
   });
 
+  it('gives a chosen Domain its own Home, never the unassigned view or a Track’s (Domains spec §7)', async () => {
+    const ctx = mockContext as MockPrepContext & Record<string, unknown>;
+    const selectContext = vi.fn();
+    Object.assign(ctx, {
+      selectedId: null, selected: null, capabilities: UNASSIGNED_CAPABILITIES, selectContext,
+      domain: {
+        id: 3, name: 'Azure Data Engineering', description: null, display_order: 0, created_at: '2026-12-01T00:00:00',
+        deleted_at: null, tracks: [], pack_count: 0, roadmap_count: 0, content_packs: [], saved_answer_count: 0,
+      },
+    });
+    mockGetSubjects.mockResolvedValue(ALL_SUBJECTS.map((s) => (s.id === 6 ? { ...s, learning_domain_id: 3 } : s)));
+    try {
+      renderHomePage();
+      expect(await screen.findByRole('heading', { name: 'Azure Data Engineering', level: 1 })).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'Choose Your Focus Area' })).toBeNull();
+      const tracks = screen.getByRole('region', { name: 'Each as itself' });
+      expect(within(tracks).getByRole('heading', { name: 'Azure Data Factory', level: 3 })).toBeInTheDocument();
+      expect(within(tracks).queryByRole('heading', { name: 'Professional Scrum Master I' })).toBeNull();
+      // Its own roadmaps are asked for as the Domain; no Track's figures are read for it.
+      await waitFor(() => expect(mockGetRoadmaps).toHaveBeenCalledWith({ kind: 'domain', id: 3 }));
+      expect(mockGetFocusTopics).not.toHaveBeenCalled();
+      expect(mockGetEvidence).not.toHaveBeenCalled();
+
+      fireEvent.click(within(tracks).getByRole('button', { name: 'Open Azure Data Factory' }));
+      expect(selectContext).toHaveBeenCalledWith({ kind: 'track', id: 6 });
+    } finally {
+      delete ctx.domain;
+      delete ctx.selectContext;
+    }
+  });
+
   it('waits for a loading preparation provider instead of showing PSM I (Phase 8)', async () => {
     // Nothing stored, the provider still loading, Home's own subjects already read:
     // this used to fall through to the first certification and render PSM I.

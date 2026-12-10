@@ -6,6 +6,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link as RouterLink, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Alert, Box, Button, Link, TextField, Typography } from '@mui/material';
 import { demonstrateTopic, getQuestions, getRoadmap, getTopicDemonstrations } from '../services/api';
+import { roadmapOwner } from '../services/scope';
 import { apiErrorMessage, loadFailed } from '../services/apiError';
 import { usePreparation } from '../context/PreparationContext';
 import type { DemonstrationGrade, RoadmapDetail, RoadmapTopicStatus, TopicDemonstration } from '../types/roadmap';
@@ -82,7 +83,7 @@ export const TopicDemonstratePage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const fromStudyLibrary = (location.state as { from?: string } | null)?.from === '/learn'
     || searchParams.get('from') === 'learn';
-  const { preparations, selectedId } = usePreparation();
+  const { preparations, scope } = usePreparation();
 
   const [roadmap, setRoadmap] = useState<RoadmapDetail | null>(null);
   const [history, setHistory] = useState<TopicDemonstration[]>([]);
@@ -98,16 +99,16 @@ export const TopicDemonstratePage: React.FC = () => {
   useEffect(() => {
     setLoadError(null);
     // As the picked preparation sees it: a demonstration is recorded in its enrolment.
-    getRoadmap(rid, selectedId)
+    getRoadmap(rid, scope)
       .then(async (detail) => {
         const demos = detail.enrolment_id != null
-          ? await getTopicDemonstrations(rid, detail.enrolment_id, tid, selectedId).catch(() => [] as TopicDemonstration[])
+          ? await getTopicDemonstrations(rid, detail.enrolment_id, tid, scope).catch(() => [] as TopicDemonstration[])
           : [];
         setRoadmap(detail);
         setHistory(demos);
       })
       .catch((err) => setLoadError(loadFailed('Could not load this topic', err)));
-  }, [rid, tid, selectedId, loadAttempt]);
+  }, [rid, tid, scope, loadAttempt]);
 
   const found = useMemo(() => {
     if (!roadmap) return null;
@@ -121,9 +122,9 @@ export const TopicDemonstratePage: React.FC = () => {
   // Questions are looked for only in the picked preparation, and only when the roadmap
   // is its own (associated with it), by the topic's most specific word, then held to the
   // two-word rule above.
-  const subjectId = roadmap && selectedId != null && (roadmap.associated_subject_ids ?? []).includes(selectedId)
-    ? selectedId
-    : null;
+  // A Domain has no question bank of its own, so it looks for none (Domains spec §7).
+  const owner = roadmap ? roadmapOwner(scope, roadmap) : null;
+  const subjectId = typeof owner === 'number' ? owner : null;
   // Recorded only in the picked preparation's active enrolment.
   const enrolmentId = roadmap?.status_here === 'active' ? roadmap.enrolment_id ?? null : null;
   const title = found?.topic.title ?? null;
@@ -146,7 +147,7 @@ export const TopicDemonstratePage: React.FC = () => {
     setSaving(selfGrade);
     setSaveError(null);
     try {
-      await demonstrateTopic(rid, enrolmentId, tid, answer, selfGrade, selectedId);
+      await demonstrateTopic(rid, enrolmentId, tid, answer, selfGrade, scope);
       navigate(`/roadmaps/${rid}/topics/${tid}`);
     } catch (err) {
       setSaveError(apiErrorMessage(err, 'Could not save the demonstration. Nothing was recorded.'));
@@ -336,7 +337,9 @@ export const TopicDemonstratePage: React.FC = () => {
               <Eyebrow component="h2" id="demonstrate-questions">Check with questions</Eyebrow>
               {subjectId == null ? (
                 <Detail sx={{ mt: '8px' }}>
-                  This roadmap belongs to no preparation, so there is no question bank to check it against.
+                  {owner !== null
+                    ? 'A Domain has no question bank of its own, so there is none to check this against. '
+                    : 'This roadmap belongs to no preparation, so there is no question bank to check it against. '}
                   Self-demonstration against the criterion is the only check available here.
                 </Detail>
               ) : relatedError ? (

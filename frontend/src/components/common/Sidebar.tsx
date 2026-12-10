@@ -71,17 +71,20 @@ export const Sidebar: React.FC = () => {
 
   const location = useLocation();
   const section = sectionFor(location.pathname);
-  const { selected, selectedId, capabilities } = usePreparation();
+  const { selected, selectedId, capabilities, active } = usePreparation();
+  const inDomain = active?.kind === 'domain';
   const review = useReviewWaiting();
   const waiting = review ? review.unreviewed + review.spacedDue : 0;
   const waitingText = review && waiting > 0
     ? `${waiting} waiting: ${review.unreviewed} ${review.unreviewed === 1 ? 'miss' : 'misses'} to read, ${review.spacedDue} due from memory`
     : null;
 
-  const renderItems = (items: NavEntry[]) => items.map((item) => {
+  const renderItems = (items: NavEntry[]) => items.filter((item) => !item.domainOnly || inDomain).map((item) => {
     const Icon = item.icon;
     const active = section.key === item.key;
-    const supported = isNavKeySupported(item.key, capabilities, selected ?? (selectedId ? { id: selectedId } : null));
+    const supported = isNavKeySupported(
+      item.key, capabilities, selected ?? (selectedId ? { id: selectedId } : null), inDomain ? 'domain' : 'track',
+    );
     const subjectName = selected?.name ?? (selectedId ? `Subject ${selectedId}` : 'current subject');
 
     // The count sits on the Review Queue entry only, and only when there is
@@ -95,7 +98,9 @@ export const Sidebar: React.FC = () => {
       const isPending = item.key === 'lab' && capabilities?.learningLabStatus === 'INTEGRATION_PENDING';
       const disabledReason = isPending
         ? `${item.label} (Integration pending for ${subjectName})`
-        : `${item.label} (Not configured for ${subjectName})`;
+        : inDomain
+          ? `${item.label} (Not in a Domain in v1)`
+          : `${item.label} (Not configured for ${subjectName})`;
       const disabledButton = (
         <ListItemButton
           disabled
@@ -307,6 +312,40 @@ export const Sidebar: React.FC = () => {
       </Box>
 
       {/* Active Subject Context Indicator (Bound to Active Subject) */}
+      {!collapsed && active?.domain && (
+        <Box
+          data-testid="sidebar-active-subject"
+          sx={{
+            p: '10px',
+            borderRadius: '8px',
+            bgcolor: t.surface2,
+            border: `1px solid ${t.line}`,
+            mt: 'auto',
+            mb: 1,
+            [RAIL_QUERY]: { display: 'none' },
+          }}
+        >
+          <Typography
+            variant="caption"
+            sx={{
+              color: t.faint,
+              textTransform: 'uppercase',
+              fontWeight: 800,
+              fontSize: (theme) => theme.typography.pxToRem(10),
+              letterSpacing: '0.08em',
+              display: 'block',
+            }}
+          >
+            Active Domain
+          </Typography>
+          <Typography variant="body2" sx={{ fontWeight: 780, color: t.text, lineHeight: 1.3, mt: '2px' }}>
+            {active.domain.name}
+          </Typography>
+          <Typography variant="caption" sx={{ color: t.muted, display: 'block', mt: '3px', fontSize: (theme) => theme.typography.pxToRem(11) }}>
+            {`Domain · ${active.domain.tracks.length} preparation${active.domain.tracks.length === 1 ? '' : 's'}`}
+          </Typography>
+        </Box>
+      )}
       {!collapsed && selected && (
         <Box
           data-testid="sidebar-active-subject"

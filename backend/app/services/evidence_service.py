@@ -41,6 +41,7 @@ from app.models.system_design_attempt import SystemDesignAttempt
 from app.repositories.learning_attempt_repository import LearningAttemptRepository
 from app.repositories.subject_repository import LEARNER, MOCK, session_belongs_to
 from app.schemas.evidence import EvidenceCounts, EvidenceItem, EvidenceResponse
+from app.services.context_resolver import ContextRef, as_ref
 from app.services.portfolio_sources import AttemptKind, classify, enrolments_owned_by, latest, question_owned_by
 
 # What each ADF lab stage checks, in the lab's own terms.
@@ -78,26 +79,29 @@ class EvidenceService:
     def __init__(self, db: Session):
         self.db = db
 
-    def evidence(self, subject: Optional[Subject]) -> EvidenceResponse:
+    def evidence(self, subject: Optional[Subject], learning_domain_id: Optional[int] = None) -> EvidenceResponse:
+        """One context's evidence: a Track's, a Domain's (only its own rows, never its
+        Tracks', Domains spec §6.11), or with neither, work that belongs to no context."""
         subject_id = subject.id if subject is not None else None
+        scope = ContextRef.domain(learning_domain_id) or ContextRef.track(subject_id)
         items: List[EvidenceItem] = []
-        items += self._learning(subject_id)
-        items += self._demonstrations(subject_id)
-        items += self._recordings(subject_id)
+        items += self._learning(scope)
+        items += self._demonstrations(scope)
+        items += self._recordings(scope)
         if subject is not None:
             items += self._mocks(subject)
-        else:
+        elif scope is None:
             # These formats have no owner, so they are no preparation's evidence.
             items += self._unowned_formats()
         items.sort(key=lambda i: (i.at is not None, i.at), reverse=True)
         counts = EvidenceCounts()
         for item in items:
             setattr(counts, item.level, getattr(counts, item.level) + 1)
-        return EvidenceResponse(subject_id=subject_id, counts=counts, items=items)
+        return EvidenceResponse(subject_id=subject_id, learning_domain_id=learning_domain_id, counts=counts, items=items)
 
     # ---- learning attempts ---------------------------------------------------------------------
 
-    def _learning(self, subject_id: Optional[int]) -> List[EvidenceItem]:
+    def _learning(self, subject_id) -> List[EvidenceItem]:
         out: List[EvidenceItem] = []
         for attempt in LearningAttemptRepository(self.db).list_in_scope(subject_id):
             kind = classify(attempt)
@@ -163,7 +167,7 @@ class EvidenceService:
 
     # ---- roadmap: topic demonstrations ---------------------------------------------------------
 
-    def _demonstrations(self, subject_id: Optional[int]) -> List[EvidenceItem]:
+    def _demonstrations(self, subject_id) -> List[EvidenceItem]:
         # A demonstration belongs to the context of its enrolment (§4, M-3).
         enrolment_ids = enrolments_owned_by(self.db, subject_id)
         rows = (
@@ -186,9 +190,9 @@ class EvidenceService:
 
     # ---- interview: recordings ------------------------------------------------------------------
 
-    def _recordings(self, subject_id: Optional[int]) -> List[EvidenceItem]:
+    def _recordings(self, subject_id) -> List[EvidenceItem]:
         query = self.db.query(PracticeRecording).outerjoin(PracticeRecording.interview_question)
-        if subject_id is None:
+        if as_ref(subject_id) is None:
             query = query.filter((PracticeRecording.interview_question_id.is_(None)) | question_owned_by(None))
         else:
             query = query.filter(question_owned_by(subject_id))

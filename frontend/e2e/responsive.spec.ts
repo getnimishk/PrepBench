@@ -7,6 +7,7 @@ import { expect, test } from './fixtures';
 import {
   completedMockWithMisses, createCertification, createDomain, createRole, createSheetRoadmap, createTombstonedDomain, pickPreparation, trackApi,
   waitForApiIdle, waitForTransitionsToSettle,
+  DOMAIN_ROUTES, seedDomainContext,
 } from './helpers';
 
 /**
@@ -37,7 +38,7 @@ const ROUTES = (
 ) => [
   '/domains', '/preparations/roles/new', `/preparations/roles/${roleId}`, `/preparations/roles/${roleId}/diagnostic`,
   '/', '/practice', '/certification', '/interview', '/lab/adf', '/lab/adf/watermark', '/lab/adf/triggers', '/lab/adf/concurrency', '/lab/adf/copy-perf',
-  '/lab/adf/fault-tolerance', '/lab/adf/fault-tolerance?mode=bad-rows', '/lab/kafka', '/lab/kafka/log', '/lab/kafka/failures?mode=retries', '/lab/databricks', '/lab/databricks/retention', '/lab/databricks/governance?mode=drop', '/review', '/exam-setup', '/question-bank', '/analytics', '/workspace', '/evidence',
+  '/lab/adf/fault-tolerance', '/lab/adf/fault-tolerance?mode=bad-rows', '/lab/kafka', '/lab/kafka/log', '/lab/kafka/failures?mode=retries', '/lab/databricks', '/lab/databricks/retention', '/lab/databricks/governance?mode=drop', '/review', '/exam-setup', '/question-bank', '/analytics', '/workspace', '/evidence', '/say-it',
   '/lab', '/chart-sandbox', '/databricks-sandbox', '/databricks-sandbox?station=d', '/databricks-sandbox?station=i', '/databricks-sandbox?pack=jd-po-005-v1', '/scenarios', '/scenarios/adf/1',
   '/design-reviews/1', '/system-design', '/interview-practice', '/preparations/new', `/preparations/${prepId}/edit`,
   '/learn', '/learn/guides/adf', '/learn/guides/adf/pitfalls',
@@ -182,6 +183,37 @@ flowchart LR
       expect(cold, 'every screen opened cold at 390').toEqual(routes);
     });
   }
+
+  // A Domain as the context (Domains spec §7): its screens, each with content of its own.
+  test('a Domain’s screens', async ({ page, request }) => {
+    await trackApi(page);
+    test.setTimeout(600_000);
+    const domain = await seedDomainContext(request, 'Responsive Context');
+    await createTombstonedDomain(request, 'Responsive Gone');
+    const [widest] = VIEWPORTS;
+    const phone390 = VIEWPORTS.find((v) => v.width === 390)!;
+    await page.setViewportSize({ width: widest.width, height: widest.height });
+    await page.goto('/');
+    await pickPreparation(page, domain.name);
+    const problems: string[] = [];
+    for (const route of DOMAIN_ROUTES(domain)) {
+      await page.setViewportSize({ width: widest.width, height: widest.height });
+      await page.goto(route);
+      await expect(page.locator('main h1').first(), `${route} has a heading`).toBeVisible();
+      await waitForApiIdle(page);
+      for (const viewport of VIEWPORTS) {
+        await page.setViewportSize({ width: viewport.width, height: viewport.height });
+        await waitForTransitionsToSettle(page);
+        await waitForApiIdle(page);
+        problems.push(...await problemsAt(page, route, viewport, 'resized'));
+      }
+      await page.goto(route);
+      await expect(page.locator('main h1').first(), `${route} has a heading at 390`).toBeVisible();
+      await waitForApiIdle(page);
+      problems.push(...await problemsAt(page, route, phone390, 'loaded'));
+    }
+    expect(problems, problems.join('\n')).toEqual([]);
+  });
 
   test('the parts cover every screen exactly once', () => {
     const every = ROUTES(11, 12, 13, 14, { roadmapId: 15, referenceId: 16, planId: 17 });

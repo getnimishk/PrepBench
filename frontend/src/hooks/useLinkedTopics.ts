@@ -4,6 +4,7 @@
 
 import { useEffect, useState } from 'react';
 import { getRoadmap, getScopedRoadmaps } from '../services/api';
+import type { Scope } from '../services/scope';
 
 export interface LinkedTopic {
   roadmapId: number;
@@ -24,9 +25,10 @@ export type LinkedTopicsQuery = { chapter: string } | { topicNumbers: number[] }
  * mapped_chapters the topic page shows -- one source -- so the two directions always agree.
  *
  * No preparation, or one with no roadmap linked to the pack: no topics. Another
- * preparation's roadmaps and unassigned ones are never read for this.
+ * preparation's roadmaps and unassigned ones are never read for this. A Domain reads
+ * the roadmaps associated with it (Domains spec §6.9), never its preparations'.
  */
-export function useLinkedTopics(subjectId: number | null, packId: string | null, query: LinkedTopicsQuery): LinkedTopic[] {
+export function useLinkedTopics(subjectId: Scope, packId: string | null, query: LinkedTopicsQuery): LinkedTopic[] {
   const [topics, setTopics] = useState<LinkedTopic[]>([]);
   const queryKey = 'chapter' in query ? `c:${query.chapter}` : `t:${[...query.topicNumbers].sort((a, b) => a - b).join(',')}`;
 
@@ -43,8 +45,12 @@ export function useLinkedTopics(subjectId: number | null, packId: string | null,
     (async () => {
       try {
         // Its own: associated with this preparation (a pack links only through one).
+        const isOwn = typeof subjectId === 'number' || subjectId.kind === 'track'
+          ? (r: { associated_subject_ids?: number[] }) => (r.associated_subject_ids ?? [])
+            .includes(typeof subjectId === 'number' ? subjectId : subjectId.id)
+          : (r: { status_here?: string | null }) => ['active', 'available', 'archived'].includes(r.status_here ?? '');
         const own = (await getScopedRoadmaps(subjectId))
-          .filter((r) => (r.associated_subject_ids ?? []).includes(subjectId) && r.linked_pack_id === packId);
+          .filter((r) => isOwn(r) && r.linked_pack_id === packId);
         const details = await Promise.all(own.map((r) => getRoadmap(r.id, subjectId)));
         const found: LinkedTopic[] = [];
         for (const d of details) {

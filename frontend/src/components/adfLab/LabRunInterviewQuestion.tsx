@@ -6,6 +6,7 @@ import React, { useEffect, useState } from 'react';
 import { Box, Button, TextField } from '@mui/material';
 import { Actions, Detail, Good, Panel, PanelHead, Sub } from '../ui/primitives';
 import { saveInterviewQuestionFromSource } from '../../services/api';
+import { scopeParams, type ContextRef } from '../../services/scope';
 import { apiErrorMessage } from '../../services/apiError';
 import type { LabExperiment } from '../../services/adfLab/experiments';
 import type { LabSpec } from '../../services/adfLab/lab';
@@ -22,11 +23,12 @@ export const LabRunInterviewQuestion: React.FC<{
   experiment: LabExperiment;
   track: string;
   modeTitle?: string;
-  subjectId: number;
+  /** The context the run is kept in: its question is saved there too. */
+  scope: ContextRef;
   /** The run's predict row: it holds the manipulation and the observation. */
   run: WireLearningAttempt;
   idPrefix: string;
-}> = ({ lab, experiment, track, modeTitle, subjectId, run, idPrefix }) => {
+}> = ({ lab, experiment, track, modeTitle, scope, run, idPrefix }) => {
   const points = runTalkingPoints(run.manipulation as Record<string, unknown> | null, run.observed as Record<string, unknown> | null);
   const pointsText = points.join('\n');
   const [question, setQuestion] = useState(() => runQuestionText(lab, experiment, modeTitle));
@@ -62,7 +64,7 @@ export const LabRunInterviewQuestion: React.FC<{
     try {
       const result = await saveInterviewQuestionFromSource({
         source_ref: labRunSourceRef(lab, track),
-        subject_id: subjectId,
+        ...scopeParams(scope),
         round_type: 'technical',
         question_text: question.trim(),
         category: lab.name,

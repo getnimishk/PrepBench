@@ -14,6 +14,7 @@ import {
   ASSESSED_BY_LABEL, EVIDENCE_KIND_LABEL, EVIDENCE_LEVELS, LEVEL, shortDate, titleOf,
 } from '../services/portfolio';
 import { usePortfolioScopes, type Loaded } from '../components/portfolio/usePortfolioScopes';
+import { DeletedDomains } from '../components/portfolio/DeletedDomains';
 import type { SubjectCapabilityProfile } from '../types/capabilities';
 import type { EvidenceItem, EvidenceLevel, EvidenceResponse, PortfolioSource } from '../types/portfolio';
 
@@ -36,12 +37,13 @@ const SOURCE_LABEL: Record<PortfolioSource, string> = {
 };
 
 export const EvidencePage: React.FC = () => {
-  const { selected, selectedId, loading, capabilities } = usePreparation();
-  const { own, unowned, retry } = usePortfolioScopes(getEvidence, loading ? null : selectedId, 'Your evidence');
+  const { active, scope, loading, capabilities } = usePreparation();
+  const { own, unowned, retry } = usePortfolioScopes(getEvidence, loading ? null : scope, 'Your evidence');
 
   if (loading) return <LoadingState label="Loading your preparation…" />;
 
-  const name = selected?.name ?? null;
+  const name = active?.name ?? null;
+  const inDomain = active?.kind === 'domain';
   return (
     <Box>
       <PageHead
@@ -75,7 +77,7 @@ export const EvidencePage: React.FC = () => {
         </Box>
       </Panel>
 
-      {selectedId === null || name === null ? (
+      {active === null || name === null ? (
         <Note sx={{ mb: '18px' }}>
           No preparation is chosen, so no preparation’s evidence is shown. Choose one in the header to see its evidence.
           Below is evidence from work that belongs to no preparation.
@@ -87,7 +89,10 @@ export const EvidencePage: React.FC = () => {
         </Panel>
       ) : (
         <ScopePanel
-          id="ev-own" heading={name} sub="Evidence from work in this preparation."
+          id="ev-own" heading={name}
+          sub={inDomain
+            ? 'Evidence from work in this Domain only. Its preparations keep their own, and nothing is added up across them.'
+            : 'Evidence from work in this preparation.'}
           state={own} onRetry={retry} empty={<OwnEmpty name={name} capabilities={capabilities} />}
         />
       )}
@@ -97,6 +102,17 @@ export const EvidencePage: React.FC = () => {
         sub="Evidence from system design answers, design review calls, Chart Sandbox runs and library recordings, which belong to no preparation."
         state={unowned} onRetry={retry}
         empty={<EmptyState title="Nothing here" why="You have no evidence from work that sits outside a preparation." />}
+      />
+
+      <DeletedDomains
+        load={getEvidence} what="This Domain's evidence"
+        render={(domain, state, onRetry) => (
+          <ScopePanel
+            id={`ev-deleted-${domain.id}`} heading={domain.name} sub="Evidence kept from this deleted Domain, read-only."
+            state={state} onRetry={onRetry}
+            empty={<EmptyState title="Nothing here" why="This deleted Domain kept no evidence." />}
+          />
+        )}
       />
     </Box>
   );

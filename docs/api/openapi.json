@@ -3555,6 +3555,17 @@
             "title": "Items",
             "type": "array"
           },
+          "learning_domain_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Learning Domain Id"
+          },
           "subject_id": {
             "anyOf": [
               {
@@ -4514,9 +4525,44 @@
         "title": "HistoryOp",
         "type": "object"
       },
+      "HomeDomain": {
+        "description": "A live Domain and its Tracks, for the all-contexts overview (Domains spec §7).\nEach Track keeps its own figures in `per_subject`: nothing is added up across a Domain.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "subject_ids": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Subject Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "HomeDomain",
+        "type": "object"
+      },
       "HomeResponse": {
         "description": "Everything Home renders, and deliberately nothing more.\n\nThere is no `suggested` or `next_actions` field. A ranked list of what to\ndo next was put to the user and rejected as nagging, so the client is\ngiven state and the person chooses.",
         "properties": {
+          "domains": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/HomeDomain"
+            },
+            "title": "Domains",
+            "type": "array"
+          },
           "due_for_review": {
             "default": 0,
             "title": "Due For Review",
@@ -4756,6 +4802,17 @@
             ],
             "title": "Key Talking Points"
           },
+          "learning_domain_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Learning Domain Id"
+          },
           "practice_count": {
             "default": 0,
             "title": "Practice Count",
@@ -4840,6 +4897,17 @@
               }
             ],
             "title": "Key Talking Points"
+          },
+          "learning_domain_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Learning Domain Id"
           },
           "prepared_answer": {
             "anyOf": [
@@ -5729,6 +5797,17 @@
             "title": "Hint Count",
             "type": "integer"
           },
+          "learning_domain_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Learning Domain Id"
+          },
           "mode": {
             "default": "guided",
             "maxLength": 20,
@@ -5860,6 +5939,17 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "learning_domain_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Learning Domain Id"
           },
           "manipulation": {
             "anyOf": [
@@ -6058,6 +6148,17 @@
               }
             ],
             "title": "Hint Count"
+          },
+          "learning_domain_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Learning Domain Id"
           },
           "manipulation": {
             "anyOf": [
@@ -6294,6 +6395,14 @@
       },
       "LearningDomainResponse": {
         "properties": {
+          "content_packs": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/SubjectContentPackResponse"
+            },
+            "title": "Content Packs",
+            "type": "array"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -6343,6 +6452,11 @@
           "roadmap_count": {
             "default": 0,
             "title": "Roadmap Count",
+            "type": "integer"
+          },
+          "saved_answer_count": {
+            "default": 0,
+            "title": "Saved Answer Count",
             "type": "integer"
           },
           "tracks": {
@@ -9696,6 +9810,17 @@
             ],
             "title": "Description"
           },
+          "learning_domain_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Learning Domain Id"
+          },
           "start_date": {
             "anyOf": [
               {
@@ -10090,6 +10215,17 @@
               }
             ],
             "title": "Description"
+          },
+          "learning_domain_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Learning Domain Id"
           },
           "resources": {
             "default": [],
@@ -15236,6 +15372,17 @@
             "title": "Items",
             "type": "array"
           },
+          "learning_domain_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Learning Domain Id"
+          },
           "subject_id": {
             "anyOf": [
               {
@@ -16258,6 +16405,24 @@
               ],
               "description": "The preparation asking. Omitted, only work that belongs to no preparation is returned -- never every preparation's.",
               "title": "Subject Id"
+            }
+          },
+          {
+            "description": "The Domain asking, instead of a preparation (never both). Only the Domain's own work, never its preparations'; a deleted Domain's stays readable.",
+            "in": "query",
+            "name": "learning_domain_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The Domain asking, instead of a preparation (never both). Only the Domain's own work, never its preparations'; a deleted Domain's stays readable.",
+              "title": "Learning Domain Id"
             }
           }
         ],
@@ -17369,6 +17534,24 @@
               ],
               "title": "Source Ref"
             }
+          },
+          {
+            "description": "This Domain's own answers (its Say-it list). Never with subject_id.",
+            "in": "query",
+            "name": "learning_domain_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "This Domain's own answers (its Say-it list). Never with subject_id.",
+              "title": "Learning Domain Id"
+            }
           }
         ],
         "responses": {
@@ -17686,6 +17869,24 @@
               ],
               "description": "The preparation asking. It reaches the shared library and its own questions; omitted, the shared library only. Another preparation's question is a 404, like an unknown id.",
               "title": "Subject Id"
+            }
+          },
+          {
+            "description": "The Domain asking, instead. Never both.",
+            "in": "query",
+            "name": "learning_domain_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The Domain asking, instead. Never both.",
+              "title": "Learning Domain Id"
             }
           }
         ],
@@ -19206,6 +19407,24 @@
               "description": "Only attempts at this concept.",
               "title": "Concept Id"
             }
+          },
+          {
+            "description": "This Domain's attempts. Never with subject_id.",
+            "in": "query",
+            "name": "learning_domain_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "This Domain's attempts. Never with subject_id.",
+              "title": "Learning Domain Id"
+            }
           }
         ],
         "responses": {
@@ -19311,6 +19530,24 @@
               "description": "The preparation asking. Another preparation's attempt is answered as an unknown uid. Omitted, only attempts with no preparation are reached.",
               "title": "Subject Id"
             }
+          },
+          {
+            "description": "The Domain asking, instead of a preparation. Never both.",
+            "in": "query",
+            "name": "learning_domain_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The Domain asking, instead of a preparation. Never both.",
+              "title": "Learning Domain Id"
+            }
           }
         ],
         "responses": {
@@ -19369,6 +19606,24 @@
               ],
               "description": "The preparation asking. Another preparation's attempt is answered as an unknown uid. Omitted, only attempts with no preparation are reached.",
               "title": "Subject Id"
+            }
+          },
+          {
+            "description": "The Domain asking, instead of a preparation. Never both.",
+            "in": "query",
+            "name": "learning_domain_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The Domain asking, instead of a preparation. Never both.",
+              "title": "Learning Domain Id"
             }
           }
         ],
@@ -21461,18 +21716,43 @@
     },
     "/api/v1/roadmaps/reference-sheets": {
       "get": {
-        "description": "One preparation's reference sheets (not its plan sheets), across the roadmaps\nit has (active, available or inherited) -- what the Study Library lists. One\nrequest, so the library need not fetch every roadmap's detail to find them.",
+        "description": "One context's reference sheets (not its plan sheets), across the roadmaps\nit has (active, available or inherited) -- what the Study Library lists. One\nrequest, so the library need not fetch every roadmap's detail to find them.",
         "operationId": "list_reference_sheets_api_v1_roadmaps_reference_sheets_get",
         "parameters": [
           {
             "description": "The preparation whose reference sheets to list.",
             "in": "query",
             "name": "subject_id",
-            "required": true,
+            "required": false,
             "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
               "description": "The preparation whose reference sheets to list.",
-              "title": "Subject Id",
-              "type": "integer"
+              "title": "Subject Id"
+            }
+          },
+          {
+            "description": "Or the Domain's (never both).",
+            "in": "query",
+            "name": "learning_domain_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Or the Domain's (never both).",
+              "title": "Learning Domain Id"
             }
           }
         ],
@@ -26690,6 +26970,24 @@
               ],
               "description": "The preparation asking. Omitted, only work that belongs to no preparation is returned -- never every preparation's.",
               "title": "Subject Id"
+            }
+          },
+          {
+            "description": "The Domain asking, instead of a preparation (never both). Only the Domain's own work, never its preparations'; a deleted Domain's stays readable.",
+            "in": "query",
+            "name": "learning_domain_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The Domain asking, instead of a preparation (never both). Only the Domain's own work, never its preparations'; a deleted Domain's stays readable.",
+              "title": "Learning Domain Id"
             }
           }
         ],

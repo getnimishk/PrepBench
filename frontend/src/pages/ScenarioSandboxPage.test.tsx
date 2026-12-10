@@ -14,19 +14,23 @@ import { ScenarioSandboxPage } from './ScenarioSandboxPage';
 const ADF = adfPack as unknown as ContentPackDetail;
 
 const api = { getContentPack: vi.fn(), getLearningAttempts: vi.fn() };
+import { withActive } from '../test/activeContext';
 vi.mock('../services/api', () => ({
   getContentPack: (...a: any[]) => api.getContentPack(...a),
   getLearningAttempts: (...a: any[]) => api.getLearningAttempts(...a),
 }));
 
 let selected: any = null;
+// A test can hand the page the context exactly as the provider gives it, mid-load included.
+let raw: any = null;
 vi.mock('../context/PreparationContext', () => ({
-  usePreparation: () => ({ selected, loading: false }),
+  usePreparation: () => raw ?? withActive(({ selected, loading: false })),
 }));
 
 const renderPage = () => render(<MemoryRouter><ScenarioSandboxPage /></MemoryRouter>);
 
 beforeEach(() => {
+  raw = null;
   api.getContentPack.mockReset().mockResolvedValue(ADF);
   api.getLearningAttempts.mockReset().mockResolvedValue([]);
 });
@@ -56,6 +60,19 @@ describe('ScenarioSandboxPage', () => {
     renderPage();
     expect(await screen.findByText(/PSM I is a certification/)).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Attach a guide' })).not.toBeInTheDocument();
+  });
+
+  it('finishes loading when the record arrives after the stored choice, with nothing else changing', async () => {
+    // A cold load: the stored choice gives the Track's scope at once, its record a moment later.
+    // Nothing the page fetches by changes then (same scope, no guides), and it must still settle.
+    const psm = { id: 3, name: 'PSM I', kind: 'certification', content_packs: [] };
+    raw = { ...withActive({ selected: null, loading: false }), scope: 3, selectedId: 3 };
+    const { rerender } = renderPage();
+
+    raw = withActive({ selected: psm, loading: false });
+    rerender(<MemoryRouter><ScenarioSandboxPage /></MemoryRouter>);
+    expect(await screen.findByText(/PSM I is a certification/)).toBeInTheDocument();
+    expect(screen.queryByText('Loading scenarios…')).not.toBeInTheDocument();
   });
 
   it('offers to attach a guide to a skill that has none', async () => {

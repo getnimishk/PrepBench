@@ -315,6 +315,8 @@ export interface WireLearningAttempt {
   attempt_uid: string;
   /** The preparation it was recorded in; null once that preparation is deleted. */
   subject_id?: number | null;
+  /** A Domain's attempt (Domains spec §6.9). */
+  learning_domain_id?: number | null;
   challenge_id: string;
   concept_id: string;
   scenario_fingerprint: string;

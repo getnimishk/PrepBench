@@ -230,3 +230,30 @@ describe('status', () => {
     expect(lastRole({ answers: {}, lenses: {} })).toBe('po');
   });
 });
+
+describe('a Domain’s scenario work (Domains spec §6.9)', () => {
+  const DKEY = { ...KEY, context: 'domain' as const, subjectId: 3 };
+
+  it('is named d<domainId>:, never s<id>:, and saved on the Domain', async () => {
+    vi.mocked(api.patchLearningAttempt).mockResolvedValue(wire({}));
+    vi.mocked(api.startLearningAttempt).mockImplementation(async (b) => wire({ ...b }));
+    await answerCheck(DKEY, 'incremental', 2, 1, true);
+
+    expect(scenarioAttemptUid(DKEY, 'c2')).toBe('d3:adf@1:1:c2');
+    const body = vi.mocked(api.startLearningAttempt).mock.calls[0][0];
+    expect(body).toMatchObject({ attempt_uid: 'd3:adf@1:1:c2', learning_domain_id: 3 });
+    expect(body).not.toHaveProperty('subject_id');
+    expect(api.patchLearningAttempt).toHaveBeenCalledWith(
+      'd3:adf@1:1:c2', { prediction: '1', completed: true, correct: true }, { kind: 'domain', id: 3 },
+    );
+  });
+
+  it('is not the same id as Track 3’s, so the two never meet', () => {
+    expect(scenarioAttemptUid(DKEY, 'c0')).not.toBe(scenarioAttemptUid({ ...KEY, subjectId: 3 }, 'c0'));
+  });
+
+  it('refuses a row the server says is not the Domain’s', async () => {
+    vi.mocked(api.startLearningAttempt).mockImplementation(async (b) => wire({ ...b, learning_domain_id: 9 }));
+    await expect(answerCheck(DKEY, 'incremental', 0, 1, true)).rejects.toThrow();
+  });
+});

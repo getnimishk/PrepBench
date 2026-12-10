@@ -38,6 +38,8 @@ from app.models.learning_attempt import LearningAttempt
 from app.models.learning_domain import LearningDomain
 from app.models.roadmap import CurriculumChange, RoadmapAssociation, RoadmapEnrolment
 from app.models.subject import Subject
+from app.services import content_pack_service
+from app.services.context_resolver import ContextRef
 from app.schemas.learning_domain import (
     DomainHistory,
     DomainTrack,
@@ -99,6 +101,10 @@ class LearningDomainService:
             pack_count=self.db.query(ContextPackPin).filter(ContextPackPin.learning_domain_id == domain.id).count(),
             roadmap_count=self.db.query(RoadmapAssociation).filter(
                 RoadmapAssociation.learning_domain_id == domain.id
+            ).count(),
+            content_packs=content_pack_service.effective_packs(self.db, ContextRef.domain(domain.id)),
+            saved_answer_count=self.db.query(InterviewQuestion).filter(
+                InterviewQuestion.learning_domain_id == domain.id
             ).count(),
         )
 

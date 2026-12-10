@@ -25,6 +25,7 @@ from app.schemas.learning import (
     LearningAttemptResponse,
     LearningAttemptUpdate,
 )
+from app.services.context_resolver import ContextRef, resolve
 from app.services.learning_service import LearningService
 
 router = APIRouter(prefix="/learning", tags=["Learning"])
@@ -37,9 +38,10 @@ def list_attempts(
         description="This preparation's attempts. Omitted: the attempts that belong to no preparation -- never every preparation's.",
     ),
     concept_id: Optional[str] = Query(None, description="Only attempts at this concept."),
+    learning_domain_id: Optional[int] = Query(None, description="This Domain's attempts. Never with subject_id."),
     db: Session = Depends(get_db),
 ):
-    return LearningService(db).list_attempts(subject_id=subject_id, concept_id=concept_id)
+    return LearningService(db).list_attempts(subject_id=_scope(db, subject_id, learning_domain_id), concept_id=concept_id)
 
 
 # The preparation asking, on every request that reaches one attempt by its uid.
@@ -53,14 +55,29 @@ _SCOPE = Query(
 )
 
 
+_DOMAIN = Query(None, description="The Domain asking, instead of a preparation. Never both.")
+
+
+def _scope(db: Session, subject_id: Optional[int], learning_domain_id: Optional[int]) -> Optional[ContextRef]:
+    """The context asking: a Track, a Domain (never both: 400) or none."""
+    if subject_id is not None and learning_domain_id is not None:
+        resolve(db, subject_id, learning_domain_id)  # raises the 400
+    return ContextRef.domain(learning_domain_id) or ContextRef.track(subject_id)
+
+
 @router.get("/attempts/{attempt_uid}", response_model=LearningAttemptResponse)
-def get_attempt(attempt_uid: str, subject_id: Optional[int] = _SCOPE, db: Session = Depends(get_db)):
+def get_attempt(
+    attempt_uid: str,
+    subject_id: Optional[int] = _SCOPE,
+    learning_domain_id: Optional[int] = _DOMAIN,
+    db: Session = Depends(get_db),
+):
     """One attempt, read from one preparation.
 
     Read from any other preparation it is answered exactly like an unknown uid,
     so the reply does not reveal that the uid exists elsewhere.
     """
-    return LearningService(db).get_attempt(attempt_uid, subject_id=subject_id)
+    return LearningService(db).get_attempt(attempt_uid, subject_id=_scope(db, subject_id, learning_domain_id))
 
 
 @router.post(
@@ -87,6 +104,7 @@ def update_attempt(
     attempt_uid: str,
     req: LearningAttemptUpdate,
     subject_id: Optional[int] = _SCOPE,
+    learning_domain_id: Optional[int] = _DOMAIN,
     db: Session = Depends(get_db),
 ):
     """Commit a prediction, record hints and reasoning, or complete the attempt.
@@ -101,4 +119,4 @@ def update_attempt(
     Scoped like the read: another preparation's attempt is not found, so it can
     be neither changed nor read back through the response.
     """
-    return LearningService(db).update_attempt(attempt_uid, req, subject_id=subject_id)
+    return LearningService(db).update_attempt(attempt_uid, req, subject_id=_scope(db, subject_id, learning_domain_id))

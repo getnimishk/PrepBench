@@ -10,6 +10,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { ContentPackDetail, ScenarioContent } from '../types/contentPack';
 import type { WireLearningAttempt } from '../types/learning';
 // These tests record answers against version 1 (refs read adf@1/...), the guide those answers were taken on.
+import { trackContext } from '../test/activeContext';
 import adfPack from '../../../backend/app/content/packs/adf/v1.json';
 import { ScenarioPage } from './ScenarioPage';
 
@@ -62,7 +63,7 @@ vi.mock('../services/api', () => ({
 
 let selected: any = null;
 vi.mock('../context/PreparationContext', () => ({
-  usePreparation: () => ({ selected, loading: false }),
+  usePreparation: () => ({ ...trackContext(selected), loading: false }),
 }));
 
 const SKILL = {

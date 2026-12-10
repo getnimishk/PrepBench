@@ -56,6 +56,7 @@ const INDEX: SourceRow[] = Array.from({ length: 5000 }, (_, i) => ({
 vi.mock('../../services/lakehouse/sourceIndex', () => ({ loadSourceIndex: vi.fn(async () => INDEX) }));
 
 const mockPreparation = vi.fn();
+import { trackContext } from '../../test/activeContext';
 vi.mock('../../context/PreparationContext', () => ({ usePreparation: () => mockPreparation() }));
 
 import { AdfExperimentPage } from '../../pages/AdfExperimentPage';
@@ -73,7 +74,7 @@ const ADF = {
 
 beforeEach(() => {
   store.length = 0;
-  mockPreparation.mockReturnValue({ selected: ADF, selectedId: 6, loading: false });
+  mockPreparation.mockReturnValue({ ...trackContext(ADF), loading: false });
 });
 
 // Every track of every experiment, with its address.

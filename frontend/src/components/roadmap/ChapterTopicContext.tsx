@@ -34,18 +34,18 @@ export const ChapterTopicContext: React.FC<{
   packId, chapterId, context, sectionAnchors = [], onOpenSection,
 }) => {
   const { roadmapId, topicId } = context;
-  const { selectedId } = usePreparation();
+  const { scope } = usePreparation();
   const [roadmap, setRoadmap] = useState<RoadmapDetail | null>(null);
 
   useEffect(() => {
     let live = true;
     setRoadmap(null);
     // As the chosen preparation sees it: its progress names the next open topic.
-    getRoadmap(roadmapId, selectedId)
+    getRoadmap(roadmapId, scope)
       .then((r) => { if (live) setRoadmap(r); })
       .catch(() => { if (live) setRoadmap(null); });
     return () => { live = false; };
-  }, [roadmapId, selectedId]);
+  }, [roadmapId, scope]);
 
   const found = useMemo(() => {
     if (!roadmap) return null;

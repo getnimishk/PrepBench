@@ -145,7 +145,7 @@ export const RoadmapEditorPage: React.FC = () => {
   // The title and phases are the roadmap's own, for everyone using it; the start date
   // and weekly budget are the picked preparation's (its enrolment), editable only
   // where it has started the roadmap (Domains, phase B).
-  const { selectedId } = usePreparation();
+  const { scope } = usePreparation();
   const enrolmentId = roadmap?.status_here === 'active' ? roadmap.enrolment_id ?? null : null;
 
   const load = useCallback(() => {
@@ -155,7 +155,7 @@ export const RoadmapEditorPage: React.FC = () => {
     }
     setLoadError(null);
     setRoadmap(null);
-    getRoadmap(id, selectedId)
+    getRoadmap(id, scope)
       .then((detail) => {
         setRoadmap(detail);
         setTitle(detail.title);
@@ -166,7 +166,7 @@ export const RoadmapEditorPage: React.FC = () => {
         setSaveError(null);
       })
       .catch((err) => setLoadError(apiErrorMessage(err, '')));
-  }, [id, selectedId]);
+  }, [id, scope]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -224,12 +224,12 @@ export const RoadmapEditorPage: React.FC = () => {
     let cancelled = false;
     setProjection({ state: 'waiting' });
     const timer = setTimeout(() => {
-      getDraftRoadmapSchedule(id, enrolmentId, selectedId, { start_date: startDate || null, weekly_hours_budget: budgetNumber })
+      getDraftRoadmapSchedule(id, enrolmentId, scope, { start_date: startDate || null, weekly_hours_budget: budgetNumber })
         .then((schedule) => { if (!cancelled) setProjection({ state: 'ready', schedule }); })
         .catch(() => { if (!cancelled) setProjection({ state: 'failed' }); });
     }, 400);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [roadmap, id, enrolmentId, selectedId, startDate, budgetNumber, budgetInvalid]);
+  }, [roadmap, id, enrolmentId, scope, startDate, budgetNumber, budgetInvalid]);
 
   // ---- phases -------------------------------------------------------------
 
@@ -312,7 +312,7 @@ export const RoadmapEditorPage: React.FC = () => {
           move_topics_to: r.moveTo === null ? null : phases.findIndex((p) => p.key === r.moveTo),
         })),
         revision: roadmap.revision ?? 1,
-      }, selectedId);
+      }, scope);
       navigate(`/roadmaps/${roadmap.id}`, { state: { notice: 'Plan saved.' } });
     } catch (err) {
       const stale = (err as { response?: { status?: number } })?.response?.status === 409;
@@ -418,7 +418,7 @@ export const RoadmapEditorPage: React.FC = () => {
           </Box>
           <Typography variant="body1" role="status" sx={{ mt: 2 }}>
             {enrolmentId == null
-              ? (selectedId == null
+              ? (scope == null
                 ? 'A start date and weekly budget belong to a preparation: pick one in the header to plan its dates.'
                 : 'Not started in this preparation, so it has no dates to plan yet. Start it here first.')
               : budgetInvalid

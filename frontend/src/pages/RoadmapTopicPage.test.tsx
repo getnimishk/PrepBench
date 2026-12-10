@@ -26,8 +26,9 @@ const api = {
 // The preparation picked in the header. Every roadmap below is started there unless its
 // fixture says otherwise: progress, demonstrations and evidence are that preparation's.
 const ctx = { selectedId: 1 as number | null };
+import { withActive } from '../test/activeContext';
 vi.mock('../context/PreparationContext', () => ({
-  usePreparation: () => ({ selectedId: ctx.selectedId, preparations: [], select: vi.fn() }),
+  usePreparation: () => withActive(({ selectedId: ctx.selectedId, preparations: [], select: vi.fn() })),
 }));
 const ENROLMENT = 99;
 

@@ -8,6 +8,7 @@ import AxeBuilder from '@axe-core/playwright';
 import {
   completedMockWithMisses, createCertification, createDomain, createRole, createSheetRoadmap, createTombstonedDomain, pickPreparation, trackApi,
   waitForApiIdle, waitForTransitionsToSettle,
+  DOMAIN_ROUTES, seedDomainContext,
 } from './helpers';
 
 /**
@@ -104,7 +105,7 @@ const ROUTES = (prepId: number, roadmapId: number, roleId: number, topicId: numb
   '/certification', '/interview', '/lab/adf', '/lab/adf/watermark', '/lab/adf/triggers', '/lab/adf/concurrency', '/lab/adf/copy-perf',
   '/lab/adf/fault-tolerance', '/lab/adf/fault-tolerance?mode=bad-rows', '/lab/kafka', '/lab/kafka/log', '/lab/kafka/failures?mode=retries', '/lab/databricks', '/lab/databricks/retention', '/lab/databricks/governance?mode=drop',
   '/learn/guides/adf', '/learn/guides/adf/pitfalls', '/scenarios', '/scenarios/adf/1',
-  '/review', '/exam-setup', '/question-bank', '/analytics', '/workspace', '/evidence', `/analytics/area?subject=${prepId}&domain=Accessible%20Area`,
+  '/review', '/exam-setup', '/question-bank', '/analytics', '/workspace', '/evidence', '/say-it', `/analytics/area?subject=${prepId}&domain=Accessible%20Area`,
   '/roadmaps', `/roadmaps/${roadmapId}/edit`,
   // A multi-sheet roadmap: its first tab, a reference sheet's tab, a plan sheet's tab.
   `/roadmaps/${sheets.roadmapId}`, `/roadmaps/${sheets.roadmapId}?resource=${sheets.referenceId}`,
@@ -204,6 +205,24 @@ async function auditBothThemes(page: Page, routes: string[]): Promise<void> {
   expect(audited.length, 'every screen audited in both themes').toBe(routes.length * 2);
   expect(new Set(audited).size, 'no (screen, theme) pair audited twice in place of another').toBe(routes.length * 2);
 }
+
+// A Domain as the context (Domains spec §7): its Home, Say-it answers, Workspace and
+// Evidence (with the Deleted Domains group), roadmaps, guides, scenarios and lab, with
+// content of its own on each, audited in both themes like every other screen.
+test('a Domain’s screens pass the accessibility check in both themes', async ({ page, request }) => {
+  await trackApi(page);
+  test.setTimeout(600_000);
+  const domain = await seedDomainContext(request, 'Accessible Context');
+  await createTombstonedDomain(request, 'Accessible Gone');
+  await request.put('/api/v1/settings', { data: { theme: 'light' } });
+  try {
+    await page.goto('/');
+    await pickPreparation(page, domain.name);
+    await auditBothThemes(page, DOMAIN_ROUTES(domain));
+  } finally {
+    await request.put('/api/v1/settings', { data: { theme: 'light' } });
+  }
+});
 
 // Controls fade their background but not their text colour, so a theme switch
 // that fades leaves them in one mode's text on the other mode's fill for as long

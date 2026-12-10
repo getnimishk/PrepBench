@@ -28,6 +28,7 @@ const mockGetContentPack = vi.fn();
 const mockGetReferenceSheets = vi.fn();
 const mockPreparation = vi.fn();
 
+import { withActive } from '../test/activeContext';
 vi.mock('../services/api', () => ({
   getScopedRoadmaps: (...a: any[]) => mockGetRoadmaps(...a),
   getRoadmap: (...a: any[]) => mockGetRoadmap(...a),
@@ -37,7 +38,7 @@ vi.mock('../services/api', () => ({
 }));
 
 vi.mock('../context/PreparationContext', () => ({
-  usePreparation: () => mockPreparation(),
+  usePreparation: () => withActive(mockPreparation()),
 }));
 
 const progress = (over: Partial<RoadmapDetail['progress']> = {}) => ({
@@ -409,6 +410,18 @@ describe('StudyLibraryPage: Your reference sheets', () => {
 });
 
 describe('chooseRoadmap', () => {
+  it('in a Domain, works from the Domain’s own roadmap, never one that belongs to no context (Domains spec §6.3)', () => {
+    const own = summary({ id: 5, associated_subject_ids: [], status_here: 'available', enrolment_id: null });
+    const loose = summary({ id: 6, associated_subject_ids: [], status_here: 'unassociated', enrolment_id: null });
+    expect(chooseRoadmap([loose, own], { kind: 'domain', id: 3 })).toEqual({ roadmap: own, linked: true });
+    expect(chooseRoadmap([loose], { kind: 'domain', id: 3 })).toEqual({ roadmap: loose, linked: false });
+  });
+
+  it('counts a roadmap a Track’s Domain gives it as linked', () => {
+    const inherited = summary({ id: 7, associated_subject_ids: [], status_here: 'inherited', enrolment_id: null });
+    expect(chooseRoadmap([inherited], 7)).toEqual({ roadmap: inherited, linked: true });
+  });
+
   it('prefers this preparation’s own roadmap over one belonging to none', () => {
     const own = summary({ id: 1, ...startedIn(7) });
     const orphan = summary({ id: 2, ...unassociated() });

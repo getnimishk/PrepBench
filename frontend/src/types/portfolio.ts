@@ -32,6 +32,8 @@ export interface WorkspaceItem {
 export interface WorkspaceResponse {
   /** The scope answered: a preparation, or null for work that belongs to none. */
   subject_id: number | null;
+  /** A Domain's own work, when a Domain asked (Domains spec §6.11). */
+  learning_domain_id?: number | null;
   items: WorkspaceItem[];
 }
 
@@ -61,6 +63,7 @@ export interface EvidenceItem {
 
 export interface EvidenceResponse {
   subject_id: number | null;
+  learning_domain_id?: number | null;
   counts: Record<EvidenceLevel, number>;
   items: EvidenceItem[];
 }

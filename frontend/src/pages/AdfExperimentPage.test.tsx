@@ -12,10 +12,11 @@ vi.mock('../services/adfLab/experiments', async (importOriginal) => {
   const real = await importOriginal<typeof import('../services/adfLab/experiments')>();
   return { ...real, ADF_LAB_EXPERIMENTS: real.ADF_LAB_EXPERIMENTS.map((e) => (e.slug === 'triggers' ? { ...e, ready: false } : e)) };
 });
+import { trackContext } from '../test/activeContext';
 vi.mock('../context/PreparationContext', () => ({
   usePreparation: () => ({
-    selected: { id: 6, name: 'ADF', slug: 'adf', kind: 'skill', content_packs: [{ pack_id: 'adf', pack_version: 1 }] },
-    selectedId: 6, loading: false,
+    ...trackContext({ id: 6, name: 'ADF', slug: 'adf', kind: 'skill', content_packs: [{ pack_id: 'adf', pack_version: 1 }] }),
+    loading: false,
   }),
 }));
 

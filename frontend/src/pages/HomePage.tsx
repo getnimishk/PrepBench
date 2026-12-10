@@ -34,6 +34,7 @@ import {
   type Tone,
 } from '../components/ui/primitives';
 import { usePb } from '../theme/usePb';
+import { DomainHome } from '../components/home/DomainHome';
 import { chooseRoadmap } from '../services/roadmapChoice';
 import { getSubjectCapabilities, UNASSIGNED_CAPABILITIES } from '../services/capabilities';
 
@@ -668,6 +669,8 @@ export const HomePage: React.FC = () => {
     selectedId: ctxSelectedId,
     capabilities: ctxCapabilities,
     select,
+    selectContext,
+    domain: ctxDomain,
     loading: ctxLoading,
     provided,
   } = usePreparation();
@@ -830,6 +833,18 @@ export const HomePage: React.FC = () => {
         title="Nothing to measure yet"
         sub="Import a question bank and PrepBench will start keeping track of where you stand."
         actions={<Button variant="contained" onClick={() => navigate('/question-bank')}>Import questions</Button>}
+      />
+    );
+  }
+
+  // A Domain chosen: its own Home (Domains spec §7), never a Track's and never "nothing chosen".
+  if (primary == null && ctxDomain) {
+    return (
+      <DomainHome
+        domain={ctxDomain}
+        tracks={subjects.filter((s) => s.learning_domain_id === ctxDomain.id && !s.is_archived)}
+        capabilities={ctxCapabilities ?? UNASSIGNED_CAPABILITIES}
+        onOpenTrack={(id) => (selectContext ? selectContext({ kind: 'track', id }) : select(id))}
       />
     );
   }

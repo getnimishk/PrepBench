@@ -9,16 +9,17 @@ import { Note, PageHead } from '../ui/primitives';
 import { LoadingState } from '../common/States';
 import { usePreparation } from '../../context/PreparationContext';
 import { ADF_LAB, hasLabPack, type LabSpec } from '../../services/adfLab/lab';
-import type { Subject } from '../../types/subject';
+import type { ActiveContext } from '../../context/PreparationContext';
 
 /**
  * A lab (the ADF Behaviour Lab, the Kafka Lab) is for the preparation the learner is working in,
  * and only when that preparation has the lab's content pack attached. Every lab route renders
  * through this, so a direct link cannot open it for anything else: no preparation chosen asks for
  * one, and any other preparation is told it does not apply. Nothing here picks a preparation.
+ * A Domain that pins the lab's guide runs it too, and the runs are the Domain's (spec §6.9).
  */
-export const LabGate: React.FC<{ lab: LabSpec; title: string; children: (prep: Subject) => React.ReactNode }> = ({ lab, title, children }) => {
-  const { selected, loading } = usePreparation();
+export const LabGate: React.FC<{ lab: LabSpec; title: string; children: (prep: ActiveContext) => React.ReactNode }> = ({ lab, title, children }) => {
+  const { active: selected, loading } = usePreparation();
 
   if (loading) return <LoadingState label="Loading your preparation…" />;
 
@@ -49,7 +50,7 @@ export const LabGate: React.FC<{ lab: LabSpec; title: string; children: (prep: S
 };
 
 /** The ADF Behaviour Lab's gate. */
-export const AdfLabGate: React.FC<{ title: string; children: (prep: Subject) => React.ReactNode }> = ({ title, children }) => (
+export const AdfLabGate: React.FC<{ title: string; children: (prep: ActiveContext) => React.ReactNode }> = ({ title, children }) => (
   <LabGate lab={ADF_LAB} title={title}>{children}</LabGate>
 );
 

@@ -3,7 +3,7 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import type { CapabilityName, SubjectCapabilityProfile, SubjectSummary } from '../types/capabilities';
-import type { Subject } from '../types/subject';
+import type { LearningDomain, Subject } from '../types/subject';
 import { adfLabStatus, hasAdfPack } from './adfLab/experiments';
 import { hasKafkaPack, kafkaLabStatus } from './kafkaLab/lab';
 import { databricksLabStatus, hasDatabricksPack } from './databricksLab/lab';
@@ -481,6 +481,42 @@ export function getSubjectCapabilities(
 
   // A bare id the table does not know: nothing can be claimed about it.
   return UNASSIGNED_CAPABILITIES;
+}
+
+/**
+ * What a Domain can do (Domains spec §6.13, decision 12): the frozen v1 set, read from
+ * the Domain's own record.
+ *
+ * - roadmap: a roadmap is associated with it;
+ * - studyGuide and scenarios: from the guides it pins (chapters, written scenarios);
+ * - learningLab: a pinned guide has a lab (ADF, Kafka, Databricks);
+ * - workspace and evidence: always;
+ * - sayItAnswers: it has written scenarios to answer, or answers saved.
+ *
+ * Everything else is off: a Domain has no interview, certification, question bank,
+ * System Design studio or Lakehouse Lab, and never a readiness of its own.
+ */
+export function getDomainCapabilities(
+  domain: Pick<LearningDomain, 'roadmap_count' | 'content_packs' | 'saved_answer_count'> | null | undefined,
+): SubjectCapabilityProfile {
+  if (!domain) return UNASSIGNED_CAPABILITIES;
+  const packs = domain.content_packs ?? [];
+  const adf = hasAdfPack(domain);
+  const kafka = !adf && hasKafkaPack(domain);
+  const databricks = !adf && !kafka && hasDatabricksPack(domain);
+  const scenarios = packs.some((p) => (p.written_scenario_count ?? 0) > 0);
+  return Object.freeze({
+    ...UNASSIGNED_CAPABILITIES,
+    roadmap: (domain.roadmap_count ?? 0) > 0,
+    studyGuide: packs.some((p) => (p.chapter_count ?? 0) > 0),
+    scenarios,
+    learningLab: adf || kafka || databricks,
+    lab: adf || kafka || databricks,
+    learningLabStatus: adf ? adfLabStatus() : kafka ? kafkaLabStatus() : databricks ? databricksLabStatus() : 'UNAVAILABLE',
+    workspace: true,
+    evidence: true,
+    sayItAnswers: scenarios || (domain.saved_answer_count ?? 0) > 0,
+  });
 }
 
 /**

@@ -69,6 +69,9 @@ export interface SubjectCapabilityProfile {
   hasQuestionBank: boolean;
   /** Exact loaded question count in the authoritative question bank */
   questionCount: number;
+  /** A Domain's read-only "Say-it answers" page (Domains spec §6.10, decision 19). Set only
+   *  on a Domain's profile; a Track reads its saved answers in its Interview hub. */
+  sayItAnswers?: boolean;
 }
 
 export interface SubjectSummary {

@@ -7,9 +7,9 @@ import { useNavigate } from 'react-router-dom';
 import {
   Box, Button, Divider, ListSubheader, Menu, MenuItem, Typography,
 } from '@mui/material';
-import { Check, ChevronDown, Plus } from 'lucide-react';
+import { Check, ChevronDown, Layers, Plus } from 'lucide-react';
 import { usePreparation } from '../../context/PreparationContext';
-import type { Subject } from '../../types/subject';
+import type { LearningDomain, Subject } from '../../types/subject';
 import { NARROW_QUERY } from '../../theme/tokens';
 
 /**
@@ -19,10 +19,22 @@ import { NARROW_QUERY } from '../../theme/tokens';
  * *while* looking at something else -- a picker you have to navigate to in order
  * to use is a page, not a control.
  *
- * Grouped by kind because the two behave differently in a way that matters
- * before you pick: a certification has a pass mark and can be "ready", a skill
- * has neither and can only be practised.
+ * Domains come first, each with its preparations indented under it: a Domain is a
+ * context of its own, and so is each preparation in it (Domains spec §8). The
+ * preparations in no Domain follow, grouped by kind because the two behave
+ * differently in a way that matters before you pick: a certification has a pass
+ * mark and can be "ready", a skill has neither and can only be practised.
  */
+
+const headingSx = {
+  bgcolor: 'transparent',
+  fontSize: (t: { typography: { pxToRem: (px: number) => string } }) => t.typography.pxToRem(10),
+  fontWeight: 800,
+  letterSpacing: '0.1em',
+  lineHeight: 2.4,
+} as const;
+
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 /** A number under the name, or nothing. Never an invented one.
  *
@@ -42,7 +54,7 @@ function summarise(prep: Subject): string {
 }
 
 export const PreparationPicker: React.FC = () => {
-  const { preparations, selected, select, loading, error, refresh } = usePreparation();
+  const { preparations, domains, active, context, selectContext, loading, error, refresh } = usePreparation();
   // Not "No preparation": with the list unread, that is a claim about data the
   // picker does not have.
   const unread = !loading && error !== null && preparations.length === 0;
@@ -51,49 +63,82 @@ export const PreparationPicker: React.FC = () => {
 
   const close = () => setAnchor(null);
 
-  const certifications = preparations.filter((p) => p.kind === 'certification');
-  const skills = preparations.filter((p) => p.kind === 'skill');
+  const domainIds = new Set(domains.map((d) => d.id));
+  const inDomain = (d: LearningDomain) => preparations.filter((p) => p.learning_domain_id === d.id);
+  // A preparation whose Domain is not live (or not read) is shown as standalone.
+  const standalone = preparations.filter((p) => p.learning_domain_id == null || !domainIds.has(p.learning_domain_id));
+  const certifications = standalone.filter((p) => p.kind === 'certification');
+  const skills = standalone.filter((p) => p.kind === 'skill');
+  const prefix = domains.length > 0 ? 'Standalone ' : '';
 
   const label = loading
     ? 'Loading…'
-    : unread ? 'Preparations unavailable' : selected?.name ?? 'No preparation';
+    : unread ? 'Preparations unavailable' : active?.name ?? 'No preparation';
+
+  const isTrack = (id: number) => context?.kind === 'track' && context.id === id;
+  const isDomain = (id: number) => context?.kind === 'domain' && context.id === id;
+
+  const trackItem = (prep: Subject, indented: boolean) => (
+    <MenuItem
+      key={`t${prep.id}`}
+      selected={isTrack(prep.id)}
+      onClick={() => {
+        selectContext({ kind: 'track', id: prep.id });
+        close();
+      }}
+      sx={{ alignItems: 'flex-start', gap: 1, py: 1, ...(indented ? { pl: 4.5 } : {}) }}
+    >
+      <Box sx={{ width: 18, pt: 0.25, flexShrink: 0 }}>
+        {isTrack(prep.id) && <Check size={14} />}
+      </Box>
+      <Box sx={{ minWidth: 0 }}>
+        <Typography sx={{ fontWeight: 700, fontSize: (t) => t.typography.pxToRem(14) }}>{prep.name}</Typography>
+        <Typography variant="caption" color="text.secondary">
+          {indented ? `${prep.kind === 'certification' ? 'Certification' : 'Skill'} · ` : ''}{summarise(prep)}
+        </Typography>
+      </Box>
+    </MenuItem>
+  );
 
   const renderGroup = (heading: string, items: Subject[]) => {
     if (items.length === 0) return null;
     return [
-      <ListSubheader
-        key={`${heading}-heading`}
-        sx={{
-          bgcolor: 'transparent',
-          fontSize: (t) => t.typography.pxToRem(10),
-          fontWeight: 800,
-          letterSpacing: '0.1em',
-          lineHeight: 2.4,
-        }}
-      >
+      <ListSubheader key={`${heading}-heading`} sx={headingSx}>
         {heading.toUpperCase()}
       </ListSubheader>,
-      ...items.map((prep) => (
-        <MenuItem
-          key={prep.id}
-          selected={prep.id === selected?.id}
-          onClick={() => {
-            select(prep.id);
-            close();
-          }}
-          sx={{ alignItems: 'flex-start', gap: 1, py: 1 }}
-        >
-          <Box sx={{ width: 18, pt: 0.25, flexShrink: 0 }}>
-            {prep.id === selected?.id && <Check size={14} />}
-          </Box>
-          <Box sx={{ minWidth: 0 }}>
-            <Typography sx={{ fontWeight: 700, fontSize: (t) => t.typography.pxToRem(14) }}>{prep.name}</Typography>
-            <Typography variant="caption" color="text.secondary">
-              {summarise(prep)}
-            </Typography>
-          </Box>
-        </MenuItem>
-      )),
+      ...items.map((prep) => trackItem(prep, false)),
+    ];
+  };
+
+  const renderDomains = () => {
+    if (domains.length === 0) return null;
+    return [
+      <ListSubheader key="domains-heading" sx={headingSx}>DOMAINS</ListSubheader>,
+      ...domains.flatMap((d) => {
+        const tracks = inDomain(d);
+        return [
+          <MenuItem
+            key={`d${d.id}`}
+            selected={isDomain(d.id)}
+            onClick={() => {
+              selectContext({ kind: 'domain', id: d.id });
+              close();
+            }}
+            sx={{ alignItems: 'flex-start', gap: 1, py: 1 }}
+          >
+            <Box sx={{ width: 18, pt: 0.25, flexShrink: 0 }}>
+              {isDomain(d.id) ? <Check size={14} /> : <Layers size={14} aria-hidden />}
+            </Box>
+            <Box sx={{ minWidth: 0 }}>
+              <Typography sx={{ fontWeight: 700, fontSize: (t) => t.typography.pxToRem(14) }}>{d.name}</Typography>
+              <Typography variant="caption" color="text.secondary">
+                Domain · {plural(tracks.length, 'preparation')}
+              </Typography>
+            </Box>
+          </MenuItem>,
+          ...tracks.map((prep) => trackItem(prep, true)),
+        ];
+      }),
     ];
   };
 
@@ -161,8 +206,23 @@ export const PreparationPicker: React.FC = () => {
           </MenuItem>
         )}
 
-        {renderGroup('Certifications', certifications)}
-        {renderGroup('Skills', skills)}
+        {!unread && preparations.length > 0 && (
+          <MenuItem
+            selected={context === null}
+            onClick={() => {
+              selectContext(null);
+              close();
+              navigate('/');
+            }}
+            sx={{ gap: 1, fontWeight: 700 }}
+          >
+            <Box sx={{ width: 18, flexShrink: 0 }}>{context === null && <Check size={14} />}</Box>
+            All contexts at a glance
+          </MenuItem>
+        )}
+        {renderDomains()}
+        {renderGroup(`${prefix}Certifications`, certifications)}
+        {renderGroup(`${prefix}Skills`, skills)}
 
         <Divider sx={{ my: 0.5 }} />
         <MenuItem
@@ -183,6 +243,15 @@ export const PreparationPicker: React.FC = () => {
           sx={{ gap: 1 }}
         >
           Manage preparations
+        </MenuItem>
+        <MenuItem
+          onClick={() => {
+            close();
+            navigate('/domains');
+          }}
+          sx={{ gap: 1 }}
+        >
+          Manage Domains…
         </MenuItem>
       </Menu>
     </>

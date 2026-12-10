@@ -12,6 +12,7 @@ import { Actions, Detail, Note, Panel, PanelHead, PageHead, Pill } from '../comp
 import { getWorkspace } from '../services/api';
 import { shortDate, titleOf, WORKSPACE_KIND_LABEL } from '../services/portfolio';
 import { usePortfolioScopes, type Loaded } from '../components/portfolio/usePortfolioScopes';
+import { DeletedDomains } from '../components/portfolio/DeletedDomains';
 import type { SubjectCapabilityProfile } from '../types/capabilities';
 import type { WorkspaceItem, WorkspaceKind, WorkspaceResponse } from '../types/portfolio';
 
@@ -25,12 +26,13 @@ import type { WorkspaceItem, WorkspaceKind, WorkspaceResponse } from '../types/p
  * merged in. Evidence is a different question and a different page.
  */
 export const WorkspacePage: React.FC = () => {
-  const { selected, selectedId, loading, capabilities } = usePreparation();
-  const { own, unowned, retry } = usePortfolioScopes(getWorkspace, loading ? null : selectedId, 'Your workspace');
+  const { active, scope, loading, capabilities } = usePreparation();
+  const { own, unowned, retry } = usePortfolioScopes(getWorkspace, loading ? null : scope, 'Your workspace');
 
   if (loading) return <LoadingState label="Loading your preparation…" />;
 
-  const name = selected?.name ?? null;
+  const name = active?.name ?? null;
+  const inDomain = active?.kind === 'domain';
   return (
     <Box>
       <PageHead
@@ -40,7 +42,7 @@ export const WorkspacePage: React.FC = () => {
         actions={<Button variant="outlined" component={RouterLink} to="/evidence">See your evidence</Button>}
       />
 
-      {selectedId === null || name === null ? (
+      {active === null || name === null ? (
         <Note sx={{ mb: '18px' }}>
           No preparation is chosen, so no preparation’s work is shown. Choose one in the header to see its workspace.
           Below is work that belongs to no preparation.
@@ -53,7 +55,9 @@ export const WorkspacePage: React.FC = () => {
       ) : (
         <ScopePanel
           id="ws-own" heading={name}
-          sub="Work you made in this preparation."
+          sub={inDomain
+            ? 'Work you made in this Domain. Its preparations keep their own work, shown when you choose them.'
+            : 'Work you made in this preparation.'}
           state={own} onRetry={retry}
           empty={<OwnEmpty name={name} capabilities={capabilities} />}
         />
@@ -64,6 +68,17 @@ export const WorkspacePage: React.FC = () => {
         sub="System design answers, design review calls, Chart Sandbox runs, and library questions and recordings belong to no preparation, so they are kept here rather than filed under one."
         state={unowned} onRetry={retry}
         empty={<EmptyState title="Nothing here" why="You have no work that sits outside a preparation." />}
+      />
+
+      <DeletedDomains
+        load={getWorkspace} what="This Domain's work"
+        render={(domain, state, onRetry) => (
+          <ScopePanel
+            id={`ws-deleted-${domain.id}`} heading={domain.name} sub="Work kept from this deleted Domain, read-only."
+            state={state} onRetry={onRetry}
+            empty={<EmptyState title="Nothing here" why="This deleted Domain kept no work that shows here." />}
+          />
+        )}
       />
     </Box>
   );

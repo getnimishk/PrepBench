@@ -2135,7 +2135,7 @@ export interface paths {
         };
         /**
          * List Reference Sheets
-         * @description One preparation's reference sheets (not its plan sheets), across the roadmaps
+         * @description One context's reference sheets (not its plan sheets), across the roadmaps
          *     it has (active, available or inherited) -- what the Study Library lists. One
          *     request, so the library need not fetch every roadmap's detail to find them.
          */
@@ -4896,6 +4896,8 @@ export interface components {
             counts: components["schemas"]["EvidenceCounts"];
             /** Items */
             items: components["schemas"]["EvidenceItem"][];
+            /** Learning Domain Id */
+            learning_domain_id?: number | null;
             /** Subject Id */
             subject_id?: number | null;
         };
@@ -5248,6 +5250,22 @@ export interface components {
             table: string;
         };
         /**
+         * HomeDomain
+         * @description A live Domain and its Tracks, for the all-contexts overview (Domains spec §7).
+         *     Each Track keeps its own figures in `per_subject`: nothing is added up across a Domain.
+         */
+        HomeDomain: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /**
+             * Subject Ids
+             * @default []
+             */
+            subject_ids: number[];
+        };
+        /**
          * HomeResponse
          * @description Everything Home renders, and deliberately nothing more.
          *
@@ -5256,6 +5274,11 @@ export interface components {
          *     given state and the person chooses.
          */
         HomeResponse: {
+            /**
+             * Domains
+             * @default []
+             */
+            domains: components["schemas"]["HomeDomain"][];
             /**
              * Due For Review
              * @default 0
@@ -5368,6 +5391,8 @@ export interface components {
             is_ai_generated: boolean;
             /** Key Talking Points */
             key_talking_points?: string[] | null;
+            /** Learning Domain Id */
+            learning_domain_id?: number | null;
             /**
              * Practice Count
              * @default 0
@@ -5397,6 +5422,8 @@ export interface components {
             category?: string | null;
             /** Key Talking Points */
             key_talking_points?: string[] | null;
+            /** Learning Domain Id */
+            learning_domain_id?: number | null;
             /** Prepared Answer */
             prepared_answer?: string | null;
             /** Question Text */
@@ -5715,6 +5742,8 @@ export interface components {
              * @default 0
              */
             hint_count: number;
+            /** Learning Domain Id */
+            learning_domain_id?: number | null;
             /**
              * Mode
              * @default guided
@@ -5760,6 +5789,8 @@ export interface components {
             hint_count: number;
             /** Id */
             id: number;
+            /** Learning Domain Id */
+            learning_domain_id?: number | null;
             /** Manipulation */
             manipulation?: {
                 [key: string]: unknown;
@@ -5821,6 +5852,8 @@ export interface components {
             explanation_text?: string | null;
             /** Hint Count */
             hint_count?: number | null;
+            /** Learning Domain Id */
+            learning_domain_id?: number | null;
             /** Manipulation */
             manipulation?: {
                 [key: string]: unknown;
@@ -5905,6 +5938,11 @@ export interface components {
         /** LearningDomainResponse */
         LearningDomainResponse: {
             /**
+             * Content Packs
+             * @default []
+             */
+            content_packs: components["schemas"]["SubjectContentPackResponse"][];
+            /**
              * Created At
              * Format: date-time
              */
@@ -5932,6 +5970,11 @@ export interface components {
              * @default 0
              */
             roadmap_count: number;
+            /**
+             * Saved Answer Count
+             * @default 0
+             */
+            saved_answer_count: number;
             /**
              * Tracks
              * @default []
@@ -7112,6 +7155,8 @@ export interface components {
         RoadmapCreate: {
             /** Description */
             description?: string | null;
+            /** Learning Domain Id */
+            learning_domain_id?: number | null;
             /** Start Date */
             start_date?: string | null;
             /** Subject Id */
@@ -7235,6 +7280,8 @@ export interface components {
         RoadmapImportConfirm: {
             /** Description */
             description?: string | null;
+            /** Learning Domain Id */
+            learning_domain_id?: number | null;
             /**
              * Resources
              * @default []
@@ -9133,6 +9180,8 @@ export interface components {
         WorkspaceResponse: {
             /** Items */
             items: components["schemas"]["WorkspaceItem"][];
+            /** Learning Domain Id */
+            learning_domain_id?: number | null;
             /** Subject Id */
             subject_id?: number | null;
         };
@@ -9760,6 +9809,8 @@ export interface operations {
             query?: {
                 /** @description The preparation asking. Omitted, only work that belongs to no preparation is returned -- never every preparation's. */
                 subject_id?: number | null;
+                /** @description The Domain asking, instead of a preparation (never both). Only the Domain's own work, never its preparations'; a deleted Domain's stays readable. */
+                learning_domain_id?: number | null;
             };
             header?: never;
             path?: never;
@@ -10487,6 +10538,8 @@ export interface operations {
                 /** @description This preparation's own questions. Omitted: the shared library -- the questions that belong to no preparation, never every preparation's. */
                 subject_id?: number | null;
                 source_ref?: string | null;
+                /** @description This Domain's own answers (its Say-it list). Never with subject_id. */
+                learning_domain_id?: number | null;
             };
             header?: never;
             path?: never;
@@ -10671,6 +10724,8 @@ export interface operations {
             query?: {
                 /** @description The preparation asking. It reaches the shared library and its own questions; omitted, the shared library only. Another preparation's question is a 404, like an unknown id. */
                 subject_id?: number | null;
+                /** @description The Domain asking, instead. Never both. */
+                learning_domain_id?: number | null;
             };
             header?: never;
             path: {
@@ -11665,6 +11720,8 @@ export interface operations {
                 subject_id?: number | null;
                 /** @description Only attempts at this concept. */
                 concept_id?: string | null;
+                /** @description This Domain's attempts. Never with subject_id. */
+                learning_domain_id?: number | null;
             };
             header?: never;
             path?: never;
@@ -11730,6 +11787,8 @@ export interface operations {
             query?: {
                 /** @description The preparation asking. Another preparation's attempt is answered as an unknown uid. Omitted, only attempts with no preparation are reached. */
                 subject_id?: number | null;
+                /** @description The Domain asking, instead of a preparation. Never both. */
+                learning_domain_id?: number | null;
             };
             header?: never;
             path: {
@@ -11764,6 +11823,8 @@ export interface operations {
             query?: {
                 /** @description The preparation asking. Another preparation's attempt is answered as an unknown uid. Omitted, only attempts with no preparation are reached. */
                 subject_id?: number | null;
+                /** @description The Domain asking, instead of a preparation. Never both. */
+                learning_domain_id?: number | null;
             };
             header?: never;
             path: {
@@ -13162,9 +13223,11 @@ export interface operations {
     };
     list_reference_sheets_api_v1_roadmaps_reference_sheets_get: {
         parameters: {
-            query: {
+            query?: {
                 /** @description The preparation whose reference sheets to list. */
-                subject_id: number;
+                subject_id?: number | null;
+                /** @description Or the Domain's (never both). */
+                learning_domain_id?: number | null;
             };
             header?: never;
             path?: never;
@@ -15907,6 +15970,8 @@ export interface operations {
             query?: {
                 /** @description The preparation asking. Omitted, only work that belongs to no preparation is returned -- never every preparation's. */
                 subject_id?: number | null;
+                /** @description The Domain asking, instead of a preparation (never both). Only the Domain's own work, never its preparations'; a deleted Domain's stays readable. */
+                learning_domain_id?: number | null;
             };
             header?: never;
             path?: never;

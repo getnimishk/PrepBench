@@ -37,6 +37,7 @@ const mockApi = {
   getEvidence: vi.fn(),
 };
 
+import { withActive } from '../test/activeContext';
 vi.mock('../services/api', () => ({
   getScopedRoadmaps: (...a: any[]) => mockApi.getRoadmaps(...a),
   getRoadmap: (...a: any[]) => mockApi.getRoadmap(...a),
@@ -58,7 +59,7 @@ vi.mock('../services/api', () => ({
 
 let currentPreparation: any = null;
 vi.mock('../context/PreparationContext', () => ({
-  usePreparation: () => ({ selected: currentPreparation, preparations: currentPreparation ? [currentPreparation] : [], loading: false }),
+  usePreparation: () => withActive(({ selected: currentPreparation, preparations: currentPreparation ? [currentPreparation] : [], loading: false })),
 }));
 
 const mockTopic = {

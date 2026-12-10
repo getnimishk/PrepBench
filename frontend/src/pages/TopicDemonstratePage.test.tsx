@@ -18,6 +18,7 @@ const mockApi = {
   demonstrateTopic: vi.fn(),
 };
 
+import { withActive } from '../test/activeContext';
 vi.mock('../services/api', () => ({
   getRoadmap: (...a: any[]) => mockApi.getRoadmap(...a),
   getTopicDemonstrations: (...a: any[]) => mockApi.getTopicDemonstrations(...a),
@@ -26,11 +27,11 @@ vi.mock('../services/api', () => ({
 }));
 
 vi.mock('../context/PreparationContext', () => ({
-  usePreparation: () => ({
+  usePreparation: () => withActive(({
     selected: { id: 1, name: 'Kafka Architecture' },
     preparations: [{ id: 1, name: 'Kafka Architecture' }],
     loading: false,
-  }),
+  })),
 }));
 
 const mockRoadmap: RoadmapDetail = {

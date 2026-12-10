@@ -30,6 +30,8 @@ class LearningAttemptCreate(BaseModel):
     scenario_fingerprint: str = Field(default="", max_length=1000)
     mode: str = Field(default="guided", max_length=20)
     subject_id: Optional[int] = None
+    # A Domain's attempt (Domains spec §6.9). Never both: 400.
+    learning_domain_id: Optional[int] = None
     started_at: Optional[datetime] = None
     hint_count: int = Field(default=0, ge=0)
 
@@ -52,6 +54,7 @@ class LearningAttemptUpdate(BaseModel):
     selected_alternative_ids: Optional[List[str]] = None
     rubric_coverage: Optional[Dict[str, bool]] = None
     subject_id: Optional[int] = None
+    learning_domain_id: Optional[int] = None
 
     # The experiment and the explanation. See LearningAttempt for the rules.
     manipulation: Optional[Dict[str, Any]] = None
@@ -69,6 +72,7 @@ class LearningAttemptResponse(BaseModel):
     id: int
     attempt_uid: str
     subject_id: Optional[int] = None
+    learning_domain_id: Optional[int] = None
     challenge_id: str
     concept_id: str
     scenario_fingerprint: str

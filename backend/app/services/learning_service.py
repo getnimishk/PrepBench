@@ -31,7 +31,7 @@ from sqlalchemy.orm import Session
 from app.core.exceptions import ConflictException, InvalidExamStateException, ResourceNotFoundException
 from app.models.learning_attempt import LearningAttempt
 from app.repositories.learning_attempt_repository import LearningAttemptRepository
-from app.services.context_resolver import ContextRef, owns
+from app.services.context_resolver import ContextRef, Scope, as_ref, owns, require_writable, resolve
 from app.schemas.learning import (
     LearningAttemptCreate,
     LearningAttemptResponse,
@@ -65,7 +65,7 @@ class LearningService:
 
     def list_attempts(
         self,
-        subject_id: Optional[int] = None,
+        subject_id: Scope = None,
         concept_id: Optional[str] = None,
     ) -> List[LearningAttemptResponse]:
         return [
@@ -73,7 +73,7 @@ class LearningService:
             for a in self.repo.list_attempts(subject_id=subject_id, concept_id=concept_id)
         ]
 
-    def get_attempt(self, attempt_uid: str, subject_id: Optional[int]) -> LearningAttemptResponse:
+    def get_attempt(self, attempt_uid: str, subject_id: Scope) -> LearningAttemptResponse:
         return LearningAttemptResponse.model_validate(self._require(attempt_uid, subject_id))
 
     # ---- writes ---------------------------------------------------------
@@ -96,13 +96,21 @@ class LearningService:
         id SQLite has reused) is a 409 that carries none of that attempt, so the
         client steps to another id rather than reading someone else's answers.
         """
+        # A Domain's attempt (Domains spec §6.9): never with a Track (400), an unknown
+        # Domain is a 404, and a tombstoned one takes no new attempts (409).
+        domain = None
+        if req.learning_domain_id is not None:
+            domain = resolve(self.db, req.subject_id, req.learning_domain_id)
+        scope = ContextRef.domain(req.learning_domain_id) or ContextRef.track(req.subject_id)
         existing = self.repo.get_by_uid(req.attempt_uid)
         if existing is not None:
-            return self._retried(existing, req.subject_id)
+            return self._retried(existing, scope)
+        require_writable(domain)
 
         attempt = LearningAttempt(
             attempt_uid=req.attempt_uid,
             subject_id=req.subject_id,
+            learning_domain_id=req.learning_domain_id,
             challenge_id=req.challenge_id,
             concept_id=req.concept_id,
             scenario_fingerprint=req.scenario_fingerprint,
@@ -123,10 +131,10 @@ class LearningService:
             existing = self.repo.get_by_uid(req.attempt_uid)
             if existing is None:
                 raise
-            return self._retried(existing, req.subject_id)
+            return self._retried(existing, scope)
 
     def update_attempt(
-        self, attempt_uid: str, req: LearningAttemptUpdate, subject_id: Optional[int] = None
+        self, attempt_uid: str, req: LearningAttemptUpdate, subject_id: Scope = None
     ) -> LearningAttemptResponse:
         attempt = self._require(attempt_uid, subject_id)
         changes = req.model_dump(exclude_unset=True)
@@ -134,10 +142,14 @@ class LearningService:
         # An attempt stays with the preparation it was started in. Moving it would
         # carry one preparation's evidence into another -- and would let anyone
         # who can name a uid take a row into a preparation they can then read.
-        if changes.get("subject_id") is not None and changes["subject_id"] != attempt.subject_id:
-            raise InvalidExamStateException(
-                "An attempt stays with the preparation it was started in; it cannot be moved."
-            )
+        for field in ("subject_id", "learning_domain_id"):
+            if changes.get(field) is not None and changes[field] != getattr(attempt, field):
+                raise InvalidExamStateException(
+                    "An attempt stays with the preparation it was started in; it cannot be moved."
+                )
+        if attempt.learning_domain_id is not None:
+            # A tombstoned Domain's attempts stay readable, never changed (decision 10).
+            require_writable(resolve(self.db, None, attempt.learning_domain_id))
 
         if "prediction" in changes and changes["prediction"] is not None:
             self._commit_prediction(attempt, changes["prediction"], changes.get("committed_at"))
@@ -268,7 +280,7 @@ class LearningService:
     # preparation, and reaches only attempts with none (the Chart Sandbox's, and
     # those of a deleted preparation) -- never "any preparation".
 
-    def _require(self, attempt_uid: str, subject_id: Optional[int]) -> LearningAttempt:
+    def _require(self, attempt_uid: str, subject_id: Scope) -> LearningAttempt:
         """This preparation's attempt, or the same 404 an unknown uid gets: the
         reply does not reveal that the uid exists under another preparation."""
         attempt = self.repo.get_in_scope(attempt_uid, subject_id)
@@ -276,13 +288,13 @@ class LearningService:
             raise ResourceNotFoundException("LearningAttempt", attempt_uid)
         return attempt
 
-    def _retried(self, existing: LearningAttempt, subject_id: Optional[int]) -> LearningAttemptResponse:
+    def _retried(self, existing: LearningAttempt, subject_id: Scope) -> LearningAttemptResponse:
         """A create for a uid that is already stored: the same attempt arriving
         again is answered with it; a uid another preparation holds is refused,
         with nothing of that attempt in the reply."""
         # By owner, not by subject_id alone: a Domain's attempt has no subject_id, and
         # it is not "no preparation's" (Domains spec §5).
-        if not owns(ContextRef.track(subject_id), existing):
+        if not owns(as_ref(subject_id), existing):
             raise ConflictException(
                 "This attempt id is already in use by another preparation's attempt. Open it "
                 "under a different id."

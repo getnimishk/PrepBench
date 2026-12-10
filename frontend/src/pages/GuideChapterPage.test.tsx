@@ -13,6 +13,7 @@ const api = {
   getContentPack: vi.fn(), getRoadmap: vi.fn(),
   getChapterReads: vi.fn(), markChapterRead: vi.fn(), unmarkChapterRead: vi.fn(),
 };
+import { withActive } from '../test/activeContext';
 vi.mock('../services/api', () => ({
   getContentPack: (...a: any[]) => api.getContentPack(...a),
   getRoadmap: (...a: any[]) => api.getRoadmap(...a),
@@ -23,7 +24,7 @@ vi.mock('../services/api', () => ({
 
 let selected: any = null;
 vi.mock('../context/PreparationContext', () => ({
-  usePreparation: () => ({ selected }),
+  usePreparation: () => withActive(({ selected })),
 }));
 
 const PACK = {

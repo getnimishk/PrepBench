@@ -8,13 +8,14 @@ import { Box, Button, Link, Typography } from '@mui/material';
 import { getContentPack, getDomainDetail, getReferenceSheets, getRoadmap, getScopedRoadmaps } from '../services/api';
 import { apiErrorMessage } from '../services/apiError';
 import { usePreparation } from '../context/PreparationContext';
-import { getSubjectCapabilities } from '../services/capabilities';
+import type { Scope } from '../services/scope';
+import type { SubjectCapabilityProfile } from '../types/capabilities';
 import type { DomainDetail } from '../types/analytics';
 import type { ContentPackDetail } from '../types/contentPack';
 import type {
   ReferenceSheet, RoadmapDetail, RoadmapPhase, RoadmapSummary, RoadmapTopic, RoadmapTopicStatus,
 } from '../types/roadmap';
-import type { Subject } from '../types/subject';
+import type { Subject, SubjectContentPack } from '../types/subject';
 import { ErrorState, LoadingState } from '../components/common/States';
 import {
   Actions, Bar, BigFigure, Detail, Eyebrow, Grid, Metric, MetricRow, Note, PageHead, Panel, PanelHead, Pill, Row, Section, Sub,
@@ -71,14 +72,25 @@ export function topicToContinue(detail: RoadmapDetail): { topic: RoadmapTopic; p
 /** True when the roadmap has at least one topic: nothing to do is not the same as all done. */
 const hasTopics = (detail: RoadmapDetail | null) => !!detail && detail.phases.some((ph) => ph.topics.length > 0);
 
+/** What reads guides: a Track or a Domain, named by a key that tells the two apart. */
+interface GuideReader {
+  key: string;
+  name: string;
+  kind: 'domain' | 'skill' | 'certification';
+  content_packs: SubjectContentPack[];
+  learning_domain_id?: number | null;
+}
+
 // ---- 1. Recommended ------------------------------------------------------
 
 const RecommendedPanel: React.FC<{
   preparation: Subject | null;
   loadingPreparation: boolean;
   activeRoadmap?: RoadmapDetail | null;
+  /** Set when a Domain is chosen: it has no scored evidence of its own (Domains spec §7). */
+  domainName?: string | null;
 }> = ({
-  preparation, loadingPreparation, activeRoadmap,
+  preparation, loadingPreparation, activeRoadmap, domainName = null,
 }) => {
   const area = preparation?.readiness.weakest_domain ?? null;
   const [detail, setDetail] = useState<DomainDetail | null>(null);
@@ -101,7 +113,9 @@ const RecommendedPanel: React.FC<{
   }
 
   if (!preparation || !area) {
-    const why = !preparation
+    const why = domainName
+      ? `${domainName} is a Domain: it has no scores of its own, so no area is named here. Each of its preparations names its own weakest area.`
+      : !preparation
       ? 'Pick a preparation in the header. What to study is named from that preparation’s own evidence.'
       : !preparation.has_exam_profile || preparation.question_count === 0
         ? `${preparation.name} has nothing scored yet, so no area can be named as the one to study.`
@@ -280,7 +294,7 @@ const GuidePackPanel: React.FC<{ pack: ContentPackDetail }> = ({ pack }) => (
 );
 
 const RelevantGuideSection: React.FC<{
-  preparation: Subject | null;
+  preparation: GuideReader | null;
   activeTopic?: RoadmapTopic | null;
 }> = ({ preparation, activeTopic }) => {
   const mapped = activeTopic?.mapped_chapters ?? [];
@@ -297,7 +311,7 @@ const RelevantGuideSection: React.FC<{
       .then((result) => { if (!cancelled) setPacks(result); })
       .catch((err) => { if (!cancelled) setError(apiErrorMessage(err, '')); });
     return () => { cancelled = true; };
-  }, [preparation?.id, links.length]);
+  }, [preparation?.key, links.length]);
 
   if (mapped.length === 0 && links.length === 0) {
     // A certification reads guides only through its Domain (Domains spec, decision 6),
@@ -399,11 +413,11 @@ const RelevantGuideSection: React.FC<{
 // ---- 4. Reference Material ------------------------------------------------
 
 /** The selected preparation's reference sheets, each linking to its Roadmaps tab. */
-const ReferenceSheetsSection: React.FC<{ preparation: Subject | null }> = ({ preparation }) => {
+const ReferenceSheetsSection: React.FC<{ scope: Scope }> = ({ scope }) => {
   const [sheets, setSheets] = useState<ReferenceSheet[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const preparationId = preparation?.id ?? null;
+  const preparationId = scope;
 
   useEffect(() => {
     setSheets([]);
@@ -495,11 +509,12 @@ const PracticeCard: React.FC<{ to: string; eyebrow: string; title: string; detai
  * mock, and a certification with an empty bank (Kafka) is told why it has none.
  */
 const PracticeSection: React.FC<{
-  preparation: Subject | null;
+  preparation: { id: number; name: string } | null;
   weakestArea?: string | null;
-}> = ({ preparation, weakestArea }) => {
+  /** The chosen context's capabilities: a Track's or a Domain's. */
+  caps: SubjectCapabilityProfile;
+}> = ({ preparation, weakestArea, caps }) => {
   if (!preparation) return null;
-  const caps = getSubjectCapabilities(preparation);
   const exam = caps.certification && caps.questionAvailability;
   const cards: { to: string; eyebrow: string; title: string; detail: string }[] = [];
   if (exam) {
@@ -546,7 +561,7 @@ const PracticeSection: React.FC<{
             {cards.map((c) => <PracticeCard key={c.to} {...c} />)}
           </Grid>
         ) : !caps.certification ? (
-          <Detail sx={{ mt: '10px' }}>Nothing to practise here yet: this preparation has no scenarios or lab.</Detail>
+          <Detail sx={{ mt: '10px' }}>Nothing to practise here yet: it has no scenarios or lab.</Detail>
         ) : null}
       </Panel>
     </Section>
@@ -662,7 +677,7 @@ const PhaseCard: React.FC<{ roadmapId: number; phase: RoadmapPhase }> = ({ roadm
 const RoadmapPanel: React.FC<{
   detail: RoadmapDetail;
   linked: boolean;
-  preparation: Subject | null;
+  preparation: { name: string } | null;
 }> = ({ detail, linked, preparation }) => {
   const { progress } = detail;
   const phases = [...detail.phases].sort(byOrder);
@@ -712,14 +727,21 @@ const RoadmapPanel: React.FC<{
 // ---- the page ------------------------------------------------------------
 
 export const StudyLibraryPage: React.FC = () => {
-  const { selected, loading: loadingPreparation } = usePreparation();
+  // A Track or a Domain (Domains spec §6.9); `track` is set only for a Track, for what is scored.
+  const { active, scope, capabilities, loading: loadingPreparation } = usePreparation();
+  const selected = active;
+  const track = active?.track ?? null;
+  const reader: GuideReader | null = active ? {
+    key: `${active.ref.kind}:${active.ref.id}`, name: active.name, kind: active.kind,
+    content_packs: active.content_packs, learning_domain_id: track?.learning_domain_id ?? null,
+  } : null;
   const [chosen, setChosen] = useState<{ roadmap: RoadmapSummary; linked: boolean } | null>(null);
   const [detail, setDetail] = useState<RoadmapDetail | null>(null);
   const [loadingRoadmap, setLoadingRoadmap] = useState(true);
   const [roadmapError, setRoadmapError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
-  const subjectId = selected?.id ?? null;
+  const subjectId = scope;
 
   useEffect(() => {
     if (loadingPreparation) return undefined;
@@ -766,7 +788,8 @@ export const StudyLibraryPage: React.FC = () => {
       <Section>
         <Grid columns={2}>
           <RecommendedPanel
-            preparation={selected}
+            preparation={track}
+            domainName={active?.kind === 'domain' ? active.name : null}
             loadingPreparation={loadingPreparation}
             activeRoadmap={detail}
           />
@@ -785,13 +808,17 @@ export const StudyLibraryPage: React.FC = () => {
       </Section>
 
       {/* 3. Relevant Guide (curated mapped curriculum for active topic + content packs) */}
-      <RelevantGuideSection preparation={selected} activeTopic={activeTopic} />
+      <RelevantGuideSection preparation={reader} activeTopic={activeTopic} />
 
       {/* 4. Reference Material */}
-      <ReferenceSheetsSection preparation={selected} />
+      <ReferenceSheetsSection scope={scope} />
 
       {/* 5. Practice */}
-      <PracticeSection preparation={selected} weakestArea={selected?.readiness.weakest_domain} />
+      <PracticeSection
+        preparation={active ? { id: active.ref.id, name: active.name } : null}
+        weakestArea={track?.readiness.weakest_domain}
+        caps={capabilities}
+      />
 
       {/* 6. Demonstrate */}
       <DemonstrateSection detail={detail} hasRoadmap={chosen !== null} />

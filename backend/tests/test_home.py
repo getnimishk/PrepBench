@@ -101,6 +101,8 @@ def test_home_carries_no_ranked_recommendation():
     assert set(body) == {
         "resumable", "unreviewed_total", "due_for_review", "per_subject",
         "mock_count", "mock_accuracy", "subjects_total", "subjects_ready",
+        # Domains spec §7: the overview lists Domains with their Tracks (no ranking).
+        "domains",
     }
 
 

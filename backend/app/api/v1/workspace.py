@@ -20,6 +20,7 @@ from app.core.exceptions import ResourceNotFoundException
 from app.repositories.subject_repository import SubjectRepository
 from app.schemas.evidence import EvidenceResponse
 from app.schemas.workspace import WorkspaceResponse
+from app.services.context_resolver import ContextRef, resolve
 from app.services.evidence_service import EvidenceService
 from app.services.workspace_service import WorkspaceService
 
@@ -42,16 +43,34 @@ def _subject(db: Session, subject_id: Optional[int]):
     return subject
 
 
+DomainScope = Annotated[Optional[int], Query(
+    description=(
+        "The Domain asking, instead of a preparation (never both). Only the Domain's own work, "
+        "never its preparations'; a deleted Domain's stays readable."
+    ),
+)]
+
+
+def _domain(db: Session, subject_id: Optional[int], learning_domain_id: Optional[int]) -> Optional[int]:
+    if learning_domain_id is not None:
+        resolve(db, subject_id, learning_domain_id)  # both: 400; unknown: 404
+    return learning_domain_id
+
+
 @router.get("/workspace", response_model=WorkspaceResponse)
-def get_workspace(subject_id: Scope = None, db: Session = Depends(get_db)):
+def get_workspace(subject_id: Scope = None, learning_domain_id: DomainScope = None, db: Session = Depends(get_db)):
     """The learner's own work in one scope: lab runs, case notes, prepared answers,
     recordings, topic guides and notes -- each linked to where it lives."""
+    if _domain(db, subject_id, learning_domain_id) is not None:
+        return WorkspaceService(db).workspace(ContextRef.domain(learning_domain_id))
     _subject(db, subject_id)
     return WorkspaceService(db).workspace(subject_id)
 
 
 @router.get("/evidence", response_model=EvidenceResponse)
-def get_evidence(subject_id: Scope = None, db: Session = Depends(get_db)):
+def get_evidence(subject_id: Scope = None, learning_domain_id: DomainScope = None, db: Session = Depends(get_db)):
     """What the record shows was demonstrated in one scope, each item graded
     activity, completed, demonstrated or evidenced -- never a readiness verdict."""
+    if _domain(db, subject_id, learning_domain_id) is not None:
+        return EvidenceService(db).evidence(None, learning_domain_id)
     return EvidenceService(db).evidence(_subject(db, subject_id))

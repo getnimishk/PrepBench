@@ -1138,6 +1138,77 @@ a Domain chosen before D4 would save scenario and lab attempts as "no preparatio
   the tombstone listed apart), and `/domains` in the accessibility, responsive and navigation route lists,
   seeded with a Domain holding a preparation and a guide, and a tombstone.
 
+### 12.5 Phase D as built: part 2 (2026-12-10)
+
+Part 2 is D1, D3, D4 and D5 in one PR, so a Domain is selectable only once its work is saved as its own.
+No data step and no schema change: the columns came in phase A.
+
+- **[Fact] Context (D1).** The header picker lists "All contexts at a glance", then DOMAINS (each Domain,
+  with its preparations indented beneath it), then the standalone certifications and skills, then
+  "Manage Domains…". The choice is stored as `prepbench.selectedContext` (`t:6`, `d:3`); the old
+  `prepbench.selectedPreparationId` is converted once and removed. A stored Domain that can't be read is
+  kept, not cleared. `PreparationContext` adds `domains`, `context`, `selectContext`, `active` (name, kind,
+  guides, and the Track or the Domain), `domain` and `scope`. **[Design]** `selected` and `selectedId` stay
+  the Track (null when a Domain is chosen), because many screens read them as a Track's. A screen that works
+  in either context reads `active` and `scope` instead. `scope` is a Track's id as before, a
+  `{kind: 'domain', id}` for a Domain, or null; `services/scope.ts` turns it into `subject_id` or
+  `learning_domain_id`, never both.
+- **[Fact] Capabilities (§6.13).** `getDomainCapabilities` starts from "unassigned" and adds what the Domain
+  really has: a roadmap when one is linked, a guide, scenarios and a lab from the guides it pins, Workspace
+  and Evidence, and the Say-it list. No certification, exam or readiness, ever. `GET /learning-domains`
+  carries each Domain's `content_packs` and `saved_answer_count` for this.
+- **[Fact] Home and sidebar (D3).** A chosen Domain gets its own Home (`components/home/DomainHome.tsx`):
+  - its roadmaps (active and available) with its own progress and next topic;
+  - the guides it pins, and the scenarios, labs and Say-it answers they open;
+  - each preparation as itself: its own roadmap progress and next topic, and a certification's verdict read
+    from its readiness as Home reads it.
+
+  Nothing is added up across preparations: no percentage and no readiness for the Domain. `GET /home` lists
+  the live Domains with their Tracks. In the sidebar, Insights and Agile Metrics are disabled for a Domain
+  ("Not in a Domain in v1"). An "Active Domain" card replaces the preparation card. **[Design]** "Say-it
+  answers" is a nav entry drawn only in a Domain.
+- **[Fact] Attempts (D4, §6.9).** A Domain's ids name it with `d<id>`:
+  - scenario attempts are `d<id>:...` (a Track's stay `s<id>:...`);
+  - lab runs are `ab:d<id>:`, `kb:d<id>:` and `dbl:d<id>:`.
+
+  Every id pattern widened from `(\d+)` to `(d?\d+)`, anchored on its own prefix and a colon, so the
+  Databricks Lab's `dbl:` is never read as a Domain, nor a Domain's scenario id as a lab run (pinned by
+  tests on both sides). Attempts, Say-it answers (`PUT /interview-questions/by-source`), chapter marks and
+  reference sheets take `learning_domain_id`. A Domain reaches only its own rows, never its Tracks', and
+  never "no preparation". An attempt can't move between contexts (400). A tombstoned Domain's rows stay
+  readable, and every write to it is a 409.
+- **[Fact] Say-it list (D4, §6.10).** `/say-it` (`pages/DomainSayItPage.tsx`) lists the Domain's saved
+  answers, never the shared library, and links each to its scenario. Rehearsing out loud happens in a
+  preparation's Interview hub, offered from there.
+- **[Fact] Screens that work in either context.** Scenarios, the three labs, the Study Library, guides,
+  chapter marks, reference sheets and the roadmap screens read `active` and `scope`:
+  - a roadmap is a Domain's own by its `status_here`, because `associated_subject_ids` lists Tracks only
+    (`roadmapOwner`, `chooseRoadmap`);
+  - a Track also counts a roadmap its Domain gives it (`inherited`) as its own;
+  - a Domain has no question bank, so a topic's "check with questions" says so.
+
+  `POST /roadmaps` and the import confirm take `learning_domain_id`: made in a Domain, a roadmap is
+  associated with it and started there. A tombstone takes none (409).
+- **[Fact] Workspace and Evidence (D5).** Asked for a Domain, both show only its own rows. Mocks are never
+  a Domain's, and work with no owner shows only with no context. A **Deleted Domains** group on both pages
+  opens one tombstone at a time, read-only. Lab run ids carry the context segment (`lab_run:d3:kafka:...`).
+- **[Fact] Tests.** Backend: `test_domain_scope.py` covers:
+  - attempts, Say-it answers, Workspace and Evidence reached only from their Domain;
+  - one context and no moving;
+  - tombstones (readable, every write refused);
+  - the id classifications;
+  - `/home`'s Domains and a Domain's guides;
+  - roadmaps made and imported in a Domain, and refused for a tombstone.
+
+  Frontend: the context, picker, navigation and sidebar; the Domain id and scope tests in
+  `scenarioAttempts.test.ts` and `adfLab/attempts.test.ts`; `DomainHome.test.tsx`; Home's Domain branch;
+  `chooseRoadmap` in a Domain; Workspace and Evidence for a Domain and the Deleted Domains group.
+
+  e2e: `domain-context.spec.ts` walks tests 2, 5 and 14 through the screens in a real Domain, plus the
+  Domain Home, scenario work saved as `d<id>:` and the Say-it list. `/say-it` is in the accessibility,
+  responsive and navigation route lists. A Domain's screens, each seeded with its own content
+  (`seedDomainContext`), are audited with axe in both themes and checked at every width down to 390px.
+
 ---
 
 ## 13. Open items

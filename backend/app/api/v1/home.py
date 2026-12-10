@@ -35,6 +35,14 @@ class SubjectCounts(BaseModel):
     resumable: Optional[ResumableResponse] = None
 
 
+class HomeDomain(BaseModel):
+    """A live Domain and its Tracks, for the all-contexts overview (Domains spec §7).
+    Each Track keeps its own figures in `per_subject`: nothing is added up across a Domain."""
+    id: int
+    name: str
+    subject_ids: List[int] = []
+
+
 class HomeResponse(BaseModel):
     """Everything Home renders, and deliberately nothing more.
 
@@ -52,6 +60,7 @@ class HomeResponse(BaseModel):
     subjects_ready: int = 0
     due_for_review: int = 0
     per_subject: List[SubjectCounts] = []
+    domains: List[HomeDomain] = []
 
 
 class CertificationGoal(BaseModel):
@@ -155,13 +164,30 @@ def get_home(db: Session = Depends(get_db)):
     service = HomeService(db)
     resumable = service.get_resumable()
     totals = service.mock_totals()
+    subjects = SubjectRepository(db).get_all()
     return HomeResponse(
         resumable=ResumableResponse(**resumable) if resumable else None,
         **totals,
         unreviewed_total=service.unreviewed_count(),
         due_for_review=service.due_for_review_count(),
-        per_subject=[_subject_counts(service, s) for s in SubjectRepository(db).get_all()],
+        per_subject=[_subject_counts(service, s) for s in subjects],
+        domains=_domains(db, subjects),
     )
+
+
+def _domains(db: Session, subjects) -> List[HomeDomain]:
+    from app.models.learning_domain import LearningDomain
+
+    live = (
+        db.query(LearningDomain)
+        .filter(LearningDomain.deleted_at.is_(None))
+        .order_by(LearningDomain.display_order.asc(), LearningDomain.name.asc())
+        .all()
+    )
+    return [
+        HomeDomain(id=d.id, name=d.name, subject_ids=[s.id for s in subjects if s.learning_domain_id == d.id])
+        for d in live
+    ]
 
 
 @router.get("/daily-goals", response_model=DailyGoalsResponse)

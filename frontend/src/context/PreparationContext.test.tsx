@@ -12,8 +12,10 @@ import { PreparationPicker } from '../components/common/PreparationPicker';
 import { connection } from '../services/connection';
 
 const mockGetSubjects = vi.fn();
+const mockGetDomains = vi.fn();
 vi.mock('../services/api', () => ({
   getSubjects: (...a: any[]) => mockGetSubjects(...a),
+  getLearningDomains: (...a: any[]) => mockGetDomains(...a),
 }));
 
 const PSM = {
@@ -29,6 +31,8 @@ const Count: React.FC = () => {
 
 beforeEach(() => {
   mockGetSubjects.mockReset();
+  mockGetDomains.mockReset();
+  mockGetDomains.mockResolvedValue([]);
   connection.report('online');
   localStorage.clear();
 });
@@ -91,7 +95,7 @@ describe('Which preparation is selected when none has been chosen', () => {
     id: 6, name: 'ADF', kind: 'skill', is_archived: false, question_count: 0,
     readiness: { recent_scores: [], mock_count: 0 },
   };
-  const KEY = 'prepbench.selectedPreparationId';
+  const KEY = 'prepbench.selectedContext';
 
   const Probe: React.FC = () => {
     const { selectedId, selected, loading, capabilities, select, refresh } = usePreparation();
@@ -122,7 +126,7 @@ describe('Which preparation is selected when none has been chosen', () => {
   });
 
   it('is nobody when the stored choice no longer exists, and forgets the stale id', async () => {
-    localStorage.setItem(KEY, '99');
+    localStorage.setItem(KEY, 't:99');
     mockGetSubjects.mockResolvedValue([PSM, ADF]);
     render(<PreparationProvider><Probe /></PreparationProvider>);
 
@@ -131,7 +135,7 @@ describe('Which preparation is selected when none has been chosen', () => {
   });
 
   it('keeps a stored choice that still exists', async () => {
-    localStorage.setItem(KEY, '6');
+    localStorage.setItem(KEY, 't:6');
     mockGetSubjects.mockResolvedValue([PSM, ADF]);
     render(<PreparationProvider><Probe /></PreparationProvider>);
 
@@ -147,7 +151,7 @@ describe('Which preparation is selected when none has been chosen', () => {
 
     await user.click(screen.getByRole('button', { name: 'Pick ADF' }));
     expect(screen.getByTestId('selected-id')).toHaveTextContent('6');
-    expect(localStorage.getItem(KEY)).toBe('6');
+    expect(localStorage.getItem(KEY)).toBe('t:6');
 
     await user.click(screen.getByRole('button', { name: 'Refresh' }));
     expect(await screen.findByTestId('selected-id')).toHaveTextContent('6');
@@ -156,7 +160,7 @@ describe('Which preparation is selected when none has been chosen', () => {
 
   it('becomes nobody, not the first preparation, when the chosen one disappears on a refresh', async () => {
     const user = userEvent.setup();
-    localStorage.setItem(KEY, '6');
+    localStorage.setItem(KEY, 't:6');
     mockGetSubjects.mockResolvedValueOnce([PSM, ADF]).mockResolvedValue([PSM]);
     render(<PreparationProvider><Probe /></PreparationProvider>);
     expect(await screen.findByTestId('selected-id')).toHaveTextContent('6');
@@ -233,3 +237,83 @@ describe('PreparationContext Capabilities & Missing Subject Context', () => {
   });
 });
 
+describe('A Domain as the context (Domains spec §5)', () => {
+  const KEY = 'prepbench.selectedContext';
+  const ADF = {
+    id: 6, name: 'ADF', kind: 'skill', is_archived: false, question_count: 0, learning_domain_id: 3,
+    readiness: { recent_scores: [], mock_count: 0 },
+  };
+  const AZURE = {
+    id: 3, name: 'Azure', display_order: 100, created_at: '2026-12-01T00:00:00', deleted_at: null,
+    tracks: [{ id: 6, name: 'ADF', kind: 'skill', is_archived: false }], pack_count: 1, roadmap_count: 0,
+    content_packs: [{ pack_id: 'kafka', pack_version: 2, latest_version: 2, title: 'Kafka', chapter_count: 21,
+      written_scenario_count: 18, source: 'own', origin: 'learner' }],
+    saved_answer_count: 0,
+  };
+  const GONE = { ...AZURE, id: 4, name: 'Old', deleted_at: '2026-12-02T00:00:00', tracks: [] };
+
+  const Probe: React.FC = () => {
+    const { selectedId, active, scope, capabilities, selectContext, loading } = usePreparation();
+    if (loading) return <p>loading</p>;
+    return (
+      <div>
+        <span data-testid="selected-id">{String(selectedId)}</span>
+        <span data-testid="active">{active ? `${active.kind}:${active.name}` : 'none'}</span>
+        <span data-testid="scope">{JSON.stringify(scope)}</span>
+        <span data-testid="guide">{String(capabilities.studyGuide)}</span>
+        <span data-testid="cert">{String(capabilities.certification)}</span>
+        <span data-testid="sayit">{String(capabilities.sayItAnswers ?? false)}</span>
+        <button onClick={() => selectContext({ kind: 'domain', id: 3 })}>Pick Azure</button>
+      </div>
+    );
+  };
+
+  it('chooses a Domain: no Track is selected, the scope names the Domain, and it is stored', async () => {
+    const user = userEvent.setup();
+    mockGetSubjects.mockResolvedValue([PSM, ADF]);
+    mockGetDomains.mockResolvedValue([AZURE]);
+    render(<PreparationProvider><Probe /></PreparationProvider>);
+    await user.click(await screen.findByRole('button', { name: 'Pick Azure' }));
+
+    expect(screen.getByTestId('selected-id')).toHaveTextContent('null');
+    expect(screen.getByTestId('active')).toHaveTextContent('domain:Azure');
+    expect(screen.getByTestId('scope')).toHaveTextContent('{"kind":"domain","id":3}');
+    expect(screen.getByTestId('guide')).toHaveTextContent('true');
+    expect(screen.getByTestId('cert')).toHaveTextContent('false');
+    expect(screen.getByTestId('sayit')).toHaveTextContent('true');
+    expect(localStorage.getItem(KEY)).toBe('d:3');
+  });
+
+  it('converts the pre-Domains key once: a bare id was a Track', async () => {
+    localStorage.setItem('prepbench.selectedPreparationId', '6');
+    mockGetSubjects.mockResolvedValue([PSM, ADF]);
+    render(<PreparationProvider><Probe /></PreparationProvider>);
+
+    expect(await screen.findByTestId('selected-id')).toHaveTextContent('6');
+    expect(screen.getByTestId('scope')).toHaveTextContent('6');
+    expect(localStorage.getItem(KEY)).toBe('t:6');
+    expect(localStorage.getItem('prepbench.selectedPreparationId')).toBeNull();
+  });
+
+  it('is nobody when the stored Domain was deleted, never one of its Tracks', async () => {
+    localStorage.setItem(KEY, 'd:4');
+    mockGetSubjects.mockResolvedValue([PSM, ADF]);
+    mockGetDomains.mockResolvedValue([AZURE, GONE]);
+    render(<PreparationProvider><Probe /></PreparationProvider>);
+
+    expect(await screen.findByTestId('active')).toHaveTextContent('none');
+    expect(screen.getByTestId('selected-id')).toHaveTextContent('null');
+    expect(localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it('keeps a stored Domain while the Domains cannot be read, and the preparations still load', async () => {
+    localStorage.setItem(KEY, 'd:3');
+    mockGetSubjects.mockResolvedValue([PSM, ADF]);
+    mockGetDomains.mockRejectedValue({ isAxiosError: true, request: {} });
+    render(<PreparationProvider><Probe /></PreparationProvider>);
+
+    expect(await screen.findByTestId('selected-id')).toHaveTextContent('null');
+    expect(screen.getByTestId('active')).toHaveTextContent('none');
+    expect(localStorage.getItem(KEY)).toBe('d:3');
+  });
+});
