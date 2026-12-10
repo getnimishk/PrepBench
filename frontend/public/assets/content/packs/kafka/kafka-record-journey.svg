@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 390" width="980" height="390" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <rect width="980" height="390" fill="#f8fafc" rx="14"/>
+  <text x="490" y="32" text-anchor="middle" font-size="18" font-weight="700" fill="#0f172a">End-to-End Journey: How One Kafka Record Travels Through the Pipeline</text>
+
+  <defs>
+    <marker id="arwR" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb"/>
+    </marker>
+    <marker id="arwB" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#d97706"/>
+    </marker>
+    <marker id="arwG" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#16a34a"/>
+    </marker>
+  </defs>
+
+  <!-- Row 1: Producer Client Side -->
+  <rect x="24" y="54" width="290" height="128" rx="11" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
+  <text x="38" y="78" font-size="13.5" font-weight="700" fill="#1e3a8a">1. Producer.send() &amp; Serialize</text>
+  <text x="38" y="102" font-size="11.5" fill="#334155">• App builds ProducerRecord (K, V, H, Ts)</text>
+  <text x="38" y="122" font-size="11.5" fill="#334155">• Metadata check (blocks max.block.ms if stale)</text>
+  <text x="38" y="142" font-size="11.5" fill="#334155">• Interceptors may inject trace headers</text>
+  <text x="38" y="162" font-size="11.5" fill="#334155">• Key &amp; Value Serializer -&gt; byte[]</text>
+
+  <line x1="314" y1="118" x2="340" y2="118" stroke="#2563eb" stroke-width="2.2" marker-end="url(#arwR)"/>
+
+  <rect x="344" y="54" width="290" height="128" rx="11" fill="#e0f2fe" stroke="#7dd3fc" stroke-width="1.5"/>
+  <text x="358" y="78" font-size="13.5" font-weight="700" fill="#0c4a6e">2. Partitioner Routing</text>
+  <text x="358" y="102" font-size="11.5" fill="#334155">• Explicit partition set? Use it directly</text>
+  <text x="358" y="122" font-size="11.5" fill="#334155">• Key present? murmur2(key) % N -&gt; P0</text>
+  <text x="358" y="142" font-size="11.5" fill="#334155">• Key null? Sticky batch picks a partition</text>
+  <text x="358" y="162" font-size="11.5" fill="#334155">• Picks target partition before buffering</text>
+
+  <line x1="634" y1="118" x2="660" y2="118" stroke="#2563eb" stroke-width="2.2" marker-end="url(#arwR)"/>
+
+  <rect x="664" y="54" width="292" height="128" rx="11" fill="#eef2ff" stroke="#a5b4fc" stroke-width="1.5"/>
+  <text x="678" y="78" font-size="13.5" font-weight="700" fill="#312e81">3. RecordAccumulator Batching</text>
+  <text x="678" y="102" font-size="11.5" fill="#334155">• Appends record into P0 deque batch</text>
+  <text x="678" y="122" font-size="11.5" fill="#334155">• Waits up to linger.ms or batch.size</text>
+  <text x="678" y="142" font-size="11.5" fill="#334155">• Compresses batch (lz4 / zstd / snappy)</text>
+  <text x="678" y="162" font-size="11.5" fill="#334155">• Background Sender drains per broker</text>
+
+  <!-- Connector Row 1 -> Row 2 -->
+  <path d="M 810 182 L 810 206 L 169 206 L 169 226" fill="none" stroke="#d97706" stroke-width="2.2" marker-end="url(#arwB)"/>
+  <rect x="330" y="194" width="320" height="22" rx="11" fill="#fef3c7" stroke="#f59e0b"/>
+  <text x="490" y="209" text-anchor="middle" font-size="11" font-weight="700" fill="#92400e">TCP ProduceRequest straight to Partition Leader</text>
+
+  <!-- Row 2: Broker Storage & Consumer Side -->
+  <rect x="24" y="230" width="290" height="136" rx="11" fill="#fffbeb" stroke="#fcd34d" stroke-width="1.5"/>
+  <text x="38" y="254" font-size="13.5" font-weight="700" fill="#78350f">4. Leader Broker Disk Append</text>
+  <text x="38" y="278" font-size="11.5" fill="#334155">• Verifies batch CRC32C &amp; leader epoch</text>
+  <text x="38" y="298" font-size="11.5" fill="#334155">• Assigns base + delta Offsets (P0 #42)</text>
+  <text x="38" y="318" font-size="11.5" fill="#334155">• Stamps LogAppendTime if configured</text>
+  <text x="38" y="338" font-size="11.5" fill="#334155">• Writes OS Page Cache (.log + .timeindex)</text>
+
+  <line x1="314" y1="298" x2="340" y2="298" stroke="#d97706" stroke-width="2.2" marker-end="url(#arwB)"/>
+
+  <rect x="344" y="230" width="290" height="136" rx="11" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="358" y="254" font-size="13.5" font-weight="700" fill="#78350f">5. ISR Replication &amp; High Watermark</text>
+  <text x="358" y="278" font-size="11.5" fill="#334155">• Follower replicas pull batch from Leader</text>
+  <text x="358" y="298" font-size="11.5" fill="#334155">• Live ISR writes advance High Watermark</text>
+  <text x="358" y="318" font-size="11.5" fill="#334155">• acks=all replies after ISR persistence</text>
+  <text x="358" y="338" font-size="11.5" fill="#334155">• Uncommitted offsets stay hidden to readers</text>
+
+  <line x1="634" y1="298" x2="660" y2="298" stroke="#16a34a" stroke-width="2.2" marker-end="url(#arwG)"/>
+
+  <rect x="664" y="230" width="292" height="136" rx="11" fill="#f0fdf4" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="678" y="254" font-size="13.5" font-weight="700" fill="#14532d">6. Consumer.poll() &amp; Deserialize</text>
+  <text x="678" y="278" font-size="11.5" fill="#334155">• Fetches committed batches (&lt;= HW)</text>
+  <text x="678" y="298" font-size="11.5" fill="#334155">• Decompresses &amp; yields ConsumerRecord</text>
+  <text x="678" y="318" font-size="11.5" fill="#334155">• Inspects Headers / Ts -&gt; Deserializes K, V</text>
+  <text x="678" y="338" font-size="11.5" fill="#334155">• Group commits next offset (43) to Kafka</text>
+</svg>

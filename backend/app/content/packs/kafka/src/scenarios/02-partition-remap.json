@@ -1,0 +1,8 @@
+{
+  "id": "v3-sc-partition-remap",
+  "number": 2,
+  "title": "Delivered before it shipped (2 -> 4 partitions mid-flight)",
+  "outcome": "An orders topic started with 2 partitions. During peak growth an engineer altered it to 4 partitions; keys remapped mid-flight and consumers processed ORDER-101 DELIVERED before PAID.",
+  "sources": "§3, §5, §7, §10, §12, §13, §20",
+  "chapter": "topics-and-partitions"
+}

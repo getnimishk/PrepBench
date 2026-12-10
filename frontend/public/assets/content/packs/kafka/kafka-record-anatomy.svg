@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 430" width="980" height="430" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <rect width="980" height="430" fill="#f8fafc" rx="14"/>
+  <text x="490" y="32" text-anchor="middle" font-size="18" font-weight="700" fill="#0f172a">Inside a Kafka Record (Magic v2): ProducerRecord -&gt; Wire Batch -&gt; ConsumerRecord</text>
+
+  <defs>
+    <marker id="arrBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb"/>
+    </marker>
+    <marker id="arrGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#16a34a"/>
+    </marker>
+  </defs>
+
+  <!-- Left: ProducerRecord -->
+  <rect x="24" y="54" width="300" height="352" rx="12" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
+  <text x="174" y="80" text-anchor="middle" font-size="14" font-weight="700" fill="#1e3a8a">1. Producer builds ProducerRecord</text>
+
+  <rect x="38" y="96" width="272" height="46" rx="7" fill="#ffffff" stroke="#bfdbfe"/>
+  <text x="50" y="115" font-size="12" font-weight="700" fill="#1e40af">Topic (required)</text>
+  <text x="50" y="133" font-size="11" font-family="Consolas, monospace" fill="#334155">"orders.lifecycle"</text>
+
+  <rect x="38" y="150" width="272" height="48" rx="7" fill="#ffffff" stroke="#bfdbfe"/>
+  <text x="50" y="169" font-size="12" font-weight="700" fill="#1e40af">Key (nullable byte[])</text>
+  <text x="50" y="187" font-size="11" fill="#334155">"ORDER-101" -&gt; partition hash &amp; compaction</text>
+
+  <rect x="38" y="206" width="272" height="48" rx="7" fill="#ffffff" stroke="#bfdbfe"/>
+  <text x="50" y="225" font-size="12" font-weight="700" fill="#1e40af">Value (nullable byte[])</text>
+  <text x="50" y="243" font-size="11" fill="#334155">Payload JSON/Avro/Proto (null = tombstone)</text>
+
+  <rect x="38" y="262" width="272" height="48" rx="7" fill="#ffffff" stroke="#bfdbfe"/>
+  <text x="50" y="281" font-size="12" font-weight="700" fill="#1e40af">Headers (0..N key: byte[] pairs)</text>
+  <text x="50" y="299" font-size="11" font-family="Consolas, monospace" fill="#334155">traceparent, event-type, retry-count</text>
+
+  <rect x="38" y="318" width="272" height="48" rx="7" fill="#ffffff" stroke="#bfdbfe"/>
+  <text x="50" y="337" font-size="12" font-weight="700" fill="#1e40af">Timestamp &amp; Optional Partition</text>
+  <text x="50" y="355" font-size="11" fill="#334155">CreateTime ms · Partition=null -&gt; Partitioner</text>
+
+  <text x="174" y="390" text-anchor="middle" font-size="11" font-weight="600" fill="#1e3a8a">Offset does NOT exist yet on client</text>
+
+  <!-- Arrow 1 -> 2 -->
+  <line x1="324" y1="224" x2="342" y2="224" stroke="#2563eb" stroke-width="2.2" marker-end="url(#arrBlue)"/>
+
+  <!-- Middle: Wire Batch & Broker Append -->
+  <rect x="346" y="54" width="288" height="352" rx="12" fill="#fffbeb" stroke="#fcd34d" stroke-width="1.5"/>
+  <text x="490" y="80" text-anchor="middle" font-size="14" font-weight="700" fill="#78350f">2. Wire Batch &amp; Leader Append</text>
+
+  <rect x="362" y="98" width="256" height="108" rx="8" fill="#ffffff" stroke="#fde68a"/>
+  <text x="490" y="120" text-anchor="middle" font-size="12.5" font-weight="700" fill="#92400e">Network RecordBatch (compressed)</text>
+  <text x="374" y="142" font-size="11" fill="#334155">• Attributes: compression + TimestampType</text>
+  <text x="374" y="162" font-size="11" fill="#334155">• Single CRC32C covers entire batch</text>
+  <text x="374" y="182" font-size="11" fill="#334155">• Varint length + delta offsets/timestamps</text>
+
+  <line x1="490" y1="208" x2="490" y2="232" stroke="#d97706" stroke-width="2" marker-end="url(#arrBlue)"/>
+
+  <rect x="362" y="236" width="256" height="128" rx="8" fill="#fef3c7" stroke="#f59e0b"/>
+  <text x="490" y="258" text-anchor="middle" font-size="12.5" font-weight="700" fill="#78350f">Leader Broker Commits to P0</text>
+  <text x="374" y="280" font-size="11" font-weight="700" fill="#92400e">1. Assigns monotonic Offset = 42</text>
+  <text x="374" y="300" font-size="11" fill="#334155">2. Stamps LogAppendTime (if configured)</text>
+  <text x="374" y="320" font-size="11" fill="#334155">3. Appends .log + .index + .timeindex</text>
+  <text x="374" y="340" font-size="11" fill="#334155">4. ISR replicates -&gt; High Watermark</text>
+
+  <text x="490" y="390" text-anchor="middle" font-size="11" font-weight="600" fill="#78350f">Brokers treat Key/Value/Headers as raw bytes</text>
+
+  <!-- Arrow 2 -> 3 -->
+  <line x1="634" y1="224" x2="652" y2="224" stroke="#16a34a" stroke-width="2.2" marker-end="url(#arrGreen)"/>
+
+  <!-- Right: ConsumerRecord -->
+  <rect x="656" y="54" width="300" height="352" rx="12" fill="#f0fdf4" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="806" y="80" text-anchor="middle" font-size="14" font-weight="700" fill="#14532d">3. Consumer reads ConsumerRecord</text>
+
+  <rect x="670" y="96" width="272" height="40" rx="7" fill="#ffffff" stroke="#86efac"/>
+  <text x="682" y="114" font-size="12" font-weight="700" fill="#166534">Topic &amp; Partition</text>
+  <text x="682" y="130" font-size="11" font-family="Consolas, monospace" fill="#334155">topic="orders.lifecycle", partition=0</text>
+
+  <rect x="670" y="142" width="272" height="40" rx="7" fill="#dcfce7" stroke="#16a34a"/>
+  <text x="682" y="160" font-size="12" font-weight="700" fill="#14532d">Offset (broker-assigned)</text>
+  <text x="682" y="176" font-size="11" font-family="Consolas, monospace" fill="#14532d">offset=42  -&gt; unique (T, P, Offset)</text>
+
+  <rect x="670" y="188" width="272" height="40" rx="7" fill="#ffffff" stroke="#86efac"/>
+  <text x="682" y="206" font-size="12" font-weight="700" fill="#166534">Timestamp &amp; TimestampType</text>
+  <text x="682" y="222" font-size="11" fill="#334155">ms epoch + CreateTime / LogAppendTime</text>
+
+  <rect x="670" y="234" width="272" height="40" rx="7" fill="#ffffff" stroke="#86efac"/>
+  <text x="682" y="252" font-size="12" font-weight="700" fill="#166534">Headers</text>
+  <text x="682" y="268" font-size="11" fill="#334155">Inspect trace/routing without decoding body</text>
+
+  <rect x="670" y="280" width="272" height="40" rx="7" fill="#ffffff" stroke="#86efac"/>
+  <text x="682" y="298" font-size="12" font-weight="700" fill="#166534">Key (deserialized)</text>
+  <text x="682" y="314" font-size="11" font-family="Consolas, monospace" fill="#334155">"ORDER-101"</text>
+
+  <rect x="670" y="326" width="272" height="40" rx="7" fill="#ffffff" stroke="#86efac"/>
+  <text x="682" y="344" font-size="12" font-weight="700" fill="#166534">Value (deserialized payload)</text>
+  <text x="682" y="360" font-size="11" font-family="Consolas, monospace" fill="#334155">{"orderId":101,"status":"PAID"}</text>
+
+  <text x="806" y="390" text-anchor="middle" font-size="11" font-weight="600" fill="#14532d">Group later commits Consumer Offset = 43</text>
+</svg>

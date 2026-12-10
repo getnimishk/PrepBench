@@ -10,20 +10,28 @@ Markdown file per chapter and one JSON file per scenario under `src/`, and built
 into the newest `v<N>.json` by `scripts/build_content_pack.py`. These tests hold
 the two together and hold the guide to its sources:
 
-  * the shipped JSON is exactly what the sources build to, and v1, the guide as
-    first published, never changes;
-  * every scenario has the full shape the scenario page reads, cites real notes
-    sections, and ends each role with a Say-it question;
-  * every topic of the 45-topic Apache Kafka Mastery Roadmap maps to a chapter,
-    by number and by its exact title (the learner's roadmap matches by title);
+  * the shipped JSON is exactly what the sources build to, and v1 and v2, the
+    published guides, never change;
+  * v2's 18 written scenarios have the full shape the scenario page reads, cite
+    real notes sections, and end each role with a Say-it question;
+  * in v2, every topic of the 45-topic Apache Kafka Mastery Roadmap maps to a
+    chapter, by number and by its exact title (the learner's roadmap matches by
+    title);
   * every chapter cites sections that exist in
-    docs/research/kafka-documentation-notes.md, where each fact is traced to the
-    Apache Kafka 4.3 or Confluent documentation;
+    docs/research/kafka-documentation-notes.md;
   * the hands-on commands use the 4.3 tool options, not the ones 4.3 deprecated.
+
+v3 (2026-12-10) is the learner's own topic-by-topic draft, copied from their
+prototype: 7 topic chapters with new ids and no roadmap alignment blocks, then
+chapter 8, the learner's rewrite of v2's `delivery` chapter (same id), and 3 planned
+scenarios (listed, not yet written). The sources under `src/` are v3's; v2's are
+in git history, and its published file is pinned by fingerprint.
 """
 import re
 import sys
 from pathlib import Path
+
+import pytest
 
 from app.content import packs as pack_store
 from app.services.content_pack_service import get_pack_roadmap_alignments, normalize_topic_title
@@ -37,7 +45,9 @@ import build_content_pack  # noqa: E402
 NOTES = REPO / "docs" / "research" / "kafka-documentation-notes.md"
 
 # The version the sources build. Earlier versions are published files that never change.
-LATEST = 2
+LATEST = 3
+# The guide with roadmap alignment and 18 written scenarios, published 2026-10-28.
+V2 = 2
 
 # The learner's Apache Kafka Mastery Roadmap, in roadmap order. A topic maps to a
 # chapter by the title its alignment block names, so these must match exactly.
@@ -100,9 +110,9 @@ DEPRECATED_OPTIONS = {
 }
 
 
-def _kafka():
-    pack = pack_store.get("kafka", LATEST)
-    assert pack is not None, "the kafka pack failed to load"
+def _kafka(version: int = LATEST):
+    pack = pack_store.get("kafka", version)
+    assert pack is not None, f"the kafka pack v{version} failed to load"
     return pack
 
 
@@ -114,7 +124,6 @@ def test_the_shipped_json_is_what_the_sources_build_to():
 
 def test_the_builder_refuses_a_table_that_is_not_last_in_its_section(tmp_path):
     """The page draws a block's text, then its table: a table followed by text would show as raw pipes."""
-    import pytest
 
     src = tmp_path / "demo" / "src"
     src.mkdir(parents=True)
@@ -131,7 +140,7 @@ def test_the_builder_refuses_a_table_that_is_not_last_in_its_section(tmp_path):
 
 
 def test_every_roadmap_topic_maps_to_a_chapter_by_number_and_title():
-    alignments = get_pack_roadmap_alignments("kafka", LATEST)
+    alignments = get_pack_roadmap_alignments("kafka", V2)
     for number, title in enumerate(ROADMAP_TOPICS, start=1):
         by_title = alignments.get(normalize_topic_title(title))
         assert by_title, f"Topic {number} {title!r} has no chapter"
@@ -144,17 +153,22 @@ def test_every_roadmap_topic_maps_to_a_chapter_by_number_and_title():
 
 
 def test_coverage_is_stated_for_every_mapping():
-    for mappings in get_pack_roadmap_alignments("kafka", LATEST).values():
+    for mappings in get_pack_roadmap_alignments("kafka", V2).values():
         for m in mappings:
             assert m.coverage in {"Full", "Partial"}
             assert m.relevant_sections and m.learning_evidence
 
 
-def test_each_chapter_opens_with_its_alignment_and_cites_real_notes_sections():
+def test_each_v2_chapter_opens_with_its_alignment():
+    for chapter in _kafka(V2).chapters:
+        assert chapter.blocks[0].heading == "Roadmap alignment", chapter.id
+
+
+@pytest.mark.parametrize("version", [V2, LATEST])
+def test_each_chapter_cites_real_notes_sections(version):
     notes = NOTES.read_text(encoding="utf-8")
     sections = {int(n) for n in re.findall(r"^## (\d+)\. ", notes, re.M)}
-    for chapter in _kafka().chapters:
-        assert chapter.blocks[0].heading == "Roadmap alignment", chapter.id
+    for chapter in _kafka(version).chapters:
         cited = {int(n) for n in re.findall(r"§(\d+)", chapter.sources)}
         assert cited, f"{chapter.id} cites no notes section"
         assert cited <= sections, f"{chapter.id} cites missing sections {sorted(cited - sections)}"
@@ -162,7 +176,7 @@ def test_each_chapter_opens_with_its_alignment_and_cites_real_notes_sections():
 
 def test_relevant_sections_name_headings_that_exist():
     """A relevant section is a heading in the chapter, or a 'Ch N (Title)' pointer to another chapter."""
-    pack = _kafka()
+    pack = _kafka(V2)
     titles = {c.title for c in pack.chapters}
     for chapter in pack.chapters:
         headings = {b.heading for b in chapter.blocks if b.heading}
@@ -178,27 +192,31 @@ def test_relevant_sections_name_headings_that_exist():
                     assert part in headings, f"{chapter.id}: no heading {part!r}"
 
 
-def test_every_table_header_cell_has_text():
+@pytest.mark.parametrize("version", [V2, LATEST])
+def test_every_table_header_cell_has_text(version):
     """An empty header cell fails axe's empty-table-header rule on the chapter page."""
-    for chapter in _kafka().chapters:
+    for chapter in _kafka(version).chapters:
         for block in chapter.blocks:
             if block.table:
                 assert all(cell.strip() for cell in block.table.head), f"{chapter.id}/{block.heading}"
 
 
-def test_every_figure_the_guide_shows_exists():
+@pytest.mark.parametrize("version, count", [(V2, 5), (LATEST, 9)])
+def test_every_figure_the_guide_shows_exists(version, count):
     public = REPO / "frontend" / "public"
     figures = []
-    for chapter in _kafka().chapters:
+    for chapter in _kafka(version).chapters:
         for block in chapter.blocks:
-            figures += re.findall(r"^!\[[^\]]+\]\((/assets/[^)\s]+)\)$", block.md or "", re.M)
-    assert len(figures) == 5
+            figures += re.findall(r"^!\[[^\]]+\]\(([^)\s]+)\)$", block.md or "", re.M)
+    assert len(figures) == count
+    assert all(path.startswith("/assets/content/packs/kafka/") for path in figures), figures
     for path in figures:
         assert (public / path.lstrip("/")).is_file(), path
 
 
-def test_hands_on_commands_use_the_current_tool_options():
-    for chapter in _kafka().chapters:
+@pytest.mark.parametrize("version", [V2, LATEST])
+def test_hands_on_commands_use_the_current_tool_options(version):
+    for chapter in _kafka(version).chapters:
         for block in chapter.blocks:
             text = block.md or ""
             for old, new in DEPRECATED_OPTIONS.items():
@@ -207,15 +225,16 @@ def test_hands_on_commands_use_the_current_tool_options():
                 )
 
 
-def test_the_guide_never_teaches_zookeeper_as_current():
+@pytest.mark.parametrize("version", [V2, LATEST])
+def test_the_guide_never_teaches_zookeeper_as_current(version):
     """Kafka 4.0 removed ZooKeeper; it may only appear as history."""
-    for chapter in _kafka().chapters:
+    for chapter in _kafka(version).chapters:
         for block in chapter.blocks:
             if block.heading == "Roadmap alignment":
                 continue  # names the roadmap topic "ZooKeeper vs. KRaft", nothing more
             for sentence in re.split(r"(?<!vs\.)(?<=[.!?])\s+", block.md or ""):
                 if "ZooKeeper" in sentence:
-                    assert re.search(r"removed|is gone|Before KRaft|went away|migrate|still on ZooKeeper|vs\. KRaft|instead of", sentence), (
+                    assert re.search(r"removed|is gone|Before KRaft|Prior to Kafka 4\.0|no ZooKeeper|went away|migrate|still on ZooKeeper|vs\. KRaft|instead of", sentence), (
                         f"{chapter.id}: {sentence!r}"
                     )
 
@@ -225,6 +244,8 @@ def test_the_guide_never_teaches_zookeeper_as_current():
 # Kafka v1, the guide without scenarios as first published (PR #109). A skill pinned at v1 keeps reading it until the
 # learner upgrades, so the file must not change: publish a new version instead.
 KAFKA_V1_FINGERPRINT = "1fffc901c4c00ded433853e0dd231c4ef09fa0c3aeb1628d139c1ad4fc09f67a"
+# Kafka v2, the guide with 18 written scenarios (2026-10-28). Pinned when v3 arrived, for the same reason.
+KAFKA_V2_FINGERPRINT = "fef43f07fe4e5da4e7a08795f7f0a90b3b806290a580597660edb805880b7a15"
 
 ROLES = {"po", "pm", "dm", "em"}
 
@@ -237,17 +258,54 @@ def _canonical_hash(pack) -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-def _scenarios():
-    return [s for level in _kafka().scenario_levels for s in level.scenarios]
+def _scenarios(version: int = V2):
+    return [s for level in _kafka(version).scenario_levels for s in level.scenarios]
 
 
 def test_the_first_published_kafka_guide_is_kept_unchanged():
     v1 = pack_store.get("kafka", 1)
     assert v1 is not None and v1.scenario_levels == []
     assert _canonical_hash(v1) == KAFKA_V1_FINGERPRINT
-    # The newest version keeps every chapter, in order, so links and pinned progress still resolve.
-    assert [c.id for c in v1.chapters] == [c.id for c in _kafka().chapters]
+    # v2 kept every v1 chapter, in order, so links and pinned progress still resolved on upgrade.
+    assert [c.id for c in v1.chapters] == [c.id for c in _kafka(V2).chapters]
     assert pack_store.latest("kafka").version == LATEST
+
+
+def test_the_published_v2_guide_is_kept_unchanged():
+    v2 = _kafka(V2)
+    assert _canonical_hash(v2) == KAFKA_V2_FINGERPRINT
+    assert len(v2.chapters) == 21 and len(_scenarios(V2)) == 18
+
+
+# ---- v3: the learner's topic-by-topic draft ---------------------------------
+
+V3_CHAPTERS = [
+    "event-streaming-fundamentals",
+    "kafka-introduction",
+    "kafka-core-concepts",
+    "kafka-architecture-overview",
+    "kafka-record-structure",
+    "topics-and-partitions",
+    "hot-partitions-and-ordering",
+    "delivery",
+]
+
+
+def test_v3_has_its_eight_chapters_in_order():
+    assert [c.id for c in _kafka().chapters] == V3_CHAPTERS
+
+
+def test_v3_scenarios_are_planned_and_cite_real_notes_sections():
+    """Listed under their chapter, not yet written: the page says so and the chapter doesn't link them."""
+    notes = NOTES.read_text(encoding="utf-8")
+    sections = {int(n) for n in re.findall(r"^## (\d+)\. ", notes, re.M)}
+    scenarios = _scenarios(LATEST)
+    assert [s.number for s in scenarios] == [1, 2, 3]
+    for s in scenarios:
+        assert s.content is None, s.id
+        assert s.chapter in V3_CHAPTERS, s.id
+        cited = {int(n) for n in re.findall(r"§(\d+)", s.sources)}
+        assert cited and cited <= sections, s.id
 
 
 def test_eighteen_written_scenarios_numbered_in_order():
@@ -289,11 +347,12 @@ def test_each_scenario_has_the_shape_the_scenario_page_reads():
             assert block["title"].strip() and len(block["text"]) == len(set(block["text"])), where
 
 
-def test_chapters_link_to_the_scenarios_that_practise_them():
+@pytest.mark.parametrize("version", [V2, LATEST])
+def test_chapters_link_to_the_scenarios_that_practise_them(version):
     by_chapter = {}
-    for s in _scenarios():
+    for s in _scenarios(version):
         by_chapter.setdefault(s.chapter, []).append(s.id)
-    for chapter in _kafka().chapters:
+    for chapter in _kafka(version).chapters:
         assert [link.scenario_id for link in chapter.practice_links] == by_chapter.get(chapter.id, []), chapter.id
 
 

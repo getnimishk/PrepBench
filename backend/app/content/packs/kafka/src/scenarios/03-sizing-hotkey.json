@@ -1,0 +1,8 @@
+{
+  "id": "v3-sc-sizing-hotkey",
+  "number": 3,
+  "title": "Fifty consumers, zero speedup (100 MB/s & 90% hot tenant)",
+  "outcome": "An analytics team scaled their consumer group to 20 workers on a 4-partition topic, saw 16 idle workers, expanded partitions, and still watched Partition 7 drown because Customer A generates 90% of traffic.",
+  "sources": "§1, §7, §10, §12, §13",
+  "chapter": "hot-partitions-and-ordering"
+}

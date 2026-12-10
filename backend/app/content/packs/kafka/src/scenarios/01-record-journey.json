@@ -1,0 +1,8 @@
+{
+  "id": "v3-sc-record-journey",
+  "number": 1,
+  "title": "Missing headers, skewed clocks & broken offsets (Record lifecycle incident)",
+  "outcome": "An audit pipeline complained that replayed 10-day-old events vanished overnight under 7-day retention, poison-pill messages crashed trace logging before reading trace IDs, and developers tried reading Offset before Producer.send().",
+  "sources": "§1, §2, §3, §8, §9",
+  "chapter": "kafka-record-structure"
+}

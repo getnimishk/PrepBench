@@ -211,7 +211,12 @@ EXPECTED_CHAPTER_REFERENCES = {
         ("namespace", 6, "protection"),
         ("protection", 2, "namespace"),
     ],
+    # Kafka v3, the learner's topic-by-topic draft.
     "kafka": [
+        ("hot-partitions-and-ordering", 6, "topics-and-partitions"),
+    ],
+    # Kafka v2, the published 21-chapter guide.
+    "kafka@2": [
         ("what-it-is", 7, "consumer"),
         ("what-it-is", 7, "consumer"),
         ("what-it-is", 10, "keys"),
@@ -389,7 +394,9 @@ EXPECTED_CHAPTER_REFERENCES = {
 
 
 def _pack(pack_id: str):
-    pack = pack_store.latest(pack_id)
+    """The latest version of a pack, or a published one named `<pack_id>@<version>`."""
+    name, _, version = pack_id.partition("@")
+    pack = pack_store.get(name, int(version)) if version else pack_store.latest(name)
     assert pack is not None, f"{pack_id} pack failed to load"
     return pack
 
@@ -406,11 +413,18 @@ def test_adf_pack_shape():
 
 
 def test_kafka_pack_shape():
+    # v3, the learner's topic-by-topic draft: 7 topic chapters plus their delivery rewrite, 3 planned scenarios,
+    # and the two diagnostic
+    # questions whose topics it covers.
     pack = _pack("kafka")
-    assert pack.chapter_count == 21
-    assert pack.scenario_count == 18
-    assert pack.written_scenario_count == 18
-    assert len(pack.diagnostic_questions) == 8
+    assert pack.chapter_count == 8
+    assert pack.scenario_count == 3
+    assert pack.written_scenario_count == 0
+    assert [q.chapter for q in pack.diagnostic_questions] == ["kafka-introduction", "hot-partitions-and-ordering"]
+
+    v2 = _pack("kafka@2")
+    assert (v2.chapter_count, v2.scenario_count, v2.written_scenario_count) == (21, 18, 18)
+    assert len(v2.diagnostic_questions) == 8
 
 
 def test_databricks_pack_shape():
@@ -478,8 +492,8 @@ def test_diagnostic_question_chapter_references_resolve(pack_id):
 
 
 @pytest.mark.parametrize("pack_id", ["adf", "adls", "kafka", "databricks"])
-def test_no_bold_markdown_in_table_cells(pack_id):
-    """Table cells are plain text (the plan's pack-format note)."""
+def test_bold_and_code_markers_in_table_cells_are_paired(pack_id):
+    """A chapter's table cells draw bold and code (GuideChapterPage, since Kafka v3): an unpaired marker shows raw."""
     pack = _pack(pack_id)
     for chapter in pack.chapters:
         for block in chapter.blocks:
@@ -487,12 +501,12 @@ def test_no_bold_markdown_in_table_cells(pack_id):
                 continue
             for row in [block.table.head, *block.table.rows]:
                 for cell in row:
-                    assert "**" not in cell, (
-                        f"{pack_id}/{chapter.id} has a bold marker in a table cell: {cell!r}"
+                    assert cell.count("**") % 2 == 0 and cell.count("`") % 2 == 0, (
+                        f"{pack_id}/{chapter.id} has an unpaired marker in a table cell: {cell!r}"
                     )
 
 
-@pytest.mark.parametrize("pack_id", ["adf", "adls", "kafka", "databricks"])
+@pytest.mark.parametrize("pack_id", ["adf", "adls", "kafka", "kafka@2", "databricks"])
 def test_chapter_n_cross_references_point_at_the_right_chapter(pack_id):
     """Every "chapter N" mention resolves to the chapter this content actually
     means -- not just to whatever chapter happens to sit at position N today."""
@@ -606,7 +620,7 @@ def test_list_content_packs():
     by_id = {p["pack_id"]: p for p in resp.json()}
     assert by_id["adf"]["chapter_count"] == 23
     assert by_id["adls"]["chapter_count"] == 11
-    assert by_id["kafka"]["chapter_count"] == 21
+    assert by_id["kafka"]["chapter_count"] == 8
     assert by_id["databricks"]["chapter_count"] == 24
 
 
