@@ -141,6 +141,10 @@ with its preparations beneath it); the choice is stored as `prepbench.selectedCo
 - Domain Home (`components/home/DomainHome.tsx`): its roadmaps, guides, practice, and each preparation as itself. No
   percentage and no readiness across preparations, ever. Domain capabilities (`getDomainCapabilities`) never include a
   certification. `/say-it` lists the Domain's saved answers; Insights and Agile Metrics are disabled in a Domain.
+  Joining a Domain moves nothing (decisions 2, 6, 12; the learner confirmed this on 2026-12-10). Instead a certification's card
+  on Domain Home shows its question and mock counts and its own practice: Question bank, Mock exam (only with questions
+  loaded) and Agile Metrics, each by the sidebar's `isNavKeySupported` rule for that certification. Each button makes the
+  certification the context first (the learner's click), then opens the screen; none of it becomes the Domain's.
 - Workspace and Evidence show a Domain only its own rows, with a read-only Deleted Domains group.
 - Tests mocking `usePreparation` wrap the mock in `withActive()` (`src/test/activeContext.ts`), which derives `active`,
   `scope` and capabilities from `selected`.

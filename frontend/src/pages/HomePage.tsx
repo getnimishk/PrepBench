@@ -835,7 +835,11 @@ export const HomePage: React.FC = () => {
         domain={ctxDomain}
         tracks={subjects.filter((s) => s.learning_domain_id === ctxDomain.id && !s.is_archived)}
         capabilities={ctxCapabilities ?? UNASSIGNED_CAPABILITIES}
-        onOpenTrack={(id) => (selectContext ? selectContext({ kind: 'track', id }) : select(id))}
+        onOpenTrack={(id, path) => {
+          // The learner's own click makes the preparation the context, so the screen opened is its own.
+          if (selectContext) selectContext({ kind: 'track', id }); else select(id);
+          if (path) navigate(path);
+        }}
       />
     );
   }

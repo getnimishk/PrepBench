@@ -11,6 +11,8 @@ import { chooseRoadmap } from '../../services/roadmapChoice';
 import { nextRoadmapTopic } from '../../services/roadmapNext';
 import { KAFKA_LAB } from '../../services/kafkaLab/lab';
 import { DATABRICKS_LAB } from '../../services/databricksLab/lab';
+import { getSubjectCapabilities } from '../../services/capabilities';
+import { isNavKeySupported, type NavKey } from '../common/navigation';
 import type { ContextRef, Scope } from '../../services/scope';
 import type { SubjectCapabilityProfile } from '../../types/capabilities';
 import type { RoadmapDetail, RoadmapSummary } from '../../types/roadmap';
@@ -29,7 +31,8 @@ export const DomainHome: React.FC<{
   domain: LearningDomain;
   tracks: Subject[];
   capabilities: SubjectCapabilityProfile;
-  onOpenTrack: (id: number) => void;
+  /** Make the preparation the context; with `path`, then open that screen of it. */
+  onOpenTrack: (id: number, path?: string) => void;
 }> = ({ domain, tracks, capabilities, onOpenTrack }) => {
   const ref = useMemo<ContextRef>(() => ({ kind: 'domain', id: domain.id }), [domain.id]);
   const [roadmaps, setRoadmaps] = useState<RoadmapSummary[] | null>(null);
@@ -51,6 +54,7 @@ export const DomainHome: React.FC<{
   const packs = domain.content_packs ?? [];
   const labs = labLinks(domain, capabilities);
   const deleted = !!domain.deleted_at;
+  const trackPractice = tracks.some((t) => practiceLinks(t).length > 0);
 
   return (
     <Box>
@@ -115,7 +119,11 @@ export const DomainHome: React.FC<{
           <Panel component="section" aria-labelledby="domain-practice-title">
             <PanelHead eyebrow="Practise" title="Its practice" titleId="domain-practice-title" />
             {!capabilities.scenarios && labs.length === 0 && !capabilities.sayItAnswers ? (
-              <Detail>Nothing to practise here yet: its guides have no scenarios or lab.</Detail>
+              <Detail>
+                {trackPractice
+                  ? `${domain.name} has no practice of its own yet. Its preparations' practice is on their cards below.`
+                  : 'Nothing to practise here yet: its guides have no scenarios or lab.'}
+              </Detail>
             ) : (
               <Actions>
                 {capabilities.scenarios && <Button variant="outlined" component={RouterLink} to="/scenarios">Scenarios</Button>}
@@ -136,7 +144,13 @@ export const DomainHome: React.FC<{
             <Detail sx={{ mt: '10px' }}>No preparation is in {domain.name}. Add one on the <Link component={RouterLink} to="/domains">Domains</Link> screen.</Detail>
           ) : (
             <Grid columns={3} sx={{ mt: '12px' }}>
-              {tracks.map((t) => <TrackCard key={t.id} track={t} onOpen={() => onOpenTrack(t.id)} />)}
+              {tracks.map((t) => (
+                <TrackCard
+                  key={t.id}
+                  track={t}
+                  onOpen={(path) => (path ? onOpenTrack(t.id, path) : onOpenTrack(t.id))}
+                />
+              ))}
             </Grid>
           )}
         </Panel>
@@ -196,6 +210,26 @@ const RoadmapCard: React.FC<{ roadmap: RoadmapSummary; scope: Scope }> = ({ road
   );
 };
 
+/**
+ * A certification's practice, reachable from its Domain: its question bank, its mock exam
+ * and Agile Metrics, each by the sidebar's own rule for that preparation (never a copy).
+ * Each opens the preparation first, so the screen is its own; none of it is the Domain's
+ * (decision 12). A mock is offered only once questions are loaded.
+ */
+const PRACTICE: { key: NavKey; label: string; path: string }[] = [
+  { key: 'bank', label: 'Question bank', path: '/question-bank' },
+  { key: 'exam', label: 'Mock exam', path: '/exam-setup' },
+  { key: 'agile-sandbox', label: 'Agile Metrics', path: '/chart-sandbox' },
+];
+
+function practiceLinks(track: Subject): { label: string; path: string }[] {
+  if (track.kind !== 'certification') return [];
+  const caps = getSubjectCapabilities(track);
+  return PRACTICE.filter(({ key }) => (
+    isNavKeySupported(key, caps, track, 'track') && (key !== 'exam' || track.question_count > 0)
+  ));
+}
+
 /** A certification's verdict, as Home reads it from the readiness engine; never computed here. */
 function verdict(track: Subject): { label: string; tone: 'success' | 'warning' | 'neutral' } {
   if (track.question_count === 0) return { label: 'Verdict: DATA NOT AVAILABLE', tone: 'neutral' };
@@ -206,7 +240,7 @@ function verdict(track: Subject): { label: string; tone: 'success' | 'warning' |
 }
 
 /** One preparation of the Domain, as itself: its own roadmap's progress and next topic. */
-const TrackCard: React.FC<{ track: Subject; onOpen: () => void }> = ({ track, onOpen }) => {
+const TrackCard: React.FC<{ track: Subject; onOpen: (path?: string) => void }> = ({ track, onOpen }) => {
   const [plan, setPlan] = useState<{ summary: RoadmapSummary; detail: RoadmapDetail | null } | null | 'failed'>(null);
   useEffect(() => {
     let cancelled = false;
@@ -226,6 +260,7 @@ const TrackCard: React.FC<{ track: Subject; onOpen: () => void }> = ({ track, on
   const next = plan && plan !== 'failed' && plan.detail ? nextRoadmapTopic(plan.detail.phases) : null;
   const titleId = `domain-track-${track.id}`;
   const v = track.kind === 'certification' ? verdict(track) : null;
+  const practice = practiceLinks(track);
   return (
     <Panel soft component="article" aria-labelledby={titleId}>
       <Box sx={{ display: 'flex', gap: '6px', flexWrap: 'wrap', mb: '6px' }}>
@@ -249,7 +284,29 @@ const TrackCard: React.FC<{ track: Subject; onOpen: () => void }> = ({ track, on
       ) : (
         <Detail sx={{ mt: '6px' }}>No roadmap of its own.</Detail>
       )}
-      <Button variant="outlined" size="small" onClick={onOpen} sx={{ mt: '10px' }}>Open {track.name}</Button>
+      {track.kind === 'certification' && (
+        <Detail sx={{ mt: '6px' }}>
+          {track.question_count === 0
+            ? 'No questions loaded'
+            : `${track.question_count} ${track.question_count === 1 ? 'question' : 'questions'} · ${track.readiness.mock_count} ${track.readiness.mock_count === 1 ? 'mock' : 'mocks'} sat`}
+        </Detail>
+      )}
+      {practice.length > 0 && (
+        <Box sx={{ display: 'flex', gap: '6px', flexWrap: 'wrap', mt: '10px' }}>
+          {practice.map((l) => (
+            <Button
+              key={l.path}
+              variant="outlined"
+              size="small"
+              aria-label={`${l.label}, opens ${track.name}`}
+              onClick={() => onOpen(l.path)}
+            >
+              {l.label}
+            </Button>
+          ))}
+        </Box>
+      )}
+      <Button variant="outlined" size="small" onClick={() => onOpen()} sx={{ mt: '10px' }}>Open {track.name}</Button>
     </Panel>
   );
 };

@@ -498,6 +498,30 @@ describe('Phase 3 — Unified Home & Certification Readiness Integration', () =>
     }
   });
 
+  it('opens a Domain certification’s mock exam as that certification, never as the Domain', async () => {
+    const ctx = mockContext as MockPrepContext & Record<string, unknown>;
+    const selectContext = vi.fn();
+    Object.assign(ctx, {
+      selectedId: null, selected: null, capabilities: UNASSIGNED_CAPABILITIES, selectContext,
+      domain: {
+        id: 4, name: 'Agile', description: null, display_order: 0, created_at: '2026-12-10T00:00:00',
+        deleted_at: null, tracks: [], pack_count: 0, roadmap_count: 0, content_packs: [], saved_answer_count: 0,
+      },
+    });
+    mockGetSubjects.mockResolvedValue(ALL_SUBJECTS.map((s) => (s.id === 1 ? { ...s, learning_domain_id: 4 } : s)));
+    try {
+      renderHomePage();
+      const card = await screen.findByRole('article', { name: 'Professional Scrum Master I' });
+      expect(within(card).getByText('709 questions · 7 mocks sat')).toBeInTheDocument();
+      fireEvent.click(within(card).getByRole('button', { name: 'Mock exam, opens Professional Scrum Master I' }));
+      expect(selectContext).toHaveBeenCalledWith({ kind: 'track', id: 1 });
+      expect(await screen.findByText('Exam Setup')).toBeInTheDocument();
+    } finally {
+      delete ctx.domain;
+      delete ctx.selectContext;
+    }
+  });
+
   it('gives a chosen Domain its own Home even with no preparations at all', async () => {
     const ctx = mockContext as MockPrepContext & Record<string, unknown>;
     Object.assign(ctx, {
