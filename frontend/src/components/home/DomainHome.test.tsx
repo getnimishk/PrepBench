@@ -43,13 +43,18 @@ const DOMAIN = {
 
 const readiness = (state: string, mocks: number) => ({ state, mock_count: mocks, domains: [], weakest_domain: null }) as any;
 const ADF = { id: 6, name: 'ADF', kind: 'skill', question_count: 0, readiness: readiness('needs_evaluation', 0), learning_domain_id: 3 } as any;
-const DP203 = { id: 9, name: 'DP-203', kind: 'certification', question_count: 120, readiness: readiness('ready', 2), learning_domain_id: 3 } as any;
+const DP203 = { id: 9, name: 'DP-203', kind: 'certification', question_count: 120, has_exam_profile: true, readiness: readiness('ready', 2), learning_domain_id: 3 } as any;
+const PSM = { id: 1, slug: 'psm-i', name: 'Scrum / PSM I', kind: 'certification', question_count: 709, has_exam_profile: true, readiness: readiness('not_ready', 7), learning_domain_id: 3 } as any;
+const EMPTY_CERT = { id: 11, name: 'New cert', kind: 'certification', question_count: 0, has_exam_profile: false, readiness: readiness('needs_evaluation', 0), learning_domain_id: 3 } as any;
 
-const show = (caps: SubjectCapabilityProfile = { ...UNASSIGNED_CAPABILITIES, scenarios: true, sayItAnswers: true, learningLabStatus: 'AVAILABLE' }) => {
+const show = (
+  caps: SubjectCapabilityProfile = { ...UNASSIGNED_CAPABILITIES, scenarios: true, sayItAnswers: true, learningLabStatus: 'AVAILABLE' },
+  tracks: any[] = [ADF, DP203],
+) => {
   const onOpenTrack = vi.fn();
   render(
     <MemoryRouter>
-      <DomainHome domain={DOMAIN} tracks={[ADF, DP203]} capabilities={caps} onOpenTrack={onOpenTrack} />
+      <DomainHome domain={DOMAIN} tracks={tracks} capabilities={caps} onOpenTrack={onOpenTrack} />
     </MemoryRouter>,
   );
   return onOpenTrack;
@@ -105,7 +110,55 @@ describe('a Domain’s Home', () => {
   });
 
   it('says plainly when there is nothing to practise', () => {
-    show({ ...UNASSIGNED_CAPABILITIES });
+    show({ ...UNASSIGNED_CAPABILITIES }, [ADF]);
     expect(screen.getByText(/Nothing to practise here yet/)).toBeInTheDocument();
+  });
+
+  it('points to its preparations’ practice when it has none of its own', () => {
+    show({ ...UNASSIGNED_CAPABILITIES }, [PSM]);
+    expect(screen.queryByText(/Nothing to practise here yet/)).toBeNull();
+    expect(screen.getByText(/has no practice of its own yet\. Its preparations' practice is on their cards below/)).toBeInTheDocument();
+  });
+
+  it('puts a certification’s own practice on its card, each opening the certification first', async () => {
+    const onOpenTrack = show({ ...UNASSIGNED_CAPABILITIES }, [ADF, PSM, DP203]);
+    const tracks = screen.getByRole('region', { name: 'Each as itself' });
+
+    const psm = within(tracks).getByRole('article', { name: 'Scrum / PSM I' });
+    expect(within(psm).getByText('709 questions · 7 mocks sat')).toBeInTheDocument();
+    await userEvent.click(within(psm).getByRole('button', { name: 'Question bank, opens Scrum / PSM I' }));
+    expect(onOpenTrack).toHaveBeenLastCalledWith(1, '/question-bank');
+    await userEvent.click(within(psm).getByRole('button', { name: 'Mock exam, opens Scrum / PSM I' }));
+    expect(onOpenTrack).toHaveBeenLastCalledWith(1, '/exam-setup');
+    // Agile Metrics by the sidebar's own rule for PSM I, never as the Domain's.
+    await userEvent.click(within(psm).getByRole('button', { name: 'Agile Metrics, opens Scrum / PSM I' }));
+    expect(onOpenTrack).toHaveBeenLastCalledWith(1, '/chart-sandbox');
+
+    // Another certification gets its bank and mock, not Agile Metrics.
+    const dp = within(tracks).getByRole('article', { name: 'DP-203' });
+    expect(within(dp).getByText('120 questions · 2 mocks sat')).toBeInTheDocument();
+    expect(within(dp).getByRole('button', { name: 'Mock exam, opens DP-203' })).toBeInTheDocument();
+    expect(within(dp).queryByRole('button', { name: /Agile Metrics/ })).toBeNull();
+
+    // A skill's card is unchanged: no certification practice.
+    const adf = within(tracks).getByRole('article', { name: 'ADF' });
+    expect(within(adf).queryByRole('button', { name: /Question bank|Mock exam/ })).toBeNull();
+    expect(screen.queryByText(/%/)).toBeNull();
+  });
+
+  it('offers no mock for a certification with no questions loaded, only its bank', () => {
+    show({ ...UNASSIGNED_CAPABILITIES }, [EMPTY_CERT]);
+    const card = screen.getByRole('article', { name: 'New cert' });
+    expect(within(card).getByText('No questions loaded')).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: 'Question bank, opens New cert' })).toBeInTheDocument();
+    expect(within(card).queryByRole('button', { name: /Mock exam/ })).toBeNull();
+  });
+
+  it('offers no mock for a certification with questions but no exam profile', () => {
+    const noProfile = { ...DP203, id: 12, name: 'No profile', has_exam_profile: false };
+    show({ ...UNASSIGNED_CAPABILITIES }, [noProfile]);
+    const card = screen.getByRole('article', { name: 'No profile' });
+    expect(within(card).getByRole('button', { name: 'Question bank, opens No profile' })).toBeInTheDocument();
+    expect(within(card).queryByRole('button', { name: /Mock exam/ })).toBeNull();
   });
 });

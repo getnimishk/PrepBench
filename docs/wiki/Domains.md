@@ -40,6 +40,8 @@ The header picker lists the Domains, each with its preparations beneath it, then
 
 A Domain has no question bank, no mock exams, no readiness and no Insights. Insights and Agile Metrics are disabled in the sidebar while a Domain is chosen. A certification's readiness stays its own, computed from its own mocks.
 
+Adding a preparation to a Domain moves nothing into the Domain: its questions, mocks, verdict, roadmaps and guides stay its own. To reach a certification's practice from the Domain, use its card on the Domain's Home. The card shows how many questions and mocks it has, and buttons for its **Question bank**, **Mock exam** (once it has questions and an exam format) and, for Scrum, **Agile Metrics**. Each button switches the header to that certification first, so the screen you land on is the certification's own.
+
 ## Leaving and deleting
 
 - **Leaving a Domain.** A preparation that leaves its Domain stops (archives) the roadmaps it had only through the Domain. Joining again makes them available again, and Start here brings back the same enrolment with its progress.
