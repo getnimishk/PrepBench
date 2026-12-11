@@ -73,7 +73,7 @@ test('the chosen preparation survives a hard reload', async ({ page, request }) 
 
   await page.reload();
 
-  await expect(page.getByRole('button', { name: `Preparation: ${prep.name}. Change preparation` }))
+  await expect(page.getByRole('button', { name: `Working in: ${prep.name}. Change where you work` }))
     .toBeVisible();
 });
 

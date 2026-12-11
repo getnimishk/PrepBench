@@ -48,7 +48,7 @@ async function world(request: APIRequestContext): Promise<World> {
 }
 
 const picker = (page: Page, name: string) =>
-  page.getByRole('button', { name: `Preparation: ${name}. Change preparation` });
+  page.getByRole('button', { name: `Working in: ${name}. Change where you work` });
 const breadcrumb = (page: Page) => page.getByRole('navigation', { name: 'Where you are' });
 const switcher = (page: Page, current: string) =>
   page.getByRole('button', { name: `Switch preparation, current: ${current}` });

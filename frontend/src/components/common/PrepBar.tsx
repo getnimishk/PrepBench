@@ -33,7 +33,7 @@ const Separator: React.FC = () => (
 );
 
 export const PrepBar: React.FC = () => {
-  const { context, domain, selected, preparations } = usePreparation();
+  const { context, domain, selected, preparations, prepState } = usePreparation();
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const [anchor, setAnchor] = useState<null | HTMLElement>(null);
@@ -41,7 +41,8 @@ export const PrepBar: React.FC = () => {
   const pageTitle = pathname === '/' ? null : sectionFor(pathname).title;
   const inDomain = context?.kind === 'domain' && domain !== null && selected !== null;
   const standalone = context?.kind === 'track' && selected !== null && pageTitle !== null;
-  if (!inDomain && !standalone) return null;
+  // While the address is checked the bar names nothing (navigation design, Phase 1).
+  if (prepState === 'resolving' || (!inDomain && !standalone)) return null;
 
   // In the Domain's order as the server gives it; archived preparations aren't in `preparations`.
   const members = inDomain

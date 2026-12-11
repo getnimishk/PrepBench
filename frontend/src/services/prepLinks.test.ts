@@ -4,7 +4,9 @@
 
 import { describe, expect, it } from 'vitest';
 import type { Subject } from '../types/subject';
-import { isRecordRoute, switchTarget, withPrep } from './prepLinks';
+import { switchTarget, withPrep } from './prepLinks';
+import { routeFor } from './routeContext';
+import { ASSOCIATE, PLATFORM } from '../test/navFixtures';
 
 const subject = (id: number, kind: 'certification' | 'skill') => ({
   id, name: `Prep ${id}`, slug: `prep-${id}`, kind, learning_domain_id: 2, is_archived: false,
@@ -31,15 +33,6 @@ describe('withPrep', () => {
   });
 });
 
-describe('isRecordRoute', () => {
-  it.each(['/exam-review/12', '/exam/12', '/interview-practice/sessions/3'])('%s is tied to one record', (path) => {
-    expect(isRecordRoute(path)).toBe(true);
-  });
-  it('a question bank is not', () => {
-    expect(isRecordRoute('/question-bank')).toBe(false);
-  });
-});
-
 describe('switchTarget', () => {
   it('keeps the page when the other preparation has it', () => {
     expect(switchTarget('/question-bank', P)).toBe('/question-bank?prep=8');
@@ -58,3 +51,36 @@ describe('switchTarget', () => {
     expect(switchTarget(from.pathname, P)).toBe('/question-bank?prep=8');
   });
 });
+
+// Navigation design, Phase 1 (Review focus 2): only a page the route table marks transferable is
+// kept; everything else -- a record, an unclassified path, a page about one roadmap -- opens the
+// target's Home.
+describe('switchTarget follows the route table', () => {
+  const associate = ASSOCIATE as unknown as Subject;
+  const platform = PLATFORM as unknown as Subject;
+  const withPack = (prep: Subject, packId: string) => ({
+    ...prep, content_packs: [{ pack_id: packId, pack_version: 1, latest_version: 1, title: packId, chapter_count: 3, written_scenario_count: 18 }],
+  }) as Subject;
+
+  it("an unclassified path goes to the target's Home", () => {
+    expect(routeFor('/somewhere-new')?.transfer).toBeNull();
+    expect(switchTarget('/somewhere-new', associate)).toBe('/?prep=7');
+  });
+  it.each(['/exam-review/12', '/interview-practice/sessions/5/report'])("a record page (%s) goes to the target's Home", (path) => {
+    expect(switchTarget(path, associate)).toBe('/?prep=7');
+  });
+  it('a page not marked transferable goes Home even when the target has its section', () => {
+    expect(switchTarget('/roadmaps/3', associate)).toBe('/?prep=7');
+  });
+  it('a transferable page the target supports is kept', () => {
+    expect(switchTarget('/question-bank', associate)).toBe('/question-bank?prep=7');
+  });
+  it('a transferable page the target lacks goes Home', () => {
+    expect(switchTarget('/exam-setup', platform)).toBe('/?prep=2');
+  });
+  it('a pack page goes Home when the target lacks the pack, and is kept when it has it', () => {
+    expect(switchTarget('/lab/kafka/keys', platform)).toBe('/?prep=2');
+    expect(switchTarget('/scenarios/databricks/s1', withPack(associate, 'databricks'))).toBe('/scenarios/databricks/s1?prep=7');
+  });
+});
+

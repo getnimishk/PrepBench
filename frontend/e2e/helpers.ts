@@ -265,9 +265,9 @@ export async function createQuestion(
 
 /** Choose a preparation from the header picker, the way a person would. */
 export async function pickPreparation(page: Page, name: string): Promise<void> {
-  await page.getByRole('button', { name: /^Preparation:/ }).click();
+  await page.getByRole('button', { name: /^Working in:/ }).click();
   await page.getByRole('menuitem', { name: new RegExp(escapeRegExp(name)) }).click();
-  await expect(page.getByRole('button', { name: `Preparation: ${name}. Change preparation` }))
+  await expect(page.getByRole('button', { name: `Working in: ${name}. Change where you work` }))
     .toBeVisible();
 }
 

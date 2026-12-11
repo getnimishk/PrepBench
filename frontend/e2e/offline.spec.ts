@@ -123,7 +123,7 @@ test('no screen calls data it could not read empty', async ({ page }) => {
 test('the preparation picker recovers by itself once the server answers', async ({ page }) => {
   await cutOff(page);
   await page.goto('/review');
-  const picker = page.getByRole('button', { name: /^Preparation: / });
+  const picker = page.getByRole('button', { name: /^Working in: / });
   await expect(picker).toHaveAccessibleName(/Preparations unavailable/);
 
   await restore(page);

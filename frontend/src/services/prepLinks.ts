@@ -4,6 +4,7 @@
 
 import { isNavKeySupported, sectionFor } from '../components/common/navigation';
 import { getSubjectCapabilities } from './capabilities';
+import { routeFor } from './routeContext';
 import type { Subject } from '../types/subject';
 
 /**
@@ -25,22 +26,27 @@ export function withPrep(to: string, prepId: number | null): string {
   return `${url.pathname}${url.search}${url.hash}`;
 }
 
-const RECORD_ROUTES = [/^\/exam-review\/[^/]+/, /^\/exam\/[^/]+/, /^\/interview-practice\/sessions\/[^/]+/];
-
-/** A page about one record (a mock's review, a session): it has no counterpart in another preparation. */
-export function isRecordRoute(pathname: string): boolean {
-  return RECORD_ROUTES.some((pattern) => pattern.test(pathname));
+/** The pack a `pack` page belongs to: a guide's or scenario's `:packId`, or the lab's own name. */
+function packOf(pathname: string, params: Record<string, string>): string | null {
+  return params.packId ?? pathname.match(/^\/lab\/([^/]+)/)?.[1] ?? null;
 }
 
 /**
- * Where the preparation switcher goes: the same page for `target` when it has that page, else
- * its Preparation Home. Only the pathname follows -- the old page's parameters (a linked
+ * Where the preparation switcher goes: the same page for `target` only when the route table marks
+ * it transferable (`page`, or `pack` with the target holding that pack) and the target has its
+ * section; anything else -- a record, a page about one roadmap, a path the table doesn't know --
+ * opens its Preparation Home. Only the pathname follows: the old page's parameters (a linked
  * question, a filter) belong to the preparation being left.
  */
 export function switchTarget(pathname: string, target: Subject): string {
   const home = withPrep('/', target.id);
-  if (pathname === '/' || isRecordRoute(pathname)) return home;
+  const route = routeFor(pathname);
+  if (route === null || route.transfer === null) return home;
   const { key } = sectionFor(pathname);
   if (key !== null && !isNavKeySupported(key, getSubjectCapabilities(target), target, 'track')) return home;
+  if (route.transfer === 'pack') {
+    const pack = packOf(pathname, route.params);
+    if (pack === null || !(target.content_packs ?? []).some((p) => p.pack_id === pack)) return home;
+  }
   return withPrep(pathname, target.id);
 }

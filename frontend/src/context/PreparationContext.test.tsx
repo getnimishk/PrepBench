@@ -82,7 +82,7 @@ describe('PreparationPicker with the list unread', () => {
       </MemoryRouter>,
     );
 
-    const picker = await screen.findByRole('button', { name: /Preparation: Preparations unavailable/ });
+    const picker = await screen.findByRole('button', { name: /Working in: Preparations unavailable/ });
     await user.click(picker);
     expect(screen.getByText(/Could not load your preparations/)).toBeInTheDocument();
     expect(screen.queryByText(/No preparations yet/)).not.toBeInTheDocument();
@@ -90,8 +90,8 @@ describe('PreparationPicker with the list unread', () => {
     await user.click(screen.getByRole('menuitem', { name: 'Try again' }));
     // The list is readable now, but nothing was ever chosen: the picker says so
     // rather than choosing the first preparation on the learner's behalf.
-    expect(await screen.findByRole('button', { name: /Preparation: No preparation/ })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Preparation: No preparation/ }));
+    expect(await screen.findByRole('button', { name: /Working in: No preparation/ })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Working in: No preparation/ }));
     expect(screen.getByRole('menuitem', { name: /Scrum \/ PSM I/ })).toBeInTheDocument();
   });
 });
@@ -650,7 +650,7 @@ describe('The header and the address, resolved together (navigation design §5.1
         <PreparationProvider><PreparationPicker /></PreparationProvider>
       </MemoryRouter>,
     );
-    expect(await screen.findByRole('button', { name: 'Preparation: Databricks. Change preparation' }))
+    expect(await screen.findByRole('button', { name: 'Working in: Databricks. Change where you work' }))
       .toBeInTheDocument();
   });
 });

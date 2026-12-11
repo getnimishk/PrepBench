@@ -104,6 +104,18 @@ describe('PrepBar: the breadcrumb and the preparation switcher (navigation desig
     expect(screen.queryByRole('navigation', { name: 'Where you are' })).not.toBeInTheDocument();
   });
 
+  // Navigation design, Phase 1: before the address is checked, the bar names nothing.
+  it('shows nothing while the address is being checked', () => {
+    mockGetSubjects.mockReturnValue(new Promise(() => {}));
+    localStorage.setItem(CONTEXT_KEY, 'd:2');
+    render(
+      <MemoryRouter initialEntries={['/question-bank?prep=7']}>
+        <PreparationProvider><PrepBar /></PreparationProvider>
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole('navigation', { name: 'Where you are' })).not.toBeInTheDocument();
+  });
+
   it('renders nothing in a Domain with no preparation open', async () => {
     await renderAt('/', 'd:2');
     expect(screen.queryByRole('navigation', { name: 'Where you are' })).not.toBeInTheDocument();
