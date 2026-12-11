@@ -6,11 +6,12 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { PreparationProvider, usePreparation } from './PreparationContext';
 import { usePrepLink } from './usePrepLink';
 import { PreparationPicker } from '../components/common/PreparationPicker';
 import { connection } from '../services/connection';
+import { RESOLVING_CAPABILITIES } from '../services/capabilities';
 
 const mockGetSubjects = vi.fn();
 const mockGetDomains = vi.fn();
@@ -135,8 +136,9 @@ describe('Which preparation is selected when none has been chosen', () => {
     mockGetSubjects.mockResolvedValue([PSM, ADF]);
     renderAt(<PreparationProvider><Probe /></PreparationProvider>);
 
-    expect(await screen.findByTestId('selected-id')).toHaveTextContent('null');
-    expect(localStorage.getItem(KEY)).toBeNull();
+    // While resolving, selected-id is already null, so wait for the load to forget the id.
+    await waitFor(() => expect(localStorage.getItem(KEY)).toBeNull());
+    expect(screen.getByTestId('selected-id')).toHaveTextContent('null');
   });
 
   it('keeps a stored choice that still exists', async () => {
@@ -343,10 +345,12 @@ describe('The header and the address, resolved together (navigation design §5.1
 
   const NavProbe: React.FC = () => {
     const {
-      selectedId, prepState, context, active, domain: header, openPreparation, confirmElsewhere, select, loading,
+      selectedId, prepState, context, active, domain: header, openPreparation, confirmElsewhere, loading,
+      selectContext, selectCreatedPreparation, refresh, capabilities,
     } = usePreparation();
     const location = useLocation();
     const navigate = useNavigate();
+    const navType = useNavigationType();
     const prepLink = usePrepLink();
     return (
       <div>
@@ -358,11 +362,15 @@ describe('The header and the address, resolved together (navigation design §5.1
         <span data-testid="domain">{header?.name ?? 'none'}</span>
         <span data-testid="address">{location.pathname + location.search}</span>
         <span data-testid="link">{prepLink('/question-bank')}</span>
+        <span data-testid="nav-type">{navType}</span>
+        <span data-testid="caps">{JSON.stringify(capabilities)}</span>
         <button onClick={() => openPreparation(7, '/question-bank')}>Open A bank</button>
         <button onClick={() => openPreparation(7)}>Open A</button>
         <button onClick={() => confirmElsewhere()}>Confirm</button>
-        <button onClick={() => select(7)}>Select A</button>
-        <button onClick={() => select(5)}>Select S</button>
+        <button onClick={() => selectContext({ kind: 'domain', id: 3 })}>Pick Kafka</button>
+        <button onClick={() => selectContext({ kind: 'track', id: 5 })}>Pick S</button>
+        <button onClick={() => selectCreatedPreparation(9)}>Created 9</button>
+        <button onClick={() => { void refresh(); }}>Refresh</button>
         <button onClick={() => navigate(-1)}>Back</button>
       </div>
     );
@@ -396,19 +404,91 @@ describe('The header and the address, resolved together (navigation design §5.1
     expect(localStorage.getItem(KEY)).toBe('t:5');
   });
 
-  // Final review, Important 3: a header pick never carries the old preparation's parameters.
-  it('a header pick that drops ?prep drops the old preparation\'s other parameters too', async () => {
+  // Phase 1 (the learner's ruling 2): a header pick opens the picked context's Home.
+  it('a header pick of a Domain opens its Home, dropping the page and its parameters', async () => {
     const user = userEvent.setup();
-    await start('/question-bank?prep=7&question=123', 'd:2');
-    await user.click(screen.getByRole('button', { name: 'Select S' }));
-    expect(text('address')).toBe('/question-bank');
+    await start('/question-bank?prep=7&question=12', 'd:2');
+    await user.click(screen.getByRole('button', { name: 'Pick Kafka' }));
+    expect(text('address')).toBe('/');
+    expect(text('nav-type')).toBe('PUSH');
+    expect(localStorage.getItem(KEY)).toBe('d:3');
   });
 
-  it('a header pick of a preparation in a Domain opens the page clean, with only its prep', async () => {
+  // Revision 3: Back restores the address, never the header; the prompt stands until confirmed.
+  it('Back after a header pick restores the address, not the header', async () => {
     const user = userEvent.setup();
-    await start('/question-bank?prep=5&question=123', 't:5');
-    await user.click(screen.getByRole('button', { name: 'Select A' }));
-    expect(text('address')).toBe('/question-bank?prep=7');
+    await start('/question-bank?prep=7&question=12', 'd:2');
+    await user.click(screen.getByRole('button', { name: 'Pick Kafka' }));
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    expect(text('address')).toBe('/question-bank?prep=7&question=12');
+    expect(localStorage.getItem(KEY)).toBe('d:3');
+    expect(text('state')).toBe('elsewhere');
+    expect(text('selected-id')).toBe('null');
+
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
+    expect(localStorage.getItem(KEY)).toBe('d:2');
+    expect(text('selected-id')).toBe('7');
+    expect(text('address')).toBe('/question-bank?prep=7&question=12');
+  });
+
+  it('a header pick of a standalone preparation opens its Home', async () => {
+    const user = userEvent.setup();
+    await start('/learn', 'd:2');
+    await user.click(screen.getByRole('button', { name: 'Pick S' }));
+    expect(text('address')).toBe('/');
+    expect(localStorage.getItem(KEY)).toBe('t:5');
+    expect(text('selected-id')).toBe('5');
+  });
+
+  it('confirming a standalone preparation\'s prompt keeps the page without its prep', async () => {
+    const user = userEvent.setup();
+    await start('/question-bank?prep=5', 'd:2');
+    expect(text('state')).toBe('elsewhere');
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
+    expect(localStorage.getItem(KEY)).toBe('t:5');
+    expect(text('address')).toBe('/question-bank');
+    expect(text('selected-id')).toBe('5');
+  });
+
+  it('selectCreatedPreparation makes the new preparation the header without navigating', async () => {
+    const user = userEvent.setup();
+    await start('/preparations/new', 'd:2');
+    // As the creating page does: the list is refreshed with the new one, then it is chosen.
+    mockGetSubjects.mockResolvedValue([A, P, K, S, track(9, 'New one', 'skill', null)]);
+    await user.click(screen.getByRole('button', { name: 'Refresh' }));
+    await user.click(screen.getByRole('button', { name: 'Created 9' }));
+    await waitFor(() => expect(localStorage.getItem(KEY)).toBe('t:9'));
+    expect(text('selected-id')).toBe('9');
+    expect(text('address')).toBe('/preparations/new');
+  });
+
+  it('while resolving, capabilities are the neutral profile and no preparation is selected', async () => {
+    mockGetSubjects.mockReturnValue(new Promise(() => {}));
+    mockGetDomains.mockResolvedValue([D2, D3]);
+    localStorage.setItem(KEY, 't:1');
+    render(
+      <MemoryRouter initialEntries={['/question-bank?prep=1']}>
+        <PreparationProvider><NavProbe /></PreparationProvider>
+      </MemoryRouter>,
+    );
+    expect(text('state')).toBe('resolving');
+    expect(text('selected-id')).toBe('null');
+    expect(text('active')).toBe('none');
+    expect(text('caps')).toBe(JSON.stringify(RESOLVING_CAPABILITIES));
+  });
+
+  // Review focus 5: a refresh never returns to resolving, so the gate never unmounts a page.
+  it('a refresh after the first load keeps the resolution', async () => {
+    const user = userEvent.setup();
+    await start('/question-bank?prep=7', 'd:2');
+    expect(text('state')).toBe('ok');
+    let release: (list: unknown[]) => void = () => {};
+    mockGetSubjects.mockReturnValue(new Promise((resolve) => { release = resolve; }));
+    await user.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(text('state')).toBe('ok');
+    expect(text('selected-id')).toBe('7');
+    await act(async () => { release([P, K, S]); });
+    await waitFor(() => expect(text('state')).toBe('unknown'));
   });
 
   it('renders the address\'s preparation inside the header Domain', async () => {
@@ -478,32 +558,6 @@ describe('The header and the address, resolved together (navigation design §5.1
     await start('/certification?subject=7', 'd:2');
     expect(text('selected-id')).toBe('null');
     expect(text('address')).toBe('/certification?subject=7');
-  });
-
-  it('bridge: picking a Domain preparation opens it in its Domain', async () => {
-    const user = userEvent.setup();
-    await start('/question-bank', null);
-    await user.click(screen.getByRole('button', { name: 'Select A' }));
-    expect(text('context')).toBe('domain:2');
-    expect(text('address')).toBe('/question-bank?prep=7');
-    expect(text('selected-id')).toBe('7');
-  });
-
-  it('bridge: picking a standalone preparation stays as today', async () => {
-    const user = userEvent.setup();
-    await start('/question-bank', null);
-    await user.click(screen.getByRole('button', { name: 'Select S' }));
-    expect(text('context')).toBe('track:5');
-    expect(text('address')).toBe('/question-bank');
-  });
-
-  it('picking another context in the header drops ?prep and keeps the page', async () => {
-    const user = userEvent.setup();
-    await start('/question-bank?prep=7', 'd:2');
-    await user.click(screen.getByRole('button', { name: 'Select S' }));
-    expect(text('context')).toBe('track:5');
-    expect(text('address')).toBe('/question-bank');
-    expect(text('state')).toBe('ok');
   });
 
   it('names no preparation and nothing as unknown while the list is still loading', async () => {

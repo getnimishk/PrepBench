@@ -8,13 +8,15 @@ import React, {
 import { useLocation, useNavigate } from 'react-router-dom';
 import { getLearningDomains, getSubjects } from '../services/api';
 import { withPrep } from '../services/prepLinks';
-import { homeContext, parsePrepParam, resolvePreparation, type PrepState } from './resolvePreparation';
+import { parsePrepParam, resolvePreparation, type PrepState } from './resolvePreparation';
 import type { ContextRef, Scope } from '../services/scope';
 import { loadFailed } from '../services/apiError';
 import { connection } from '../services/connection';
 import type { LearningDomain, Subject, SubjectContentPack } from '../types/subject';
 import type { SubjectCapabilityProfile } from '../types/capabilities';
-import { getDomainCapabilities, getSubjectCapabilities, UNASSIGNED_CAPABILITIES } from '../services/capabilities';
+import {
+  getDomainCapabilities, getSubjectCapabilities, RESOLVING_CAPABILITIES, UNASSIGNED_CAPABILITIES,
+} from '../services/capabilities';
 
 /**
  * Which preparation you are working in.
@@ -76,8 +78,10 @@ export interface PreparationContextValue {
   select: (id: number | null) => void;
   /** The chosen context, Track or Domain (spec §5). */
   context: ContextRef | null;
-  /** Choose a Track, a Domain or nothing. */
+  /** The header picker's choice: a Domain, a standalone preparation or nothing. Opens its Home. */
   selectContext: (ref: ContextRef | null) => void;
+  /** A preparation just created becomes the header; the creating page navigates. */
+  selectCreatedPreparation: (id: number) => void;
   /** The chosen context with what screens show of it. */
   active: ActiveContext | null;
   /** The chosen Domain, when a Domain is chosen. */
@@ -115,6 +119,7 @@ const PreparationContext = createContext<PreparationContextValue>({
   select: () => {},
   context: null,
   selectContext: () => {},
+  selectCreatedPreparation: () => {},
   active: null,
   domain: null,
   scope: null,
@@ -246,9 +251,12 @@ export const PreparationProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const prepParam = fromPrep ?? fromSubject;
   const knownDomains = domainsRead ? domains : null;
 
+  // `loaded` is the first successful read, never reset: a later refresh keeps the last
+  // resolution until the new lists arrive, so nothing returns to 'resolving' and the gate
+  // never swaps out a page that is open.
   const resolution = useMemo(() => resolvePreparation({
-    stored, prepParam, preparations, domains: knownDomains, loaded: !loading && listRead, unmatchedSubject: false,
-  }), [stored, prepParam, preparations, knownDomains, loading, listRead]);
+    stored, prepParam, preparations, domains: knownDomains, loaded: listRead, unmatchedSubject: false,
+  }), [stored, prepParam, preparations, knownDomains, listRead]);
 
   const storeHeader = useCallback((ref: ContextRef | null) => {
     setStored((current) => (sameRef(current, ref) ? current : ref));
@@ -259,8 +267,8 @@ export const PreparationProvider: React.FC<{ children: React.ReactNode }> = ({ c
   // its Domain, adopting an explicit address on an empty header -- and forgetting a stored
   // choice that no longer exists. The render above already shows the result; this keeps it.
   useEffect(() => {
-    if (!loading && listRead && !sameRef(resolution.header, stored)) storeHeader(resolution.header);
-  }, [loading, listRead, resolution.header, stored, storeHeader]);
+    if (listRead && !sameRef(resolution.header, stored)) storeHeader(resolution.header);
+  }, [listRead, resolution.header, stored, storeHeader]);
 
   // `?subject=` is the old name: rewritten to `prep` in place, with no history entry (§5.5).
   useEffect(() => {
@@ -270,28 +278,21 @@ export const PreparationProvider: React.FC<{ children: React.ReactNode }> = ({ c
   }, [fromSubject, location.pathname, location.search, location.hash, navigate]);
 
   /**
-   * The header picker. Choosing a context drops any `?prep` (it named a preparation of the
-   * context being left). Spike bridge (deviation 1): a preparation inside a Domain -- still in
-   * the picker, and what `select(id)` names -- opens in its Domain on the current page, as the
-   * learner's click; Phase 1 removes it from the picker and `select` with it.
-   *
-   * Either way the new address is the page alone: the rest of the old query (a `?question=`,
-   * say) belonged to the preparation being left, as with the switcher (`switchTarget`).
+   * The header picker (and the focus-area list): the picked context's Home, always (the
+   * learner's ruling 2, Phase 1). The old page and its parameters belonged to the context being
+   * left, so nothing of them is kept; it is a new history entry, so Back returns to the old
+   * address, where the resolver asks before reopening it in its own context.
    */
   const selectContext = useCallback((ref: ContextRef | null) => {
-    if (ref?.kind === 'track') {
-      const prep = preparations.find((p) => p.id === ref.id);
-      const home = prep ? homeContext(prep, knownDomains) : null;
-      if (home?.kind === 'domain') {
-        storeHeader(home);
-        navigate(withPrep(location.pathname, ref.id));
-        return;
-      }
-    }
     storeHeader(ref);
-    if (new URLSearchParams(location.search).has('prep')) navigate(location.pathname, { replace: true });
-  }, [location.pathname, location.search, preparations, knownDomains, storeHeader, navigate]);
+    navigate('/');
+  }, [storeHeader, navigate]);
 
+  const selectCreatedPreparation = useCallback((id: number) => {
+    storeHeader({ kind: 'track', id });
+  }, [storeHeader]);
+
+  // Removed in Task 4 of Phase 1, once no page calls it.
   const select = useCallback((id: number | null) => {
     selectContext(id === null ? null : { kind: 'track', id });
   }, [selectContext]);
@@ -300,9 +301,15 @@ export const PreparationProvider: React.FC<{ children: React.ReactNode }> = ({ c
     navigate(withPrep(path, id));
   }, [navigate]);
 
+  // A standalone preparation's addresses never carry `prep`, so confirming one drops it.
   const confirmElsewhere = useCallback(() => {
-    if (resolution.elsewhere) storeHeader(resolution.elsewhere.home);
-  }, [resolution.elsewhere, storeHeader]);
+    if (!resolution.elsewhere) return;
+    const { home } = resolution.elsewhere;
+    storeHeader(home);
+    if (home.kind === 'track') {
+      navigate(withPrep(location.pathname + location.search + location.hash, null), { replace: true });
+    }
+  }, [resolution.elsewhere, storeHeader, navigate, location.pathname, location.search, location.hash]);
 
   const context = resolution.header;
   const selectedId = resolution.activeId;
@@ -327,11 +334,13 @@ export const PreparationProvider: React.FC<{ children: React.ReactNode }> = ({ c
   }, [resolution.elsewhere, domains]);
 
   // The active preparation's, when there is one; else the header Domain's.
+  // Never computed from a bare id: while resolving there is none, and nothing is offered.
   const capabilities = useMemo<SubjectCapabilityProfile>(() => {
-    if (selectedId !== null) return getSubjectCapabilities(selected ?? selectedId);
+    if (prepState === 'resolving') return RESOLVING_CAPABILITIES;
+    if (selected) return getSubjectCapabilities(selected);
     if (domainId !== null) return getDomainCapabilities(domain);
     return UNASSIGNED_CAPABILITIES;
-  }, [selected, selectedId, domain, domainId]);
+  }, [prepState, selected, domain, domainId]);
 
   // One object per chosen context, so a screen can depend on it without refetching on
   // every render: a Track's scope is its id, as every older caller passes it.
@@ -365,6 +374,7 @@ export const PreparationProvider: React.FC<{ children: React.ReactNode }> = ({ c
     select,
     context,
     selectContext,
+    selectCreatedPreparation,
     active,
     domain,
     scope,
@@ -377,7 +387,8 @@ export const PreparationProvider: React.FC<{ children: React.ReactNode }> = ({ c
     elsewhere,
     openPreparation,
     confirmElsewhere,
-  }), [preparations, domains, selected, selectedId, select, context, selectContext, active, domain, scope,
+  }), [preparations, domains, selected, selectedId, select, context, selectContext, selectCreatedPreparation,
+    active, domain, scope,
     load, loading, error, capabilities, prepState, elsewhere, openPreparation, confirmElsewhere]);
 
   return (
