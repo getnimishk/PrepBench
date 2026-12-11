@@ -466,6 +466,15 @@ describe('The header and the address, resolved together (navigation design §5.1
     expect(text('address')).toBe('/question-bank');
   });
 
+  it('picking another context in the header drops ?prep and keeps the page', async () => {
+    const user = userEvent.setup();
+    await start('/question-bank?prep=7', 'd:2');
+    await user.click(screen.getByRole('button', { name: 'Select S' }));
+    expect(text('context')).toBe('track:5');
+    expect(text('address')).toBe('/question-bank');
+    expect(text('state')).toBe('ok');
+  });
+
   it('says nothing is unknown while the list is still loading', async () => {
     let release: (list: unknown[]) => void = () => {};
     mockGetSubjects.mockReturnValue(new Promise((resolve) => { release = resolve; }));
