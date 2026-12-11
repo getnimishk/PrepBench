@@ -4,10 +4,10 @@
 
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
-import { PreparationProvider, usePreparation } from './PreparationContext';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
+import { PreparationProvider, usePrepLink, usePreparation } from './PreparationContext';
 import { PreparationPicker } from '../components/common/PreparationPicker';
 import { connection } from '../services/connection';
 
@@ -22,6 +22,10 @@ const PSM = {
   id: 1, name: 'Scrum / PSM I', kind: 'certification', is_archived: false, question_count: 709, pass_mark: 85,
   readiness: { recent_scores: [], mock_count: 0 },
 };
+
+/** The provider reads the address, so it is always rendered under a router. */
+const renderAt = (ui: React.ReactElement, path = '/') =>
+  render(<MemoryRouter initialEntries={[path]}>{ui}</MemoryRouter>);
 
 const Count: React.FC = () => {
   const { preparations, loading, error } = usePreparation();
@@ -46,7 +50,7 @@ describe('PreparationProvider', () => {
     mockGetSubjects.mockRejectedValueOnce({ isAxiosError: true, request: {} }).mockResolvedValue([PSM]);
     // What the request interceptors report when a request gets no answer.
     connection.report('unreachable');
-    render(<PreparationProvider><Count /></PreparationProvider>);
+    renderAt(<PreparationProvider><Count /></PreparationProvider>);
 
     expect(await screen.findByText(/error: Could not load your preparations\./)).toBeInTheDocument();
 
@@ -57,7 +61,7 @@ describe('PreparationProvider', () => {
 
   it('does not keep asking once the list has been read', async () => {
     mockGetSubjects.mockResolvedValue([PSM]);
-    render(<PreparationProvider><Count /></PreparationProvider>);
+    renderAt(<PreparationProvider><Count /></PreparationProvider>);
     expect(await screen.findByText('1 preparation(s)')).toBeInTheDocument();
 
     act(() => connection.report('unreachable'));
@@ -117,7 +121,7 @@ describe('Which preparation is selected when none has been chosen', () => {
 
   it('is nobody on a first load, not the first preparation in the list', async () => {
     mockGetSubjects.mockResolvedValue([PSM, ADF]);
-    render(<PreparationProvider><Probe /></PreparationProvider>);
+    renderAt(<PreparationProvider><Probe /></PreparationProvider>);
 
     expect(await screen.findByTestId('selected-id')).toHaveTextContent('null');
     expect(screen.getByTestId('selected-name')).toHaveTextContent('none');
@@ -128,7 +132,7 @@ describe('Which preparation is selected when none has been chosen', () => {
   it('is nobody when the stored choice no longer exists, and forgets the stale id', async () => {
     localStorage.setItem(KEY, 't:99');
     mockGetSubjects.mockResolvedValue([PSM, ADF]);
-    render(<PreparationProvider><Probe /></PreparationProvider>);
+    renderAt(<PreparationProvider><Probe /></PreparationProvider>);
 
     expect(await screen.findByTestId('selected-id')).toHaveTextContent('null');
     expect(localStorage.getItem(KEY)).toBeNull();
@@ -137,7 +141,7 @@ describe('Which preparation is selected when none has been chosen', () => {
   it('keeps a stored choice that still exists', async () => {
     localStorage.setItem(KEY, 't:6');
     mockGetSubjects.mockResolvedValue([PSM, ADF]);
-    render(<PreparationProvider><Probe /></PreparationProvider>);
+    renderAt(<PreparationProvider><Probe /></PreparationProvider>);
 
     expect(await screen.findByTestId('selected-id')).toHaveTextContent('6');
     expect(screen.getByTestId('selected-name')).toHaveTextContent('ADF');
@@ -146,7 +150,7 @@ describe('Which preparation is selected when none has been chosen', () => {
   it('keeps a manual choice across a refresh of the list, and stores it', async () => {
     const user = userEvent.setup();
     mockGetSubjects.mockResolvedValue([PSM, ADF]);
-    render(<PreparationProvider><Probe /></PreparationProvider>);
+    renderAt(<PreparationProvider><Probe /></PreparationProvider>);
     expect(await screen.findByTestId('selected-id')).toHaveTextContent('null');
 
     await user.click(screen.getByRole('button', { name: 'Pick ADF' }));
@@ -162,7 +166,7 @@ describe('Which preparation is selected when none has been chosen', () => {
     const user = userEvent.setup();
     localStorage.setItem(KEY, 't:6');
     mockGetSubjects.mockResolvedValueOnce([PSM, ADF]).mockResolvedValue([PSM]);
-    render(<PreparationProvider><Probe /></PreparationProvider>);
+    renderAt(<PreparationProvider><Probe /></PreparationProvider>);
     expect(await screen.findByTestId('selected-id')).toHaveTextContent('6');
 
     await user.click(screen.getByRole('button', { name: 'Refresh' }));
@@ -201,7 +205,7 @@ describe('PreparationContext Capabilities & Missing Subject Context', () => {
     const user = userEvent.setup();
     mockGetSubjects.mockResolvedValue([PSM, ADF]);
 
-    render(
+    renderAt(
       <PreparationProvider>
         <CapabilityProbe />
       </PreparationProvider>,
@@ -272,7 +276,7 @@ describe('A Domain as the context (Domains spec §5)', () => {
     const user = userEvent.setup();
     mockGetSubjects.mockResolvedValue([PSM, ADF]);
     mockGetDomains.mockResolvedValue([AZURE]);
-    render(<PreparationProvider><Probe /></PreparationProvider>);
+    renderAt(<PreparationProvider><Probe /></PreparationProvider>);
     await user.click(await screen.findByRole('button', { name: 'Pick Azure' }));
 
     expect(screen.getByTestId('selected-id')).toHaveTextContent('null');
@@ -287,7 +291,7 @@ describe('A Domain as the context (Domains spec §5)', () => {
   it('converts the pre-Domains key once: a bare id was a Track', async () => {
     localStorage.setItem('prepbench.selectedPreparationId', '6');
     mockGetSubjects.mockResolvedValue([PSM, ADF]);
-    render(<PreparationProvider><Probe /></PreparationProvider>);
+    renderAt(<PreparationProvider><Probe /></PreparationProvider>);
 
     expect(await screen.findByTestId('selected-id')).toHaveTextContent('6');
     expect(screen.getByTestId('scope')).toHaveTextContent('6');
@@ -299,7 +303,7 @@ describe('A Domain as the context (Domains spec §5)', () => {
     localStorage.setItem(KEY, 'd:4');
     mockGetSubjects.mockResolvedValue([PSM, ADF]);
     mockGetDomains.mockResolvedValue([AZURE, GONE]);
-    render(<PreparationProvider><Probe /></PreparationProvider>);
+    renderAt(<PreparationProvider><Probe /></PreparationProvider>);
 
     expect(await screen.findByTestId('active')).toHaveTextContent('none');
     expect(screen.getByTestId('selected-id')).toHaveTextContent('null');
@@ -310,10 +314,196 @@ describe('A Domain as the context (Domains spec §5)', () => {
     localStorage.setItem(KEY, 'd:3');
     mockGetSubjects.mockResolvedValue([PSM, ADF]);
     mockGetDomains.mockRejectedValue({ isAxiosError: true, request: {} });
-    render(<PreparationProvider><Probe /></PreparationProvider>);
+    renderAt(<PreparationProvider><Probe /></PreparationProvider>);
 
     expect(await screen.findByTestId('selected-id')).toHaveTextContent('null');
     expect(screen.getByTestId('active')).toHaveTextContent('none');
     expect(localStorage.getItem(KEY)).toBe('d:3');
+  });
+});
+
+describe('The header and the address, resolved together (navigation design §5.1-5.2)', () => {
+  const KEY = 'prepbench.selectedContext';
+  const track = (id: number, name: string, kind: string, domainId: number | null) => ({
+    id, name, slug: `prep-${id}`, kind, is_archived: false, question_count: kind === 'certification' ? 5 : 0,
+    learning_domain_id: domainId, content_packs: [], readiness: { recent_scores: [], mock_count: 0 },
+  });
+  const A = track(7, 'Associate', 'certification', 2);
+  const P = track(8, 'Professional', 'certification', 2);
+  const K = track(4, 'CCDAK', 'certification', 3);
+  const S = track(5, 'Agentic AI', 'skill', null);
+  const domain = (id: number, name: string, ids: number[]) => ({
+    id, name, display_order: 100, created_at: '2026-12-01T00:00:00', deleted_at: null,
+    tracks: ids.map((i) => ({ id: i, name: `Prep ${i}`, kind: 'certification', is_archived: false })),
+    pack_count: 0, roadmap_count: 0, content_packs: [], saved_answer_count: 0,
+  });
+  const D2 = domain(2, 'Databricks', [7, 8]);
+  const D3 = domain(3, 'Apache Kafka', [4]);
+
+  const NavProbe: React.FC = () => {
+    const {
+      selectedId, prepState, context, active, domain: header, openPreparation, confirmElsewhere, select, loading,
+    } = usePreparation();
+    const location = useLocation();
+    const navigate = useNavigate();
+    const prepLink = usePrepLink();
+    return (
+      <div>
+        <span data-testid="loading">{String(loading)}</span>
+        <span data-testid="selected-id">{String(selectedId)}</span>
+        <span data-testid="state">{prepState}</span>
+        <span data-testid="context">{context ? `${context.kind}:${context.id}` : 'none'}</span>
+        <span data-testid="active">{active?.name ?? 'none'}</span>
+        <span data-testid="domain">{header?.name ?? 'none'}</span>
+        <span data-testid="address">{location.pathname + location.search}</span>
+        <span data-testid="link">{prepLink('/question-bank')}</span>
+        <button onClick={() => openPreparation(7, '/question-bank')}>Open A bank</button>
+        <button onClick={() => openPreparation(7)}>Open A</button>
+        <button onClick={() => confirmElsewhere()}>Confirm</button>
+        <button onClick={() => select(7)}>Select A</button>
+        <button onClick={() => select(5)}>Select S</button>
+        <button onClick={() => navigate(-1)}>Back</button>
+      </div>
+    );
+  };
+
+  const start = async (path: string, stored: string | null, entries?: string[]) => {
+    if (stored) localStorage.setItem(KEY, stored);
+    mockGetSubjects.mockResolvedValue([A, P, K, S]);
+    mockGetDomains.mockResolvedValue([D2, D3]);
+    render(
+      <MemoryRouter initialEntries={entries ?? [path]} initialIndex={entries ? entries.length - 1 : 0}>
+        <PreparationProvider><NavProbe /></PreparationProvider>
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(screen.getByTestId('loading')).toHaveTextContent('false'));
+  };
+  const text = (id: string) => screen.getByTestId(id).textContent;
+
+  it('renders the address\'s preparation inside the header Domain', async () => {
+    await start('/?prep=7', 'd:2');
+    expect(text('selected-id')).toBe('7');
+    expect(text('state')).toBe('ok');
+    expect(text('context')).toBe('domain:2');
+    expect(text('domain')).toBe('Databricks');
+    expect(text('active')).toBe('Associate');
+  });
+
+  it('follows a stored preparation into its new Domain and stores it', async () => {
+    await start('/', 't:7');
+    await waitFor(() => expect(text('context')).toBe('domain:2'));
+    expect(text('selected-id')).toBe('null');
+    expect(localStorage.getItem(KEY)).toBe('d:2');
+  });
+
+  it('adopts an explicit address on a fresh profile', async () => {
+    await start('/question-bank?prep=8', null);
+    await waitFor(() => expect(localStorage.getItem(KEY)).toBe('d:2'));
+    expect(text('context')).toBe('domain:2');
+    expect(text('selected-id')).toBe('8');
+  });
+
+  it('shows elsewhere and changes nothing until confirmed', async () => {
+    const user = userEvent.setup();
+    await start('/question-bank?prep=7', 't:5');
+    expect(text('state')).toBe('elsewhere');
+    expect(text('selected-id')).toBe('null');
+    expect(localStorage.getItem(KEY)).toBe('t:5');
+
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
+    expect(text('context')).toBe('domain:2');
+    expect(text('selected-id')).toBe('7');
+    expect(text('address')).toBe('/question-bank?prep=7');
+    expect(localStorage.getItem(KEY)).toBe('d:2');
+  });
+
+  it('openPreparation navigates and never touches the header', async () => {
+    const user = userEvent.setup();
+    await start('/', 'd:2');
+    await user.click(screen.getByRole('button', { name: 'Open A bank' }));
+    expect(text('address')).toBe('/question-bank?prep=7');
+    expect(localStorage.getItem(KEY)).toBe('d:2');
+  });
+
+  it('openPreparation for a preparation elsewhere leads to the prompt, not a header change', async () => {
+    const user = userEvent.setup();
+    await start('/', 't:5');
+    await user.click(screen.getByRole('button', { name: 'Open A' }));
+    expect(text('address')).toBe('/?prep=7');
+    expect(text('state')).toBe('elsewhere');
+    expect(localStorage.getItem(KEY)).toBe('t:5');
+  });
+
+  it('reads ?subject= on the question bank and rewrites it to prep without a history entry', async () => {
+    const user = userEvent.setup();
+    await start('', 'd:2', ['/', '/question-bank?subject=7']);
+    await waitFor(() => expect(text('address')).toBe('/question-bank?prep=7'));
+    expect(text('selected-id')).toBe('7');
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    expect(text('address')).toBe('/');
+  });
+
+  it('ignores ?subject= on other pages', async () => {
+    await start('/certification?subject=7', 'd:2');
+    expect(text('selected-id')).toBe('null');
+    expect(text('address')).toBe('/certification?subject=7');
+  });
+
+  it('bridge: picking a Domain preparation opens it in its Domain', async () => {
+    const user = userEvent.setup();
+    await start('/question-bank', null);
+    await user.click(screen.getByRole('button', { name: 'Select A' }));
+    expect(text('context')).toBe('domain:2');
+    expect(text('address')).toBe('/question-bank?prep=7');
+    expect(text('selected-id')).toBe('7');
+  });
+
+  it('bridge: picking a standalone preparation stays as today', async () => {
+    const user = userEvent.setup();
+    await start('/question-bank', null);
+    await user.click(screen.getByRole('button', { name: 'Select S' }));
+    expect(text('context')).toBe('track:5');
+    expect(text('address')).toBe('/question-bank');
+  });
+
+  it('says nothing is unknown while the list is still loading', async () => {
+    let release: (list: unknown[]) => void = () => {};
+    mockGetSubjects.mockReturnValue(new Promise((resolve) => { release = resolve; }));
+    mockGetDomains.mockResolvedValue([D2, D3]);
+    localStorage.setItem(KEY, 'd:2');
+    render(
+      <MemoryRouter initialEntries={['/?prep=7']}>
+        <PreparationProvider><NavProbe /></PreparationProvider>
+      </MemoryRouter>,
+    );
+    expect(text('state')).toBe('ok');
+    expect(text('selected-id')).toBe('7');
+    expect(localStorage.getItem(KEY)).toBe('d:2');
+
+    await act(async () => { release([]); });
+    await waitFor(() => expect(text('state')).toBe('unknown'));
+  });
+
+  it('usePrepLink carries the preparation inside a Domain', async () => {
+    await start('/?prep=7', 'd:2');
+    expect(text('link')).toBe('/question-bank?prep=7');
+  });
+
+  it('usePrepLink leaves a standalone preparation\'s addresses as they are', async () => {
+    await start('/', 't:5');
+    expect(text('link')).toBe('/question-bank');
+  });
+
+  it('the header picker names the Domain while one of its preparations is open', async () => {
+    localStorage.setItem(KEY, 'd:2');
+    mockGetSubjects.mockResolvedValue([A, P, K, S]);
+    mockGetDomains.mockResolvedValue([D2, D3]);
+    render(
+      <MemoryRouter initialEntries={['/?prep=7']}>
+        <PreparationProvider><PreparationPicker /></PreparationProvider>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole('button', { name: 'Preparation: Databricks. Change preparation' }))
+      .toBeInTheDocument();
   });
 });

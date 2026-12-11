@@ -41,6 +41,8 @@ export function withActive<V extends Record<string, unknown>>(value: V): V {
   const { active, scope, domain } = trackContext(selected);
   return {
     domains: [], context: selected ? { kind: 'track', id: selected.id } : null,
+    // Navigation design §5.1: what the resolver gives a chosen Track, unless the test set it.
+    prepState: selected ? 'ok' : 'none', elsewhere: null, openPreparation: () => {}, confirmElsewhere: () => {},
     ...value, active, scope, domain,
     capabilities: value.capabilities
       ?? (selected ? getSubjectCapabilities(selected as unknown as Subject) : UNASSIGNED_CAPABILITIES),

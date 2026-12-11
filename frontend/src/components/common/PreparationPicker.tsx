@@ -71,9 +71,14 @@ export const PreparationPicker: React.FC = () => {
   const skills = standalone.filter((p) => p.kind === 'skill');
   const prefix = domains.length > 0 ? 'Standalone ' : '';
 
+  // The header names where the learner works -- the Domain, even while one of its
+  // preparations is open (navigation design §3) -- not the page's preparation.
+  const headerName = context?.kind === 'domain'
+    ? domains.find((d) => d.id === context.id)?.name
+    : context?.kind === 'track' ? preparations.find((p) => p.id === context.id)?.name : undefined;
   const label = loading
     ? 'Loading…'
-    : unread ? 'Preparations unavailable' : active?.name ?? 'No preparation';
+    : unread ? 'Preparations unavailable' : headerName ?? active?.name ?? 'No preparation';
 
   const isTrack = (id: number) => context?.kind === 'track' && context.id === id;
   const isDomain = (id: number) => context?.kind === 'domain' && context.id === id;
