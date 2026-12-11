@@ -25,7 +25,7 @@ The **Domains** screen (`/domains`, reached from My Preparations) is where you:
 
 A Domain's name is never another live Domain's or a preparation's, ignoring case. Nothing moves by itself: every preparation starts standalone, and creating a Domain moves nothing.
 
-The header picker lists the Domains, each with its preparations beneath it, then the standalone preparations. Your choice is remembered as `prepbench.selectedContext`.
+The header picker ("Working in") lists the Domains, then the standalone preparations. A preparation inside a Domain isn't listed: you open it from its Domain's Home, and the address then names it (`?prep=<id>`), so a refresh, Back or a copied link opens the same page for the same preparation. Picking in the header opens that Domain's or preparation's Home. Your choice is remembered as `prepbench.selectedContext`.
 
 ## What a Domain has
 

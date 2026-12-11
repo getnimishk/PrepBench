@@ -125,9 +125,11 @@ enrolment). Deleting reads `delete-preview`: with history of its own (enrolment,
 change-log row) it becomes a read-only tombstone under "Deleted Domains", otherwise it is removed; its preparations
 become standalone with their history either way.
 
-**Phase D part 2 (2026-12-10): a Domain is a context of its own** (spec §12.5). The header picker lists Domains (each
-with its preparations beneath it); the choice is stored as `prepbench.selectedContext` (`t:<id>` / `d:<id>`).
-- `usePreparation()`: `selected` / `selectedId` stay the **Track** (null when a Domain is chosen). A screen that works in
+**Phase D part 2 (2026-12-10): a Domain is a context of its own** (spec §12.5). The header picker lists Domains and
+the standalone preparations (since Domain navigation phase 1, below, never a preparation inside a Domain); the choice
+is stored as `prepbench.selectedContext` (`t:<id>` / `d:<id>`).
+- `usePreparation()`: `selected` / `selectedId` are the **active preparation** -- the header's standalone one, or the
+  one the address opens inside the header's Domain (`?prep=<id>`) -- and null when none is open. A screen that works in
   either context reads `active` (name, kind, guides) and `scope` (a Track's id, `{kind: 'domain', id}`, or null) and
   sends it through `services/scope.ts` (`scopeParams`: `subject_id` or `learning_domain_id`, never both). Never read
   `selected` for "the context" on such a screen.
@@ -160,6 +162,26 @@ with its preparations beneath it); the choice is stored as `prepbench.selectedCo
   Domains gets `pre-domains-pins-v1-...`. Recovery restores the **oldest** `pre-domains-*.db` and starts the previous
   release (`docs/wiki/Domains.md`, `docs/releases/domains.md`).
 - The legacy columns and `subject_content_packs` stay, unread, until a later clean-up release (spec §4.1, principle 5).
+
+**Domain navigation (phases 0-1, 2026-12-11/12).** Spec: `docs/superpowers/specs/2026-12-11-domain-navigation-and-home-design.md`.
+The header is where the learner works (a Domain or a standalone preparation); the address is the page, and inside a
+Domain it names the open preparation as `?prep=<id>`. One resolver (`context/resolvePreparation.ts`) decides both
+together, so a refresh, Back, a copied link or a new tab opens the same page for the same preparation.
+- A header pick opens the picked context's Home and drops `?prep`. Back returns to the old address, where a page for a
+  preparation elsewhere asks before reopening it ("This page is for A, in D"); Back never changes the header.
+- Every route is classified in `services/routeContext.ts` (`preparation | unowned | domain | global`, and whether the
+  preparation switcher may keep it); its test fails on any `App.tsx` route left out, and on a page that reads the
+  active preparation while classified as needing none. Classify every new route there.
+- One gate (`components/common/PrepGate.tsx`, in both layouts) decides what a page shows while the address is checked,
+  for an unknown or elsewhere preparation, and for a page that needs a preparation with none open ("Which
+  preparation?" in a Domain, the focus-area list otherwise). Pages don't render their own pickers for this.
+- Links from a preparation's pages go through `usePrepLink()` (adds `?prep` inside a Domain, nothing for a standalone
+  preparation). `openPreparation(id, path)` is the one way to open a preparation; `selectContext` is called only by
+  the header picker and the focus-area list (`selectContextCallers.test.ts`).
+- The sidebar follows the active preparation; in a Domain with none open, a page one preparation has opens it, several
+  ask, none disables it. While the address is checked it names no preparation.
+- E2E: `pickContext(page, name)` picks and asserts the landing on Home; `openIn(page, name, path)` picks, then opens
+  `path` (with `?prep=` written in for a preparation inside a Domain). Never a helper that restores the previous page.
 
 **The learning journey (roadmap → topic → guide → practice → demonstration), 2026-10-28.** One rule names
 the next topic everywhere -- Home (skill tracks), the roadmap panel and phase rows, a finished topic's
@@ -367,21 +389,21 @@ retry default is never stated, because the notes record a conflict (§19). Scope
   - **Single Source of Truth**: Reused the production certification engine (`/exams`, `ExamRunner`, `ExamReview`, `ExamSetupPage`, `getMockHistory`, `getReviewCounts`), interview engine (`getSystemDesignPrompts`, `getDesignReviews`, `getInterviewQuestions`, `getRecordings`), and readiness engine. Did NOT create second certification, interview, or readiness calculators.
   - **Capability-Aware Certification Hub (`/certification`)**: Answers the 5 core certification questions: (1) Target credential profile, (2) Authoritative production readiness verdict (`READY`, `NOT READY`, `NOT MEASURED YET`, `DATA NOT AVAILABLE`) read from `readiness.state` exactly as Home reads it -- the hub must never compute its own verdict (it used to, from streak + recency alone, ignoring domain floors), (3) Qualifying evidence (streak, recency, domain breakdown, all driven by `readiness.rules`), (4) Practice recommendations (targeted drills, spaced repetition queue, question bank), (5) Direct mock start with active sittings or honest disabled lock (`0 Questions Loaded` for Kafka). Non-certification tracks (ADF, Databricks, System Design) render `CapabilityUnavailablePage` without silent switching.
   - **Capability-Aware Interview Hub (`/interview`)**: Answers the 5 core interview questions: (1) Rehearsal formats (System Design Prompts, Design Reviews, Verbal Rounds, AI Rubric), (2) Technical competency evaluated (Distributed Architecture vs Pipeline Reliability), (3) Live production modes, (4) Historical recording & studio attempt ledger, (5) Next unattempted challenge recommendation. Non-interview tracks (PSM I) render `CapabilityUnavailablePage` without silent switching.
-  - **No Silent Fallbacks**: Direct navigation to `/certification` or `/interview` without subject context renders transparent track pickers rather than defaulting to PSM I or System Design. Direct navigation on unsupported subjects renders `CapabilityUnavailablePage` explaining the credential/skill distinction and offering one-click transitions to capable tracks.
+  - **No Silent Fallbacks**: Direct navigation to `/certification` or `/interview` without subject context shows the navigation gate's focus-area list (Domain navigation phase 1; the hubs' own track pickers are gone) rather than defaulting to PSM I or System Design. Direct navigation on unsupported subjects renders `CapabilityUnavailablePage` explaining the credential/skill distinction and offering one-click transitions to capable tracks.
   - **Question-Count Invariants**: `ExamSetupPage` and `HubPages` (`PracticeHubPage`) block mock exam assembly and drill launching when `question_count === 0` (e.g. Kafka CCDAK) with explicit warnings, preventing runtime failures while preserving question bank inspection.
 - **Subject Isolation Hardening (Phase 4 hardening — do not reopen)**:
   - Subject scope is enforced exclusively via `Question.subject_id` (FK, indexed). Certification-string token matching was removed; it was the mechanism by which PSM I questions could leak into a Kafka session.
   - `ExamEngine._select()` resolves a subject from `req.subject_id` (direct FK lookup) or, for legacy `certification`-string-only callers, via `SubjectRepository.get_by_certification(cert.strip())` — never via token/ILIKE domain matching. The "no questions" refusal checks `QuestionRepository.count_for_subject(subject.id)` **before** the global `count() == 0` check, so Kafka (0 questions) returns a correct refusal even when PSM I questions exist globally.
   - `ReviewService.pick_check_question()` → inner `candidates()` filters by `Question.subject_id == missed.subject_id` (or `Question.certification == missed.certification` as a legacy fallback). A check question can never cross subject boundaries.
-  - `QuestionBankPage` honours the `?subject=` URL query parameter (`effectiveSubjectId`) for direct links from `CertificationHubPage` (e.g. `/question-bank?subject=4`), computed immediately from the URL so the API call is scoped correctly before the preparations list has loaded. `ExamSetupPage` is the **opposite**: header context (`selectedId`) strictly wins over any `?subject=` URL param (tested and pinned by `'follows the preparation picked in the header, not the address'`).
+  - `?subject=` is a compatibility input, read once by the provider on every page and rewritten in place to `?prep=` (or dropped, for the standalone header's own preparation), once the preparations are read; on `/certification` and `/interview` a slug wins over an id. Pages (Question Bank, Exam setup, the hubs) read only the resolved active preparation, never the address (Domain navigation phase 1, replacing the earlier `effectiveSubjectId` and exam-setup precedence rules).
   - Regression suites: `backend/tests/test_subject_isolation_hardening.py` (8 tests — Kafka refuses with 0 questions, no PSM→Kafka token overlap, Kafka mock/drill refused with 400, review queue subject boundary, PSM I positive control, certification-string-only refusal for Kafka, Kafka spaced-review deck/count/drill empty while PSM I cards are due) and `backend/tests/test_preparation_isolation.py` (17 tests). Both must pass green at all times. Frontend: `CertificationHubPage.test.tsx` subject-switch isolation test and `QuestionBankPage.test.tsx` `?subject=` URL param test also pin these invariants.
 - **Phase 4 stabilization (2026-10-07 -- do not reopen)**:
   - **No silent PSM I default.** `PreparationProvider` resolves a missing, invalid or deleted
     stored choice to `null` (and clears the stale id); it never selects `list[0]`. ExamSetup,
     Practice, Insights and the Preparations "current" card no longer infer a subject either: with
-    nothing chosen they say so. An explicit `?subject=` on ExamSetup still counts as a choice.
-    E2E specs must `pickPreparation()` before anything preparation-scoped -- nothing is chosen for
-    them.
+    nothing chosen they say so. An explicit `?subject=` / `?prep=` in the address is resolved
+    like any other (see Domain navigation). E2E specs must `pickContext()` or `openIn()` before
+    anything preparation-scoped -- nothing is chosen for them.
   - **No fabricated figures.** The Interview hub holds each source as read-or-null and shows
     "… unavailable" on failure (it used to show "10 Tradeoff Reviews" whenever that list failed).
     No `?? 85` / `?? 80` / `?? 60` / `?? 75` stand-ins for a missing exam profile anywhere: say
