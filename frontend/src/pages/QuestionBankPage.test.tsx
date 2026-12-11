@@ -10,6 +10,23 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { QuestionBankPage } from './QuestionBankPage';
 import { QUESTIONS_IMPORTED } from '../context/importLauncherContext';
 import { Question } from '../types/question';
+import { withActive } from '../test/activeContext';
+import { CCDAK, DATABRICKS, KAFKA, NAV_DOMAINS, NAV_PREPARATIONS } from '../test/navFixtures';
+import { UNASSIGNED_CAPABILITIES } from '../services/capabilities';
+
+// Off by default: the page then reads the provider's empty default, as before. A test that
+// needs a resolved preparation, or a resolver state, sets it.
+let mockPrep: Record<string, unknown> | null = null;
+vi.mock('../context/PreparationContext', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../context/PreparationContext')>();
+  return {
+    ...actual,
+    usePreparation: () => {
+      const real = actual.usePreparation();
+      return mockPrep ?? real;
+    },
+  };
+});
 
 const mockGetQuestions = vi.fn();
 const mockDeleteQuestion = vi.fn();
@@ -156,6 +173,17 @@ const Where: React.FC = () => {
   return <div data-testid="where">{location.pathname}{location.search}</div>;
 };
 
+const PSM = { id: 1, name: 'Professional Scrum Master I', slug: 'psm-i', kind: 'certification', question_count: 709 };
+
+/** Databricks chosen in the header, with the given resolver state and no preparation open. */
+const inDomain = (state: Record<string, unknown>) => ({
+  preparations: NAV_PREPARATIONS, domains: NAV_DOMAINS, selected: null, selectedId: null,
+  context: { kind: 'domain', id: 2 }, domain: DATABRICKS, scope: { kind: 'domain', id: 2 },
+  active: { ref: { kind: 'domain', id: 2 }, name: 'Databricks', kind: 'domain', content_packs: [], track: null, domain: DATABRICKS },
+  capabilities: UNASSIGNED_CAPABILITIES, elsewhere: null, openPreparation: vi.fn(), confirmElsewhere: vi.fn(),
+  ...state,
+});
+
 function renderPage(entry: string | { pathname: string; state: unknown } = '/question-bank') {
   return render(
     <MemoryRouter initialEntries={[entry]}>
@@ -167,6 +195,7 @@ function renderPage(entry: string | { pathname: string; state: unknown } = '/que
 }
 
 beforeEach(() => {
+  mockPrep = null;
   vi.clearAllMocks();
   mockGetQuestionBankSummary.mockResolvedValue({
     subject_id: null, questions: 1, attempted: 0, never_attempted: 1, answers: 0, correct_answers: 0,
@@ -468,13 +497,48 @@ describe('QuestionBankPage', () => {
     expect(await screen.findByText('Question 42 not found')).toBeInTheDocument();
   });
 
-  it('respects URL ?subject= query parameter over context selectedPreparation', async () => {
+  // Navigation design §5.5: the provider turns `?subject=` into `?prep=` and resolves it;
+  // the page reads only what the provider resolved.
+  it('takes its preparation from the resolver, not the address', async () => {
+    mockPrep = withActive({ preparations: [PSM], selected: PSM });
     mockGetQuestions.mockResolvedValue({ items: [], total: 0 });
     renderPage('/question-bank?subject=4');
 
     await waitFor(() => expect(mockGetQuestions).toHaveBeenCalledWith(
-      expect.objectContaining({ subject_id: 4 })
+      expect.objectContaining({ subject_id: 1 })
     ));
-    expect(mockGetQuestionBankSummary).toHaveBeenCalledWith(4);
+    expect(mockGetQuestions).not.toHaveBeenCalledWith(expect.objectContaining({ subject_id: 4 }));
+    expect(mockGetQuestionBankSummary).toHaveBeenCalledWith(1);
+  });
+
+  it('asks which preparation in a Domain with none open, and reads no questions', async () => {
+    mockPrep = inDomain({ prepState: 'none' });
+    renderPage('/question-bank');
+
+    expect(await screen.findByRole('heading', { name: 'Which preparation?' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Associate' })).toHaveAttribute('href', '/question-bank?prep=7');
+    expect(mockGetQuestions).not.toHaveBeenCalled();
+    expect(mockGetQuestionBankSummary).not.toHaveBeenCalled();
+    expect(mockGetQuestionFilters).not.toHaveBeenCalled();
+  });
+
+  it('shows the prompt for a preparation elsewhere, and reads no questions', async () => {
+    mockPrep = inDomain({
+      prepState: 'elsewhere', elsewhere: { prep: CCDAK, domain: KAFKA }, confirmElsewhere: vi.fn(),
+    });
+    renderPage('/question-bank?prep=4');
+
+    expect(await screen.findByText('This page is for CCDAK, in Apache Kafka.')).toBeInTheDocument();
+    expect(mockGetQuestions).not.toHaveBeenCalled();
+    expect(mockGetQuestionBankSummary).not.toHaveBeenCalled();
+  });
+
+  it('says an unknown preparation no longer exists, and reads no questions', async () => {
+    mockPrep = inDomain({ prepState: 'unknown' });
+    renderPage('/question-bank?prep=999');
+
+    expect(await screen.findByText('This preparation no longer exists.')).toBeInTheDocument();
+    expect(mockGetQuestions).not.toHaveBeenCalled();
+    expect(mockGetQuestionBankSummary).not.toHaveBeenCalled();
   });
 });

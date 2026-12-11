@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
-import { PreparationProvider, usePrepLink, usePreparation } from './PreparationContext';
+import { PreparationProvider, usePreparation } from './PreparationContext';
+import { usePrepLink } from './usePrepLink';
 import { PreparationPicker } from '../components/common/PreparationPicker';
 import { connection } from '../services/connection';
 

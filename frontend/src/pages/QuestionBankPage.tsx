@@ -14,6 +14,7 @@ import {
   autoRefineBatch, confirmImportBatch, bulkDeleteQuestions, getQuestionFilters, getQuestion, getQuestionBankSummary,
 } from '../services/api';
 import { usePreparation } from '../context/PreparationContext';
+import { PrepStateNotice, WhichPreparation } from '../components/common/PrepStateNotice';
 import { Question, QuestionBankSummary, QuestionOutcome, QuestionType } from '../types/question';
 import { QuestionEditorModal } from '../components/question_bank/QuestionEditorModal';
 import { ImportModal } from '../components/question_bank/ImportModal';
@@ -94,16 +95,19 @@ export const QuestionBankPage: React.FC = () => {
   // away for the jobs that genuinely span preparations: finding unowned questions
   // (the "General Prep" default carries none), checking what an import brought
   // in, and bulk clean-up.
-  const { preparations, selected: selectedPreparation } = usePreparation();
+  //
+  // The preparation is the one the provider resolved from the header and the address
+  // (navigation design §5.1) -- an old `?subject=` link included, which it rewrites to
+  // `?prep=`. This page reads no parameter of its own for it.
+  const { selected: selectedPreparation, prepState, context } = usePreparation();
   const [scope, setScope] = useState<'preparation' | 'all'>('preparation');
-  const urlSubjectParam = new URLSearchParams(location.search).get('subject');
-  const requestedSubjectId = urlSubjectParam ? Number(urlSubjectParam) : null;
-  const effectiveSubjectId = (requestedSubjectId && !Number.isNaN(requestedSubjectId))
-    ? requestedSubjectId
-    : selectedPreparation?.id;
-  const effectiveSubject = (requestedSubjectId && !Number.isNaN(requestedSubjectId))
-    ? (preparations.find((p) => p.id === requestedSubjectId) ?? selectedPreparation)
-    : selectedPreparation;
+  const effectiveSubjectId = selectedPreparation?.id;
+  const effectiveSubject = selectedPreparation;
+  // Nothing to show here until the learner answers: the address names a preparation this
+  // header can't show, or a Domain is chosen with none open. Nothing is read meanwhile --
+  // with no preparation the reads would be every bank's.
+  const blocked = prepState === 'elsewhere' || prepState === 'unknown'
+    || (context?.kind === 'domain' && !selectedPreparation);
   const scopedSubjectId =
     scope === 'preparation' && effectiveSubjectId ? effectiveSubjectId : undefined;
   const [reviewedFilter, setReviewedFilter] = useState<'' | 'true' | 'false'>('');
@@ -142,6 +146,7 @@ export const QuestionBankPage: React.FC = () => {
   // The values offered follow the scope being shown. From every bank, a PSM I
   // view listed Databricks domains, and choosing one emptied the table.
   useEffect(() => {
+    if (blocked) return undefined;
     let cancelled = false;
     getQuestionFilters(scopedSubjectId)
       .then((filters) => {
@@ -160,7 +165,7 @@ export const QuestionBankPage: React.FC = () => {
       })
       .catch(console.error);
     return () => { cancelled = true; };
-  }, [scopedSubjectId]);
+  }, [scopedSubjectId, blocked]);
 
   // Reset to first page whenever a filter changes
   useEffect(() => {
@@ -177,14 +182,16 @@ export const QuestionBankPage: React.FC = () => {
   const questionsRequest = useRef(0);
 
   const fetchSummary = useCallback(() => {
+    if (blocked) return;
     const request = ++summaryRequest.current;
     // Supporting figures: a summary that cannot be read costs its panels, not the table.
     getQuestionBankSummary(scopedSubjectId)
       .then((next) => { if (request === summaryRequest.current) setSummary(next); })
       .catch(() => { if (request === summaryRequest.current) setSummary(null); });
-  }, [scopedSubjectId]);
+  }, [scopedSubjectId, blocked]);
 
   const fetchQuestions = useCallback(async () => {
+    if (blocked) return;
     const request = ++questionsRequest.current;
     const latest = () => request === questionsRequest.current;
     setLoading(true);
@@ -213,7 +220,7 @@ export const QuestionBankPage: React.FC = () => {
     } finally {
       if (latest()) setLoading(false);
     }
-  }, [debouncedKeyword, domain, difficulty, questionType, outcome, certification, reviewedFilter, scopedSubjectId, page, rowsPerPage]);
+  }, [debouncedKeyword, domain, difficulty, questionType, outcome, certification, reviewedFilter, scopedSubjectId, page, rowsPerPage, blocked]);
 
   const refresh = useCallback(() => {
     void fetchQuestions();
@@ -401,7 +408,7 @@ export const QuestionBankPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const linkedQuestion = Number(searchParams.get('question'));
   useEffect(() => {
-    if (!Number.isInteger(linkedQuestion) || linkedQuestion <= 0) return;
+    if (blocked || !Number.isInteger(linkedQuestion) || linkedQuestion <= 0) return;
     let cancelled = false;
     getQuestion(linkedQuestion)
       .then((q) => { if (!cancelled) openDetail(q); })
@@ -409,7 +416,7 @@ export const QuestionBankPage: React.FC = () => {
         if (!cancelled) setActionError(apiErrorMessage(err, `Question ${linkedQuestion} could not be opened.`));
       });
     return () => { cancelled = true; };
-  }, [linkedQuestion]);
+  }, [linkedQuestion, blocked]);
 
   const closeDetail = () => {
     setDetailOpen(false);
@@ -429,6 +436,17 @@ export const QuestionBankPage: React.FC = () => {
   };
 
   const scopeName = scope === 'preparation' ? (effectiveSubject?.name ?? 'Selected preparation') : 'All questions';
+
+  if (blocked) {
+    return (
+      <Box>
+        <PageHead eyebrow="Question Bank" title="Question Bank" />
+        {prepState === 'elsewhere' || prepState === 'unknown'
+          ? <PrepStateNotice />
+          : <WhichPreparation navKey="bank" path="/question-bank" />}
+      </Box>
+    );
+  }
 
   return (
     <Box>

@@ -127,19 +127,6 @@ const PreparationContext = createContext<PreparationContextValue>({
 
 export const usePreparation = () => useContext(PreparationContext);
 
-/**
- * Builds links that keep the active preparation (navigation design §5.3): inside a Domain
- * with a preparation open, `to` with `?prep`; otherwise `to` as it is, so a standalone
- * preparation's addresses don't change.
- */
-export function usePrepLink(): (to: string) => string {
-  const { context, selectedId } = usePreparation();
-  return useCallback(
-    (to: string) => (context?.kind === 'domain' && selectedId !== null ? withPrep(to, selectedId) : to),
-    [context, selectedId],
-  );
-}
-
 /** Spike: the one page whose own `?subject=` read moved into the resolver (§5.5). */
 const SUBJECT_COMPAT_PATHS = ['/question-bank'];
 

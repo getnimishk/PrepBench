@@ -19,6 +19,8 @@ import {
 import type { EvidenceResponse } from '../types/portfolio';
 import { DailyGoals } from '../components/home/DailyGoals';
 import { usePreparation } from '../context/PreparationContext';
+import { usePrepLink } from '../context/usePrepLink';
+import { PrepStateNotice } from '../components/common/PrepStateNotice';
 import {
   Blocker, DailyGoals as DailyGoalsData,
   FocusTopic, HomeSummary, OtherPreparation, Readiness, Resumable, Subject, READINESS_LABELS,
@@ -669,11 +671,14 @@ export const HomePage: React.FC = () => {
     selectedId: ctxSelectedId,
     capabilities: ctxCapabilities,
     select,
-    selectContext,
     domain: ctxDomain,
     loading: ctxLoading,
     provided,
+    prepState,
+    openPreparation,
   } = usePreparation();
+  // Links that keep the open preparation in the address (navigation design §5.3).
+  const prepLink = usePrepLink();
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [summary, setSummary] = useState<HomeSummary | null>(null);
   const [other, setOther] = useState<OtherPreparation[]>([]);
@@ -827,6 +832,17 @@ export const HomePage: React.FC = () => {
     );
   }
 
+  // The address names a preparation this header can't show (§5.2): only the prompt, never
+  // the header's own Home underneath it.
+  if (prepState === 'elsewhere' || prepState === 'unknown') {
+    return (
+      <Box>
+        <PageHead title="Home" />
+        <PrepStateNotice />
+      </Box>
+    );
+  }
+
   // A Domain chosen: its own Home (Domains spec §7), never a Track's and never "nothing chosen" --
   // with no preparations too, since its own roadmaps and guides don't need one.
   if (primary == null && ctxDomain) {
@@ -835,11 +851,8 @@ export const HomePage: React.FC = () => {
         domain={ctxDomain}
         tracks={subjects.filter((s) => s.learning_domain_id === ctxDomain.id && !s.is_archived)}
         capabilities={ctxCapabilities ?? UNASSIGNED_CAPABILITIES}
-        onOpenTrack={(id, path) => {
-          // The learner's own click makes the preparation the context, so the screen opened is its own.
-          if (selectContext) selectContext({ kind: 'track', id }); else select(id);
-          if (path) navigate(path);
-        }}
+        // Opens the preparation's page by its address; the header stays the Domain (§5.1).
+        onOpenTrack={(id, path) => (path ? openPreparation(id, path) : openPreparation(id))}
       />
     );
   }
@@ -1187,7 +1200,7 @@ export const HomePage: React.FC = () => {
                   detail={`All ${primary.question_count} real questions with option breakdowns and explanations`}
                   middle={<Pill tone="accent">{primary.question_count} Qs</Pill>}
                   action={
-                    <Button size="small" variant="contained" component={RouterLink} to="/question-bank">
+                    <Button size="small" variant="contained" component={RouterLink} to={prepLink('/question-bank')}>
                       Open Bank
                     </Button>
                   }
@@ -1340,7 +1353,7 @@ export const HomePage: React.FC = () => {
             </Typography>
             <Stack direction="row" spacing={1.5} sx={{ mt: (t) => t.typography.pxToRem(16), justifyContent: 'center' }}>
               {isCertification && (
-                <Button variant="contained" component={RouterLink} to="/question-bank">
+                <Button variant="contained" component={RouterLink} to={prepLink('/question-bank')}>
                   Open Question Bank
                 </Button>
               )}

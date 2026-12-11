@@ -470,8 +470,9 @@ describe('Phase 3 — Unified Home & Certification Readiness Integration', () =>
   it('gives a chosen Domain its own Home, never the unassigned view or a Track’s (Domains spec §7)', async () => {
     const ctx = mockContext as MockPrepContext & Record<string, unknown>;
     const selectContext = vi.fn();
+    const openPreparation = vi.fn();
     Object.assign(ctx, {
-      selectedId: null, selected: null, capabilities: UNASSIGNED_CAPABILITIES, selectContext,
+      selectedId: null, selected: null, capabilities: UNASSIGNED_CAPABILITIES, selectContext, openPreparation,
       domain: {
         id: 3, name: 'Azure Data Engineering', description: null, display_order: 0, created_at: '2026-12-01T00:00:00',
         deleted_at: null, tracks: [], pack_count: 0, roadmap_count: 0, content_packs: [], saved_answer_count: 0,
@@ -491,18 +492,22 @@ describe('Phase 3 — Unified Home & Certification Readiness Integration', () =>
       expect(mockGetEvidence).not.toHaveBeenCalled();
 
       fireEvent.click(within(tracks).getByRole('button', { name: 'Open Azure Data Factory' }));
-      expect(selectContext).toHaveBeenCalledWith({ kind: 'track', id: 6 });
+      // Navigation design §5.1: opening goes through openPreparation, which never changes the header.
+      expect(openPreparation).toHaveBeenCalledWith(6);
+      expect(selectContext).not.toHaveBeenCalled();
     } finally {
       delete ctx.domain;
       delete ctx.selectContext;
+      delete ctx.openPreparation;
     }
   });
 
   it('opens a Domain certification’s mock exam as that certification, never as the Domain', async () => {
     const ctx = mockContext as MockPrepContext & Record<string, unknown>;
     const selectContext = vi.fn();
+    const openPreparation = vi.fn();
     Object.assign(ctx, {
-      selectedId: null, selected: null, capabilities: UNASSIGNED_CAPABILITIES, selectContext,
+      selectedId: null, selected: null, capabilities: UNASSIGNED_CAPABILITIES, selectContext, openPreparation,
       domain: {
         id: 4, name: 'Agile', description: null, display_order: 0, created_at: '2026-12-10T00:00:00',
         deleted_at: null, tracks: [], pack_count: 0, roadmap_count: 0, content_packs: [], saved_answer_count: 0,
@@ -514,11 +519,54 @@ describe('Phase 3 — Unified Home & Certification Readiness Integration', () =>
       const card = await screen.findByRole('article', { name: 'Professional Scrum Master I' });
       expect(within(card).getByText('709 questions · 7 mocks sat')).toBeInTheDocument();
       fireEvent.click(within(card).getByRole('button', { name: 'Mock exam, opens Professional Scrum Master I' }));
-      expect(selectContext).toHaveBeenCalledWith({ kind: 'track', id: 1 });
-      expect(await screen.findByText('Exam Setup')).toBeInTheDocument();
+      // The page opens for the certification by its address (?prep), never by switching the header.
+      expect(openPreparation).toHaveBeenCalledWith(1, '/exam-setup');
+      expect(selectContext).not.toHaveBeenCalled();
     } finally {
       delete ctx.domain;
       delete ctx.selectContext;
+      delete ctx.openPreparation;
+    }
+  });
+
+  it('Preparation Home links the question bank with its preparation (navigation design §5.3)', async () => {
+    const ctx = mockContext as MockPrepContext & Record<string, unknown>;
+    Object.assign(ctx, {
+      selectedId: 1, selected: PSM1_SUBJECT, capabilities: getSubjectCapabilities(1), prepState: 'ok',
+      context: { kind: 'domain', id: 4 },
+    });
+    try {
+      renderHomePage();
+      expect(await screen.findByRole('heading', { name: 'Almost there' })).toBeInTheDocument();
+      const bankLinks = screen.getAllByRole('link', { name: /Open Bank|Open Question Bank/ });
+      expect(bankLinks.length).toBeGreaterThan(0);
+      for (const link of bankLinks) expect(link).toHaveAttribute('href', '/question-bank?prep=1');
+    } finally {
+      delete ctx.context;
+      delete ctx.prepState;
+    }
+  });
+
+  it('Home shows only the prompt when the address names a preparation elsewhere', async () => {
+    const ctx = mockContext as MockPrepContext & Record<string, unknown>;
+    const domain = {
+      id: 4, name: 'Agile', description: null, display_order: 0, created_at: '2026-12-10T00:00:00',
+      deleted_at: null, tracks: [], pack_count: 0, roadmap_count: 0, content_packs: [], saved_answer_count: 0,
+    };
+    Object.assign(ctx, {
+      selectedId: null, selected: null, capabilities: UNASSIGNED_CAPABILITIES, domain: { ...domain, id: 3, name: 'Azure' },
+      prepState: 'elsewhere', elsewhere: { prep: PSM1_SUBJECT, domain }, confirmElsewhere: vi.fn(),
+    });
+    try {
+      renderHomePage();
+      expect(await screen.findByText('This page is for Professional Scrum Master I, in Agile.')).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'Azure', level: 1 })).toBeNull();
+      expect(screen.queryByRole('heading', { name: 'Choose Your Focus Area' })).toBeNull();
+    } finally {
+      delete ctx.domain;
+      delete ctx.prepState;
+      delete ctx.elsewhere;
+      delete ctx.confirmElsewhere;
     }
   });
 
