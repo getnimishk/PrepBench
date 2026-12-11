@@ -3,7 +3,7 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import { expect, test } from './fixtures';
-import { pickPreparation, tag } from './helpers';
+import { openIn, tag } from './helpers';
 import { dbRow } from './db';
 
 /**
@@ -66,8 +66,8 @@ test('screens stay usable with a large bank, a large roadmap and many areas', as
   const header = 'text,question_type,difficulty,domain,topic,certification,explanation,option_1,option_1_correct,option_2,option_2_correct';
   const rows = Array.from({ length: 2000 }, (_, i) =>
     `"Large bank ${t} question ${i}: which of these holds in area ${i % 20}?",single_choice,medium,Area ${i % 20},Topic ${i % 60},${certification},"Explanation ${i}.",Right,true,Wrong,false`);
-  await page.goto('/question-bank');
-  await pickPreparation(page, name);
+  await page.goto('/');
+  await openIn(page, name, '/question-bank');
   await page.getByRole('main').getByRole('button', { name: 'Import', exact: true }).click();
   await timed('import: 2,000 rows checked', async () => {
     await page.locator('input[type="file"]').setInputFiles({

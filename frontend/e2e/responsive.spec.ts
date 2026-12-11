@@ -5,7 +5,7 @@
 import { type Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import {
-  completedMockWithMisses, createCertification, createDomain, createRole, createSheetRoadmap, createTombstonedDomain, pickPreparation, trackApi,
+  completedMockWithMisses, createCertification, createDomain, createRole, createSheetRoadmap, createTombstonedDomain, pickContext, trackApi,
   waitForApiIdle, waitForTransitionsToSettle,
   DOMAIN_ROUTES, seedDomainContext,
 } from './helpers';
@@ -144,7 +144,7 @@ flowchart LR
       const phone390 = VIEWPORTS.find((v) => v.width === 390)!;
       await page.setViewportSize({ width: widest.width, height: widest.height });
       await page.goto('/');
-      await pickPreparation(page, prep.name);
+      await pickContext(page, prep.name);
 
       const sheets = await createSheetRoadmap(request, prep.id, 'Responsive');
       const routes = part(ROUTES(prep.id, role.id, roadmap.id, topic.id, sheets), index);
@@ -194,7 +194,7 @@ flowchart LR
     const phone390 = VIEWPORTS.find((v) => v.width === 390)!;
     await page.setViewportSize({ width: widest.width, height: widest.height });
     await page.goto('/');
-    await pickPreparation(page, domain.name);
+    await pickContext(page, domain.name);
     const problems: string[] = [];
     for (const route of DOMAIN_ROUTES(domain)) {
       await page.setViewportSize({ width: widest.width, height: widest.height });

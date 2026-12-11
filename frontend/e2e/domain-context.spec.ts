@@ -4,7 +4,7 @@
 
 import { type APIRequestContext } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { createDomain, pickPreparation, tag } from './helpers';
+import { createDomain, pickContext, tag } from './helpers';
 
 /**
  * A Domain as a learning context of its own (Domains spec §6.9, §7, phase D part 2),
@@ -65,7 +65,7 @@ test('2: completing a topic in Azure leaves ADF unchanged', async ({ page, reque
   await linkAndStart(request, roadmapId, { subject_id: adf.id });
 
   await page.goto('/');
-  await pickPreparation(page, azure.name);
+  await pickContext(page, azure.name);
   await expect(page.getByRole('heading', { name: azure.name, level: 1 })).toBeVisible();
   await demonstrateOnScreen(page, roadmapId, topicId);
 
@@ -83,7 +83,7 @@ test('2: completing a topic in Azure leaves ADF unchanged', async ({ page, reque
 test('14: Start here gives a preparation new progress of its own', async ({ page, request }) => {
   const { azure, adf, roadmapId, domainEnrolment, topicId } = await azureWithAdf(request);
   await page.goto('/');
-  await pickPreparation(page, azure.name);
+  await pickContext(page, azure.name);
   await demonstrateOnScreen(page, roadmapId, topicId);
 
   // ADF is given the roadmap, not started.
@@ -103,7 +103,7 @@ test('14: Start here gives a preparation new progress of its own', async ({ page
 test('5: deleting a roadmap with work offers retirement, and retiring keeps the work', async ({ page, request }) => {
   const { azure, roadmapId, title, topicId } = await azureWithAdf(request);
   await page.goto('/');
-  await pickPreparation(page, azure.name);
+  await pickContext(page, azure.name);
   await demonstrateOnScreen(page, roadmapId, topicId);
 
   await page.goto('/roadmaps');
@@ -129,7 +129,7 @@ test('a Domain has its own Home, and its scenario work and Say-it answers are it
   const azure = await createDomain(request, 'Azure', [adf.id], 'adf');
 
   await page.goto('/');
-  await pickPreparation(page, azure.name);
+  await pickContext(page, azure.name);
   await expect(page.getByRole('heading', { name: azure.name, level: 1 })).toBeVisible();
   const tracks = page.getByRole('region', { name: 'Each as itself' });
   await expect(tracks.getByRole('heading', { name: adf.name, level: 3 })).toBeVisible();

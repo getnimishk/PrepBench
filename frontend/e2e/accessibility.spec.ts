@@ -6,7 +6,7 @@ import { type APIRequestContext, type Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import AxeBuilder from '@axe-core/playwright';
 import {
-  completedMockWithMisses, createCertification, createDomain, createRole, createSheetRoadmap, createTombstonedDomain, pickPreparation, trackApi,
+  completedMockWithMisses, createCertification, createDomain, createRole, createSheetRoadmap, createTombstonedDomain, pickContext, trackApi,
   waitForApiIdle, waitForTransitionsToSettle,
   DOMAIN_ROUTES, seedDomainContext,
 } from './helpers';
@@ -157,7 +157,7 @@ test.describe('every screen passes an automated accessibility check in both them
       await request.put('/api/v1/settings', { data: { theme: 'light' } });
       try {
         await page.goto('/');
-        await pickPreparation(page, prep.name);
+        await pickContext(page, prep.name);
         await expect(page.getByRole('banner').getByRole('link', { name: 'Profile: Ada Lovelace' })).toHaveText('AL');
 
         const routes = part(allRoutes({ prepId: prep.id, roadmapId, roleId, topicId, examId, promptId, sheets }), index);
@@ -217,7 +217,7 @@ test('a Domain’s screens pass the accessibility check in both themes', async (
   await request.put('/api/v1/settings', { data: { theme: 'light' } });
   try {
     await page.goto('/');
-    await pickPreparation(page, domain.name);
+    await pickContext(page, domain.name);
     await auditBothThemes(page, DOMAIN_ROUTES(domain));
   } finally {
     await request.put('/api/v1/settings', { data: { theme: 'light' } });

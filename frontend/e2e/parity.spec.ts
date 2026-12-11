@@ -3,7 +3,7 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import { expect, test } from './fixtures';
-import { completedMockWithMisses, createCertification, createQuestion, pickPreparation, tag } from './helpers';
+import { completedMockWithMisses, createCertification, createQuestion, pickContext, openIn, tag } from './helpers';
 import { dbRow, dbRows } from './db';
 
 /**
@@ -15,9 +15,7 @@ import { dbRow, dbRows } from './db';
 test('the header says where you are and reaches search, import and the profile from anywhere', async ({ page, request }) => {
   const prep = await createCertification(request, 'Header');
   await page.goto('/');
-  await pickPreparation(page, prep.name);
-
-  await page.goto('/roadmaps');
+  await openIn(page, prep.name, '/roadmaps');
   // The header's own controls: the roadmap list has an import of its own.
   const header = page.getByRole('banner');
   await expect(header.getByTestId('header-context')).toHaveText(`Roadmaps · ${prep.name}`);
@@ -47,7 +45,7 @@ test("the rail has the prototype's fourteen destinations, the four Learning Lab 
   expect(counts.unreviewed).toBe(3);
 
   await page.goto('/');
-  await pickPreparation(page, prep.name);
+  await pickContext(page, prep.name);
   const nav = page.getByRole('navigation', { name: 'Main' });
   // 14 prototype destinations + 4 Learning Lab entries (All Sandboxes, Agile Metrics, Scenarios, Lakehouse Lab)
   // + Workspace and Evidence (Phase 6) = 20.
@@ -105,7 +103,7 @@ test('search finds questions, roadmap topics and guide sections in the picked pr
   expect(section.status(), await section.text()).toBe(201);
 
   await page.goto('/');
-  await pickPreparation(page, mine.name);
+  await pickContext(page, mine.name);
   // The header's link: Home also lists this preparation, whose name starts "Search".
   await page.getByRole('banner').getByRole('link', { name: 'Search', exact: true }).click();
   await page.getByRole('searchbox', { name: 'Search' }).fill(token);
@@ -180,8 +178,7 @@ test('the plan editor reshapes a roadmap without deleting a topic or changing it
 
   // The dates are the preparation's own (its enrolment), so the editor is opened with it picked.
   await page.goto('/');
-  await pickPreparation(page, prep.name);
-  await page.goto(`/roadmaps/${roadmap.id}`);
+  await openIn(page, prep.name, `/roadmaps/${roadmap.id}`);
   await page.getByRole('link', { name: 'Edit plan' }).click();
   await expect(page.getByRole('heading', { name: 'Edit plan', level: 1 })).toBeVisible();
 

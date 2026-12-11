@@ -42,6 +42,8 @@ interface SidebarContext {
   selectedId: number | null;
   capabilities: SubjectCapabilityProfile | undefined;
   prepLink: (to: string) => string;
+  /** The preparation the address names (`?prep=`), read as it is: kept while it is being checked. */
+  addressPrep: number | null;
 }
 
 /**
@@ -56,7 +58,10 @@ interface SidebarContext {
 function sidebarTarget(item: NavEntry, ctx: SidebarContext): { to: string } | { disabledReason: string } {
   const { selected, selectedId, capabilities } = ctx;
   if (ctx.prepState === 'resolving') {
-    return item.key === 'home' || item.key === 'settings' ? { to: item.path } : { disabledReason: `${item.label} (Loading)` };
+    if (item.key === 'home') return { to: item.path };
+    // Settings stays open, and keeps whatever preparation the address names until it is checked.
+    if (item.key === 'settings') return { to: ctx.addressPrep !== null ? withPrep(item.path, ctx.addressPrep) : item.path };
+    return { disabledReason: `${item.label} (Loading)` };
   }
   const inDomain = ctx.context?.kind === 'domain';
   const subjectName = selected?.name ?? (selectedId ? `Subject ${selectedId}` : 'current subject');
@@ -142,6 +147,8 @@ export const Sidebar: React.FC = () => {
   } = usePreparation();
   const prepLink = usePrepLink();
   const resolving = prepState === 'resolving';
+  const prepParam = new URLSearchParams(location.search).get('prep');
+  const addressPrep = prepParam !== null && /^\d+$/.test(prepParam) ? Number(prepParam) : null;
   // A Domain is the header's choice, whether or not one of its preparations is open.
   const inDomain = context?.kind === 'domain' || active?.kind === 'domain';
   const review = useReviewWaiting();
@@ -154,7 +161,7 @@ export const Sidebar: React.FC = () => {
     const Icon = item.icon;
     const active = section.key === item.key;
     const target = sidebarTarget(item, {
-      prepState, context, domain, preparations, selected, selectedId, capabilities, prepLink,
+      prepState, context, domain, preparations, selected, selectedId, capabilities, prepLink, addressPrep,
     });
 
     // The count sits on the Review Queue entry only, and only when there is

@@ -3,7 +3,7 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import { expect, test } from './fixtures';
-import { completedMockWithMisses, createCertification, createQuestion, pickPreparation, tag, type CreatedPreparation, trackApi, waitForApiIdle } from './helpers';
+import { completedMockWithMisses, createCertification, createQuestion, pickContext, openIn, tag, type CreatedPreparation, trackApi, waitForApiIdle } from './helpers';
 import { dbRow, dbRows } from './db';
 
 /**
@@ -27,19 +27,18 @@ test('switching preparation changes what the Question Bank shows, and switching 
   await createQuestion(request, alpha, alphaQuestion);
   await createQuestion(request, beta, betaQuestion);
 
-  await page.goto('/question-bank');
-
-  await pickPreparation(page, alpha.name);
+  await page.goto('/');
+  await openIn(page, alpha.name, '/question-bank');
   await expect(page.getByText(alphaQuestion)).toBeVisible();
   await expect(page.getByText(betaQuestion)).toHaveCount(0);
 
-  await pickPreparation(page, beta.name);
+  await openIn(page, beta.name, '/question-bank');
   await expect(page.getByText(betaQuestion)).toBeVisible();
   await expect(page.getByText(alphaQuestion)).toHaveCount(0);
 
   // Back to the first: its state must be intact, not merely re-fetched into
   // something that happens to look similar.
-  await pickPreparation(page, alpha.name);
+  await openIn(page, alpha.name, '/question-bank');
   await expect(page.getByText(alphaQuestion)).toBeVisible();
   await expect(page.getByText(betaQuestion)).toHaveCount(0);
 });
@@ -54,8 +53,8 @@ test('"All questions" is the one deliberate way to see across preparations', asy
   await createQuestion(request, alpha, mine);
   await createQuestion(request, beta, theirs);
 
-  await page.goto('/question-bank');
-  await pickPreparation(page, alpha.name);
+  await page.goto('/');
+  await openIn(page, alpha.name, '/question-bank');
   await expect(page.getByText(theirs)).toHaveCount(0);
 
   await page.getByLabel('Showing').click();
@@ -69,7 +68,7 @@ test('the chosen preparation survives a hard reload', async ({ page, request }) 
   const prep = await createCertification(request, 'Persist');
 
   await page.goto('/');
-  await pickPreparation(page, prep.name);
+  await pickContext(page, prep.name);
 
   await page.reload();
 
@@ -81,7 +80,7 @@ test('Home describes the picked preparation rather than guessing one', async ({ 
   const prep = await createCertification(request, 'Homebound');
 
   await page.goto('/');
-  await pickPreparation(page, prep.name);
+  await pickContext(page, prep.name);
 
   // Home's eyebrow names the preparation it is describing. Before this phase it
   // named whichever preparation had the most mocks, whatever the picker said.
@@ -169,7 +168,7 @@ test('three preparations keep their own evidence on every screen, and the first 
     const isSkill = p.id === skill.id;
 
     await page.goto('/');
-    await pickPreparation(page, p.name);
+    await pickContext(page, p.name);
     // Recommendations: Home's goal is this preparation's own review, or none for a skill.
     if (!isSkill) await expect(page.getByText(`questions to review today · ${p.name}`)).toBeVisible();
     await waitForApiIdle(page);

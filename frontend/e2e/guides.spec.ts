@@ -3,7 +3,7 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import { expect, test } from './fixtures';
-import { createCertification, createSkillWithPack, pickPreparation } from './helpers';
+import { createCertification, createSkillWithPack, openIn } from './helpers';
 
 /**
  * Built-in guides in the Study Library (skills-and-content-packs-plan.md Phase 2).
@@ -17,8 +17,7 @@ test('a preparation with the ADF pack lists its guide in the Study Library, and 
   const prep = await createSkillWithPack(request, 'Guides ADF', 'adf');
 
   await page.goto('/');
-  await pickPreparation(page, prep.name);
-  await page.goto('/learn');
+  await openIn(page, prep.name, '/learn');
 
   const guidePanel = page.getByRole('region', { name: 'Azure Data Factory' });
   await expect(guidePanel.getByText('23 chapters')).toBeVisible();
@@ -48,8 +47,7 @@ test('a guide chapter shows the latest version and says so, for a preparation th
   const prep = await createCertification(request, 'Guides Unattached');
 
   await page.goto('/');
-  await pickPreparation(page, prep.name);
-  await page.goto('/learn/guides/adf/what-it-is');
+  await openIn(page, prep.name, '/learn/guides/adf/what-it-is');
 
   await expect(page.getByText(`Not attached to ${prep.name}`, { exact: false })).toBeVisible();
   await expect(page.getByRole('heading', { name: /1 · Introduction to Azure Data Factory/ })).toBeVisible();
@@ -65,8 +63,7 @@ test('a chapter is marked read in the version read, a newer version is previewed
   expect(pinned.status(), await pinned.text()).toBe(201);
 
   await page.goto('/');
-  await pickPreparation(page, name);
-  await page.goto('/learn/guides/adf/what-it-is');
+  await openIn(page, name, '/learn/guides/adf/what-it-is');
   await expect(page.getByText('Version: v2')).toBeVisible();
   await page.getByRole('button', { name: 'Mark read here' }).click();
   await expect(page.getByText('Read here', { exact: true })).toBeVisible();

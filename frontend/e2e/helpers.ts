@@ -263,12 +263,25 @@ export async function createQuestion(
   return body.id;
 }
 
-/** Choose a preparation from the header picker, the way a person would. */
-export async function pickPreparation(page: Page, name: string): Promise<void> {
+/**
+ * Pick where you work in the header -- a Domain or a standalone preparation -- the way a person
+ * would. The pick opens its Home (navigation design §5.2), so this checks the landing too.
+ */
+export async function pickContext(page: Page, name: string): Promise<void> {
   await page.getByRole('button', { name: /^Working in:/ }).click();
   await page.getByRole('menuitem', { name: new RegExp(escapeRegExp(name)) }).click();
   await expect(page.getByRole('button', { name: `Working in: ${name}. Change where you work` }))
     .toBeVisible();
+  await expect(page).toHaveURL(/\/$/);
+}
+
+/**
+ * Pick where you work in the header (which opens its Home, as for a person), then open `path`.
+ * The destination is the test's own; nothing is carried over from the page before.
+ */
+export async function openIn(page: Page, name: string, path: string): Promise<void> {
+  await pickContext(page, name);
+  await page.goto(path);
 }
 
 export function escapeRegExp(value: string): string {

@@ -4,7 +4,7 @@
 
 import { type APIRequestContext } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { createCertification, pickPreparation, tag } from './helpers';
+import { createCertification, openIn, tag } from './helpers';
 
 /**
  * A roadmap topic, learnt and demonstrated, in a real browser.
@@ -46,8 +46,7 @@ test('a topic is completed by demonstrating it, and the evidence is kept', async
   const answer = 'Ordering holds within a partition because it is an append-only log; offsets are positions in it.';
 
   await page.goto('/');
-  await pickPreparation(page, prep.name);
-  await page.goto(`/roadmaps/${roadmapId}/topics/${topicId}`);
+  await openIn(page, prep.name, `/roadmaps/${roadmapId}/topics/${topicId}`);
   await expect(page.getByRole('heading', { name: 'Topics, Partitions, Offsets', level: 1 })).toBeVisible();
   await expect(page.getByText('Explain partition ordering guarantees and how offsets work.')).toBeVisible();
 
@@ -89,8 +88,7 @@ test('the roadmap table will not complete a topic from the status menu', async (
   const { prep, roadmapId, enrolmentId, topicId } = await roadmapWithTopic(request);
 
   await page.goto('/');
-  await pickPreparation(page, prep.name);
-  await page.goto(`/roadmaps/${roadmapId}`);
+  await openIn(page, prep.name, `/roadmaps/${roadmapId}`);
   await page.getByLabel('Status for Topics, Partitions, Offsets').click();
   await expect(page.getByRole('option', { name: /demonstrate the topic to complete it/ })).toHaveAttribute('aria-disabled', 'true');
   await page.keyboard.press('Escape');

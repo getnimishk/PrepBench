@@ -3,7 +3,7 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import { expect, test } from './fixtures';
-import { completedMockWithMisses, createCertification, pickPreparation, tag } from './helpers';
+import { completedMockWithMisses, createCertification, openIn, tag } from './helpers';
 
 /**
  * Insights, against real answers: one preparation's areas and no other's, an
@@ -19,8 +19,8 @@ test("Insights shows the picked preparation's areas only, and opens one to what 
   await completedMockWithMisses(request, mine, 3, myArea);
   await completedMockWithMisses(request, theirs, 3, theirArea);
 
-  await page.goto('/analytics');
-  await pickPreparation(page, mine.name);
+  await page.goto('/');
+  await openIn(page, mine.name, '/analytics');
 
   const row = page.getByRole('link', { name: new RegExp(`^${myArea}: 0%`) }).last();
   await expect(row).toBeVisible();
@@ -64,12 +64,12 @@ test('picking another preparation on an area page goes back to Insights for that
   await completedMockWithMisses(request, one, 3, oneArea);
   await completedMockWithMisses(request, two, 3, twoArea);
 
-  await page.goto('/analytics');
-  await pickPreparation(page, one.name);
+  await page.goto('/');
+  await openIn(page, one.name, '/analytics');
   await page.getByRole('link', { name: new RegExp(`^${oneArea}: 0%`) }).last().click();
   await expect(page.getByRole('heading', { name: oneArea })).toBeVisible();
 
-  await pickPreparation(page, two.name);
+  await openIn(page, two.name, '/analytics');
 
   await expect(page).toHaveURL(/\/analytics$/);
   await expect(page.getByRole('link', { name: new RegExp(`^${twoArea}: 0%`) }).last()).toBeVisible();

@@ -3,7 +3,7 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import { expect, test } from './fixtures';
-import { completedMockWithMisses, createCertification, pickPreparation } from './helpers';
+import { completedMockWithMisses, createCertification, pickContext, openIn } from './helpers';
 
 /**
  * Home's two daily goals, against real data.
@@ -25,14 +25,14 @@ test('the certification goal counts real misses, for the picked preparation only
   expect(goals.certification.target).toBe(3);
 
   await page.goto('/');
-  await pickPreparation(page, withMisses.name);
+  await pickContext(page, withMisses.name);
 
   const certification = page.getByTestId('goal-certification');
   await expect(certification.getByText('0 / 3')).toBeVisible();
   await expect(certification.getByRole('button', { name: 'Start review' })).toBeVisible();
 
   // Another preparation's misses must not follow the picker across.
-  await pickPreparation(page, clean.name);
+  await pickContext(page, clean.name);
   await expect(certification.getByText(/That is the system working, not a missed day/)).toBeVisible();
   await expect(certification.getByText('0 / 0')).toBeVisible();
 });
@@ -43,7 +43,7 @@ test('the interview goal is always shown, and has no signal before anything is a
   // chooses one, as a learner does.
   const prep = await createCertification(request, 'Interview Goal');
   await page.goto('/');
-  await pickPreparation(page, prep.name);
+  await pickContext(page, prep.name);
 
   const interview = page.getByTestId('goal-interview');
   await expect(interview.getByText('Interview practice')).toBeVisible();
@@ -56,17 +56,17 @@ test('"Start review" opens the same preparation\'s mistakes the goal counted, an
   await completedMockWithMisses(request, withMisses, 3);
 
   await page.goto('/');
-  await pickPreparation(page, withMisses.name);
+  await pickContext(page, withMisses.name);
   await page.getByTestId('goal-certification').getByRole('button', { name: 'Start review' }).click();
 
   // The plan's isolation walk, on Review: observe, switch, check it changed,
   // switch back, check it is intact.
   await expect(page.getByText(/Review today · 1 of 3/)).toBeVisible();
 
-  await pickPreparation(page, clean.name);
+  await openIn(page, clean.name, '/review?start=1');
   await expect(page.getByText(/Nothing to review/)).toBeVisible();
   await expect(page.getByText(/Review today/)).toHaveCount(0);
 
-  await pickPreparation(page, withMisses.name);
+  await openIn(page, withMisses.name, '/review?start=1');
   await expect(page.getByText(/Review today · 1 of 3/)).toBeVisible();
 });

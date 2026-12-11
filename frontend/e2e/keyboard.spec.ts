@@ -3,7 +3,7 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import { expect, test } from './fixtures';
-import { createCertification, createQuestion, escapeRegExp, pickPreparation, tag, trackApi, waitForApiIdle } from './helpers';
+import { createCertification, createQuestion, escapeRegExp, openIn, tag, trackApi, waitForApiIdle } from './helpers';
 
 /**
  * The app without a mouse: skipping to the page, seeing where focus is, a
@@ -119,8 +119,8 @@ test('a roadmap, a design review and a question each open from their lists witho
   const prep = await createCertification(request, `Keyboard Bank ${tag()}`);
   const text = `Opened from the keyboard ${tag()}`;
   await createQuestion(request, prep, text);
-  await page.goto('/question-bank');
-  await pickPreparation(page, prep.name);
+  await page.goto('/');
+  await openIn(page, prep.name, '/question-bank');
   await waitForApiIdle(page);
   await page.getByRole('button', { name: new RegExp(escapeRegExp(text)) }).focus();
   await page.keyboard.press('Enter');

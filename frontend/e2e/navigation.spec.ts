@@ -4,7 +4,7 @@
 
 import { type Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { completedMockWithMisses, createCertification, createRole, createSheetRoadmap, pickPreparation, tag, trackApi, waitForApiIdle } from './helpers';
+import { completedMockWithMisses, createCertification, createRole, createSheetRoadmap, pickContext, tag, trackApi, waitForApiIdle } from './helpers';
 
 /**
  * The release gate's "no console errors" and "no dead navigation", checked the
@@ -104,7 +104,7 @@ test('every screen opens with no console errors, and no link on any of them lead
   ];
 
   await page.goto('/');
-  await pickPreparation(page, prep.name);
+  await pickContext(page, prep.name);
 
   // Every screen, and the links each one offers.
   const links = new Set<string>();

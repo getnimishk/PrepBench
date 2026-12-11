@@ -3,7 +3,7 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import { expect, test } from './fixtures';
-import { createCertification, pickPreparation, tag } from './helpers';
+import { createCertification, openIn, tag } from './helpers';
 
 /**
  * Adding, archiving and deleting a preparation through the screens, with the
@@ -74,8 +74,7 @@ test('delete refuses until the name is typed exactly, then really deletes', asyn
 
   // Work in it first, so deleting it has to move the picker off it.
   await page.goto('/');
-  await pickPreparation(page, prep.name);
-  await page.goto(`/preparations/${prep.id}/edit`);
+  await openIn(page, prep.name, `/preparations/${prep.id}/edit`);
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
 
   const confirm = page.getByRole('button', { name: 'Delete permanently' });

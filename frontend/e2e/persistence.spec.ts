@@ -3,7 +3,7 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import { expect, test } from './fixtures';
-import { createCertification, createQuestion, pickPreparation, tag } from './helpers';
+import { createCertification, createQuestion, openIn, tag } from './helpers';
 import { dbRow } from './db';
 
 /**
@@ -22,8 +22,8 @@ test('an edited question keeps its new wording and explanation after a reload', 
   const after = `After the edit ${t}: who is accountable for ordering the Product Backlog?`;
   const questionId = await createQuestion(request, prep, before);
 
-  await page.goto('/question-bank');
-  await pickPreparation(page, prep.name);
+  await page.goto('/');
+  await openIn(page, prep.name, '/question-bank');
   await page.getByRole('row').filter({ hasText: before }).getByRole('button', { name: 'Edit Question' }).click();
 
   const editor = page.getByRole('dialog');
@@ -68,8 +68,7 @@ test('topic progress set on the topic page is kept after a reload', async ({ pag
   })).json();
 
   await page.goto('/');
-  await pickPreparation(page, prep.name);
-  await page.goto(`/roadmaps/${roadmap.id}/topics/${topic.id}`);
+  await openIn(page, prep.name, `/roadmaps/${roadmap.id}/topics/${topic.id}`);
   await page.getByRole('button', { name: 'In progress', exact: true }).click();
   await expect(page.getByRole('button', { name: 'In progress', exact: true })).toBeDisabled();
 

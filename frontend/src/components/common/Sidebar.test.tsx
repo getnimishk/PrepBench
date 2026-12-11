@@ -288,6 +288,18 @@ describe('Sidebar in a Domain (navigation design, Phase 1)', () => {
     expect(getReviewCounts).not.toHaveBeenCalled();
   });
 
+  // Found by the browser walk: Settings stays a link while the address is checked, and a click
+  // then must not drop the preparation the address names.
+  it('while the address is being checked, Settings keeps the preparation the address names', () => {
+    Object.assign(preparation, {
+      selectedId: null, selected: null, loading: true, prepState: 'resolving', context: { kind: 'domain', id: 2 },
+      domain: null, domains: null, preparations: [], active: null, capabilities: RESOLVING_CAPABILITIES,
+    });
+    renderAt('/question-bank?prep=7');
+    expect(href('Settings')).toBe('/settings?prep=7');
+    expect(href('Home')).toBe('/');
+  });
+
   it('inside a Domain every link carries the open preparation, and Home goes to the Domain', () => {
     Object.assign(preparation, {
       selectedId: 7, selected: ASSOCIATE as unknown as Subject, prepState: 'ok', context: { kind: 'domain', id: 2 },
