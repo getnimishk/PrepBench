@@ -1,0 +1,86 @@
+// PrepBench - Copyright (c) 2026 Nimish Kanungo
+// Licensed under the PolyForm Noncommercial License 1.0.0 (see LICENSE).
+// Commercial use requires a separate licence from the copyright holder.
+
+import React from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+import { PreparationProvider, usePreparation } from '../../context/PreparationContext';
+import { PrepStateNotice, WhichPreparation } from './PrepStateNotice';
+import { CONTEXT_KEY, NAV_DOMAINS, NAV_PREPARATIONS } from '../../test/navFixtures';
+
+const mockGetSubjects = vi.fn();
+const mockGetDomains = vi.fn();
+vi.mock('../../services/api', () => ({
+  getSubjects: (...a: unknown[]) => mockGetSubjects(...a),
+  getLearningDomains: (...a: unknown[]) => mockGetDomains(...a),
+}));
+
+const Loaded: React.FC = () => <span data-testid="loading">{String(usePreparation().loading)}</span>;
+
+const renderAt = async (ui: React.ReactElement, path: string, stored: string | null) => {
+  if (stored) localStorage.setItem(CONTEXT_KEY, stored);
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <PreparationProvider>{ui}<Loaded /></PreparationProvider>
+    </MemoryRouter>,
+  );
+  await waitFor(() => expect(screen.getByTestId('loading')).toHaveTextContent('false'));
+};
+
+beforeEach(() => {
+  localStorage.clear();
+  mockGetSubjects.mockReset().mockResolvedValue(NAV_PREPARATIONS);
+  mockGetDomains.mockReset().mockResolvedValue(NAV_DOMAINS);
+});
+
+describe('PrepStateNotice (navigation design §5.2)', () => {
+  it('asks before opening a preparation in another Domain, and the click changes the header', async () => {
+    const user = userEvent.setup();
+    await renderAt(<PrepStateNotice />, '/?prep=7', 't:5');
+    expect(screen.getByText('This page is for Associate, in Databricks.')).toBeInTheDocument();
+    expect(localStorage.getItem(CONTEXT_KEY)).toBe('t:5');
+    await user.click(screen.getByRole('button', { name: 'Open it in Databricks' }));
+    expect(localStorage.getItem(CONTEXT_KEY)).toBe('d:2');
+  });
+
+  it('asks before opening a standalone preparation, in its own words', async () => {
+    await renderAt(<PrepStateNotice />, '/?prep=5', 'd:2');
+    expect(screen.getByText('This page is for Agentic AI, which you work on on its own.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Open Agentic AI' })).toBeInTheDocument();
+  });
+
+  it('says a preparation no longer exists and offers the header\'s Home', async () => {
+    await renderAt(<PrepStateNotice />, '/?prep=999', 'd:2');
+    expect(screen.getByText('This preparation no longer exists.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Go to Databricks Home' })).toHaveAttribute('href', '/');
+  });
+
+  it('with nothing chosen, offers to choose where to work, and picks nothing', async () => {
+    await renderAt(<PrepStateNotice />, '/?prep=999', null);
+    expect(screen.getByRole('link', { name: 'Choose where to work' })).toHaveAttribute('href', '/');
+    expect(localStorage.getItem(CONTEXT_KEY)).toBeNull();
+  });
+
+  it('renders nothing when the address resolved', async () => {
+    await renderAt(<PrepStateNotice />, '/?prep=7', 'd:2');
+    expect(screen.queryByText(/This page is for/)).not.toBeInTheDocument();
+  });
+});
+
+describe('WhichPreparation', () => {
+  it('lists the Domain\'s preparations that have the page, each linking with its prep', async () => {
+    await renderAt(<WhichPreparation navKey="bank" path="/question-bank" />, '/question-bank', 'd:2');
+    expect(screen.getByRole('heading', { name: 'Which preparation?' })).toBeInTheDocument();
+    const links = screen.getAllByRole('link');
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/question-bank?prep=7', '/question-bank?prep=8']);
+  });
+
+  it('says when no preparation in the Domain has the page', async () => {
+    mockGetSubjects.mockResolvedValue(NAV_PREPARATIONS.filter((p) => p.kind !== 'certification'));
+    await renderAt(<WhichPreparation navKey="bank" path="/question-bank" />, '/question-bank', 'd:2');
+    expect(screen.getByText('No preparation in Databricks has this page.')).toBeInTheDocument();
+  });
+});

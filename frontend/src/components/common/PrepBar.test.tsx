@@ -1,0 +1,111 @@
+// PrepBench - Copyright (c) 2026 Nimish Kanungo
+// Licensed under the PolyForm Noncommercial License 1.0.0 (see LICENSE).
+// Commercial use requires a separate licence from the copyright holder.
+
+import React from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, useLocation } from 'react-router-dom';
+import { PreparationProvider, usePreparation } from '../../context/PreparationContext';
+import { PrepBar } from './PrepBar';
+import { CONTEXT_KEY, NAV_DOMAINS, NAV_PREPARATIONS } from '../../test/navFixtures';
+
+const mockGetSubjects = vi.fn();
+const mockGetDomains = vi.fn();
+vi.mock('../../services/api', () => ({
+  getSubjects: (...a: unknown[]) => mockGetSubjects(...a),
+  getLearningDomains: (...a: unknown[]) => mockGetDomains(...a),
+}));
+
+const Probe: React.FC = () => {
+  const { loading } = usePreparation();
+  const location = useLocation();
+  return (
+    <>
+      <span data-testid="loading">{String(loading)}</span>
+      <span data-testid="address">{location.pathname + location.search}</span>
+    </>
+  );
+};
+
+const renderAt = async (path: string, stored: string | null) => {
+  if (stored) localStorage.setItem(CONTEXT_KEY, stored);
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <PreparationProvider><PrepBar /><Probe /></PreparationProvider>
+    </MemoryRouter>,
+  );
+  await waitFor(() => expect(screen.getByTestId('loading')).toHaveTextContent('false'));
+};
+
+beforeEach(() => {
+  localStorage.clear();
+  mockGetSubjects.mockReset().mockResolvedValue(NAV_PREPARATIONS);
+  mockGetDomains.mockReset().mockResolvedValue(NAV_DOMAINS);
+});
+
+describe('PrepBar: the breadcrumb and the preparation switcher (navigation design §5.7)', () => {
+  it('shows the Domain, the preparation and the page', async () => {
+    await renderAt('/question-bank?prep=7', 'd:2');
+    const bar = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    expect(within(bar).getByRole('link', { name: 'Databricks' })).toHaveAttribute('href', '/');
+    expect(within(bar).getByRole('button', { name: 'Switch preparation, current: Associate' })).toBeInTheDocument();
+    expect(within(bar).getByText('Question Bank')).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('is the Domain and the preparation on Preparation Home', async () => {
+    await renderAt('/?prep=7', 'd:2');
+    const bar = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    expect(within(bar).getByRole('link', { name: 'Databricks' })).toBeInTheDocument();
+    expect(within(bar).queryByText('Question Bank')).not.toBeInTheDocument();
+    expect(within(bar).getAllByRole('listitem')).toHaveLength(2);
+  });
+
+  it('switching keeps the page when the other preparation has it, and never the header', async () => {
+    const user = userEvent.setup();
+    await renderAt('/question-bank?prep=7', 'd:2');
+    await user.click(screen.getByRole('button', { name: 'Switch preparation, current: Associate' }));
+    await user.click(screen.getByRole('menuitem', { name: /Professional/ }));
+    expect(screen.getByTestId('address')).toHaveTextContent('/question-bank?prep=8');
+    expect(localStorage.getItem(CONTEXT_KEY)).toBe('d:2');
+  });
+
+  it('switching to a preparation without the page opens its Home', async () => {
+    const user = userEvent.setup();
+    await renderAt('/question-bank?prep=7', 'd:2');
+    await user.click(screen.getByRole('button', { name: 'Switch preparation, current: Associate' }));
+    await user.click(screen.getByRole('menuitem', { name: /Data Platform/ }));
+    expect(screen.getByTestId('address')).toHaveTextContent('/?prep=2');
+  });
+
+  it('lists only the Domain\'s live preparations', async () => {
+    const user = userEvent.setup();
+    await renderAt('/question-bank?prep=7', 'd:2');
+    await user.click(screen.getByRole('button', { name: 'Switch preparation, current: Associate' }));
+    const names = screen.getAllByRole('menuitem').map((item) => item.textContent);
+    expect(names).toEqual([
+      expect.stringContaining('Data Platform'),
+      expect.stringContaining('Associate'),
+      expect.stringContaining('Professional'),
+    ]);
+  });
+
+  it('is the preparation and the page for a standalone preparation, with no switcher', async () => {
+    await renderAt('/question-bank', 't:5');
+    const bar = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    expect(within(bar).getByText('Agentic AI')).toBeInTheDocument();
+    expect(within(bar).getByText('Question Bank')).toHaveAttribute('aria-current', 'page');
+    expect(within(bar).queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('renders nothing on a standalone preparation\'s Home', async () => {
+    await renderAt('/', 't:5');
+    expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).not.toBeInTheDocument();
+  });
+
+  it('renders nothing in a Domain with no preparation open', async () => {
+    await renderAt('/', 'd:2');
+    expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).not.toBeInTheDocument();
+  });
+});

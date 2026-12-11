@@ -10,6 +10,7 @@ import { CustomThemeProvider } from './context/ThemeContext';
 import { PreparationProvider } from './context/PreparationContext';
 import { ImportLauncherProvider } from './context/ImportLauncher';
 import { Navbar } from './components/common/Navbar';
+import { PrepBar } from './components/common/PrepBar';
 import { ConnectionBanner } from './components/common/ConnectionBanner';
 import { Sidebar } from './components/common/Sidebar';
 import { NARROW_QUERY } from './theme/tokens';
@@ -137,6 +138,7 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
       <Sidebar />
       <Box sx={{ flexGrow: 1, minWidth: 0, display: 'flex', flexDirection: 'column', overflowX: 'hidden' }}>
         <Navbar />
+        <PrepBar />
         <ConnectionBanner />
         <Box
           component="main"
