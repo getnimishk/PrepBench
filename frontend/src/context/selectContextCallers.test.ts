@@ -29,8 +29,8 @@ describe('who may change the header', () => {
       .map((file) => relative(SRC, file).split(sep).join('/'))
       .sort();
     expect(callers).toEqual([
+      'components/common/FocusAreaList.tsx',
       'components/common/PreparationPicker.tsx',
-      'pages/HomePage.tsx',
     ]);
   });
 });

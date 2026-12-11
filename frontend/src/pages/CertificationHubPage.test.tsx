@@ -274,7 +274,9 @@ describe('CertificationHubPage — Phase 4 Certification Integration', () => {
     ).toHaveAttribute('href', '/certification?subject=psm-i');
   });
 
-  it('renders unassigned scoping guard when selectedId is null without silently defaulting to PSM I', async () => {
+  // Phase 1: PrepGate offers the focus areas before this page mounts with nothing open, so the
+  // hub has no track picker of its own and never defaults to PSM I.
+  it('with no preparation it neither defaults to PSM I nor offers a picker of its own', async () => {
     mockPreparation.mockReturnValue({
       selectedId: null,
       selected: null,
@@ -283,18 +285,9 @@ describe('CertificationHubPage — Phase 4 Certification Integration', () => {
 
     renderCertHub();
 
-    expect(await screen.findByText('Select a Certification')).toBeInTheDocument();
-    expect(screen.getByText('Certification Readiness Scoping')).toBeInTheDocument();
-    expect(screen.getByText(/PrepBench certification assessments require formal subject scoping\./)).toBeInTheDocument();
-
-    // Offers available certification tracks, by slug
-    expect(screen.getByRole('link', { name: /Scrum \/ PSM I/ })).toHaveAttribute(
-      'href',
-      '/certification?subject=psm-i'
-    );
-    expect(
-      screen.getByRole('link', { name: /Confluent Certified Developer for Apache Kafka/ })
-    ).toHaveAttribute('href', '/certification?subject=confluent-certified-developer-for-apache-kafka');
+    expect(await screen.findByText('No preparation is open. Choose where you work from the header.')).toBeInTheDocument();
+    expect(screen.queryByText(/PSM I/)).not.toBeInTheDocument();
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
   });
 
   // The slug-before-id rule moved to the provider (PreparationContext.test.tsx); this hub
@@ -308,14 +301,6 @@ describe('CertificationHubPage — Phase 4 Certification Integration', () => {
     renderCertHub('/certification?prep=40');
     expect(await screen.findByRole('heading', { level: 1, name: /Cert Four|4/ })).toBeInTheDocument();
     expect(screen.queryByText(/Confluent Certified Developer for Apache Kafka/)).not.toBeInTheDocument();
-  });
-
-  it('says so in the chooser when no preparation is a certification', async () => {
-    mockGetSubjects.mockResolvedValue([DATABRICKS_SUBJECT, ADF_SUBJECT]);
-    mockPreparation.mockReturnValue({ selectedId: null, selected: null, capabilities: UNASSIGNED_CAPABILITIES });
-    renderCertHub();
-    expect(await screen.findByText('Select a Certification')).toBeInTheDocument();
-    expect(screen.getByText('None of your preparations is a certification yet.')).toBeInTheDocument();
   });
 
   it('says the preparations could not be read, rather than that none is a certification', async () => {

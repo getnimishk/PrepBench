@@ -511,18 +511,8 @@ describe('QuestionBankPage', () => {
     expect(mockGetQuestionBankSummary).toHaveBeenCalledWith(1);
   });
 
-  // Final review, Important 2: before the provider has checked the address, nothing is read --
-  // with no preparation known yet the reads would be every bank's.
-  it('reads nothing while the provider is still loading', async () => {
-    mockPrep = { ...withActive({ preparations: [], selected: null, selectedId: 7 }), provided: true, loading: true, prepState: 'ok' };
-    renderPage('/question-bank?prep=7');
-
-    expect(await screen.findByRole('heading', { name: 'Question Bank', level: 1 })).toBeInTheDocument();
-    expect(mockGetQuestions).not.toHaveBeenCalled();
-    expect(mockGetQuestionBankSummary).not.toHaveBeenCalled();
-    expect(mockGetQuestionFilters).not.toHaveBeenCalled();
-  });
-
+  // The loading, elsewhere, unknown and "Which preparation?" cases are PrepGate's now
+  // (PrepGate.test.tsx): it decides before this page mounts.
   it('scopes to the resolved preparation id even when its record is not in the list', async () => {
     mockPrep = { ...withActive({ preparations: [], selected: null, selectedId: 7 }), provided: true, loading: false, prepState: 'ok' };
     mockGetQuestions.mockResolvedValue({ items: [], total: 0 });
@@ -530,36 +520,5 @@ describe('QuestionBankPage', () => {
 
     await waitFor(() => expect(mockGetQuestions).toHaveBeenCalledWith(expect.objectContaining({ subject_id: 7 })));
     expect(mockGetQuestions).not.toHaveBeenCalledWith(expect.objectContaining({ subject_id: undefined }));
-  });
-
-  it('asks which preparation in a Domain with none open, and reads no questions', async () => {
-    mockPrep = inDomain({ prepState: 'none' });
-    renderPage('/question-bank');
-
-    expect(await screen.findByRole('heading', { name: 'Which preparation?' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Associate' })).toHaveAttribute('href', '/question-bank?prep=7');
-    expect(mockGetQuestions).not.toHaveBeenCalled();
-    expect(mockGetQuestionBankSummary).not.toHaveBeenCalled();
-    expect(mockGetQuestionFilters).not.toHaveBeenCalled();
-  });
-
-  it('shows the prompt for a preparation elsewhere, and reads no questions', async () => {
-    mockPrep = inDomain({
-      prepState: 'elsewhere', elsewhere: { prep: CCDAK, domain: KAFKA }, confirmElsewhere: vi.fn(),
-    });
-    renderPage('/question-bank?prep=4');
-
-    expect(await screen.findByText('This page is for CCDAK, in Apache Kafka.')).toBeInTheDocument();
-    expect(mockGetQuestions).not.toHaveBeenCalled();
-    expect(mockGetQuestionBankSummary).not.toHaveBeenCalled();
-  });
-
-  it('says an unknown preparation no longer exists, and reads no questions', async () => {
-    mockPrep = inDomain({ prepState: 'unknown' });
-    renderPage('/question-bank?prep=999');
-
-    expect(await screen.findByText('This preparation no longer exists.')).toBeInTheDocument();
-    expect(mockGetQuestions).not.toHaveBeenCalled();
-    expect(mockGetQuestionBankSummary).not.toHaveBeenCalled();
   });
 });

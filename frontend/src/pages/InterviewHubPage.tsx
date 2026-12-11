@@ -8,16 +8,14 @@ import {
   Box,
   Button,
   Chip,
-  Stack,
   Typography,
-  useTheme,
 } from '@mui/material';
-import { Award } from 'lucide-react';
 import {
   Actions,
   Detail,
   Eyebrow,
   Grid,
+  Note,
   PageHead,
   Panel,
   PanelHead,
@@ -56,7 +54,6 @@ const countOr = (n: number | null, noun: string, nounPlural = `${noun}s`): strin
   n == null ? `${noun[0].toUpperCase()}${nounPlural.slice(1)} unavailable` : `${n} ${n === 1 ? noun : nounPlural}`;
 
 export const InterviewHubPage: React.FC = () => {
-  const theme = useTheme();
   const {
     selected: ctxSelected,
     selectedId: ctxSelectedId,
@@ -138,50 +135,18 @@ export const InterviewHubPage: React.FC = () => {
     return <LoadingState label="Loading Interview Hub…" />;
   }
 
-  // 1. Unassigned Subject Context Guard: Zero silent default to System Design or ADF!
+  // 1. No preparation: PrepGate asks where the learner works before this page mounts, so this
+  // is only a preparation whose record can't be read. Never a default, and no track picker of
+  // its own (navigation design, Phase 1).
   if (!targetSubject) {
-    const interviewCapable = subjects.filter((s) => {
-      const caps = getSubjectCapabilities(s);
-      return caps.interview;
-    });
-
     return (
-      <Box sx={{ maxWidth: 840, mx: 'auto', py: 4 }}>
-        <PageHead
-          eyebrow="Interview Performance"
-          title="Select an Interview Track"
-          sub="No preparation is currently selected. Choose a technical preparation to access interview studio, system design, or verbal practice."
-        />
-        <Panel sx={{ p: 4, textAlign: 'center', mb: 3 }}>
-          <Box sx={{ display: 'inline-flex', p: 2, borderRadius: '50%', bgcolor: 'pb.surface2', mb: 2 }}>
-            <Award size={36} color={theme.palette.primary.main} />
-          </Box>
-          <Typography variant="h5" component="h2" sx={{ fontWeight: 800, mb: 1 }}>
-            Technical Capability Rehearsal
-          </Typography>
-          <Typography variant="body1" sx={{ color: 'text.secondary', maxWidth: 600, mx: 'auto', mb: 3 }}>
-            Interview performance evaluates your ability to communicate architectures, defend tradeoffs, and demonstrate technical capability under professional questioning.
-          </Typography>
-          <Stack direction="row" spacing={2} sx={{ justifyContent: 'center', flexWrap: 'wrap', gap: 1.5 }}>
-            {interviewCapable.map((s) => (
-              <Button
-                key={s.id}
-                variant="contained"
-                component={RouterLink}
-                to={`/interview?subject=${encodeURIComponent(s.slug)}`}
-              >
-                {s.name} (Interview Track)
-              </Button>
-            ))}
-          </Stack>
-          {interviewCapable.length === 0 && (
-            <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-              {subjectsRead
-                ? 'None of your preparations has interview rounds yet.'
-                : 'Your preparations could not be read, so no track can be offered.'}
-            </Typography>
-          )}
-        </Panel>
+      <Box>
+        <PageHead eyebrow="Interview Performance" title="Interview" />
+        <Note>
+          {subjectsRead
+            ? 'No preparation is open. Choose where you work from the header.'
+            : 'Your preparations could not be read, so no preparation can be shown.'}
+        </Note>
       </Box>
     );
   }

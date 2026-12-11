@@ -447,24 +447,27 @@ describe('Phase 3 — Unified Home & Certification Readiness Integration', () =>
   });
 
   it('correctly renders Unassigned state when selectedId is null, without defaulting silently to PSM I or ADF', async () => {
-    mockContext.selectedId = null;
-    mockContext.selected = null;
-    mockContext.capabilities = UNASSIGNED_CAPABILITIES;
+    const ctx = mockContext as MockPrepContext & Record<string, unknown>;
+    Object.assign(ctx, {
+      selectedId: null, selected: null, capabilities: UNASSIGNED_CAPABILITIES,
+      preparations: [PSM1_SUBJECT, ADF_SUBJECT, DATABRICKS_SUBJECT], domains: [],
+    });
+    try {
+      renderHomePage();
 
-    renderHomePage();
+      // Renders the dedicated Unassigned view: where the learner can work, as the header lists it
+      expect(await screen.findByRole('heading', { name: 'Choose Your Focus Area' })).toBeInTheDocument();
+      const list = screen.getByRole('list', { name: 'Where you can work' });
+      expect(within(list).getAllByRole('button').map((b) => b.textContent))
+        .toEqual(['Professional Scrum Master I', 'Azure Data Factory', 'Databricks Lakehouse']);
 
-    // Renders the dedicated Unassigned view
-    expect(await screen.findByRole('heading', { name: 'Choose Your Focus Area' })).toBeInTheDocument();
-    expect(screen.getByText('Registered Subjects & Skill Tracks')).toBeInTheDocument();
-
-    // Lists all subjects with direct selection action
-    expect(screen.getByText('Select Professional Scrum Master I')).toBeInTheDocument();
-    expect(screen.getByText('Select Azure Data Factory')).toBeInTheDocument();
-    expect(screen.getByText('Select Databricks Lakehouse')).toBeInTheDocument();
-
-    // Choosing one makes it where the learner works (Phase 1: the header's choice, Home's list)
-    fireEvent.click(screen.getByText('Select Azure Data Factory'));
-    expect(mockSelect).toHaveBeenCalledWith({ kind: 'track', id: 6 });
+      // Choosing one makes it where the learner works, and opens its Home (selectContext)
+      fireEvent.click(within(list).getByRole('button', { name: 'Azure Data Factory' }));
+      expect(mockSelect).toHaveBeenCalledWith({ kind: 'track', id: 6 });
+    } finally {
+      delete ctx.preparations;
+      delete ctx.domains;
+    }
   });
 
   it('gives a chosen Domain its own Home, never the unassigned view or a Track’s (Domains spec §7)', async () => {
@@ -547,46 +550,6 @@ describe('Phase 3 — Unified Home & Certification Readiness Integration', () =>
     }
   });
 
-  // Final review, Important 2: an address's preparation isn't shown before the provider has checked it.
-  it('waits for a loading provider even when the address names a preparation', async () => {
-    const ctx = mockContext as MockPrepContext & Record<string, unknown>;
-    Object.assign(ctx, {
-      selectedId: 1, selected: null, capabilities: getSubjectCapabilities(1), provided: true, loading: true,
-    });
-    try {
-      renderHomePage();
-      expect(await screen.findByText('Loading your progress…')).toBeInTheDocument();
-      expect(screen.queryByRole('heading', { name: 'Almost there' })).toBeNull();
-      expect(mockGetFocusTopics).not.toHaveBeenCalled();
-    } finally {
-      ctx.loading = false;
-      delete ctx.provided;
-    }
-  });
-
-  it('Home shows only the prompt when the address names a preparation elsewhere', async () => {
-    const ctx = mockContext as MockPrepContext & Record<string, unknown>;
-    const domain = {
-      id: 4, name: 'Agile', description: null, display_order: 0, created_at: '2026-12-10T00:00:00',
-      deleted_at: null, tracks: [], pack_count: 0, roadmap_count: 0, content_packs: [], saved_answer_count: 0,
-    };
-    Object.assign(ctx, {
-      selectedId: null, selected: null, capabilities: UNASSIGNED_CAPABILITIES, domain: { ...domain, id: 3, name: 'Azure' },
-      prepState: 'elsewhere', elsewhere: { prep: PSM1_SUBJECT, domain }, confirmElsewhere: vi.fn(),
-    });
-    try {
-      renderHomePage();
-      expect(await screen.findByText('This page is for Professional Scrum Master I, in Agile.')).toBeInTheDocument();
-      expect(screen.queryByRole('heading', { name: 'Azure', level: 1 })).toBeNull();
-      expect(screen.queryByRole('heading', { name: 'Choose Your Focus Area' })).toBeNull();
-    } finally {
-      delete ctx.domain;
-      delete ctx.prepState;
-      delete ctx.elsewhere;
-      delete ctx.confirmElsewhere;
-    }
-  });
-
   it('gives a chosen Domain its own Home even with no preparations at all', async () => {
     const ctx = mockContext as MockPrepContext & Record<string, unknown>;
     Object.assign(ctx, {
@@ -604,35 +567,6 @@ describe('Phase 3 — Unified Home & Certification Readiness Integration', () =>
     } finally {
       delete ctx.domain;
       ctx.selectContext = (...a: unknown[]) => mockSelect(...a);
-    }
-  });
-
-  it('waits for a loading preparation provider instead of showing PSM I (Phase 8)', async () => {
-    // Nothing stored, the provider still loading, Home's own subjects already read:
-    // this used to fall through to the first certification and render PSM I.
-    Object.assign(mockContext, {
-      selectedId: null, selected: null, capabilities: UNASSIGNED_CAPABILITIES, loading: true, provided: true,
-    });
-    try {
-      const view = renderHomePage();
-      await waitFor(() => expect(mockGetSubjects).toHaveBeenCalled());
-      await new Promise((r) => setTimeout(r, 30));
-      expect(screen.getByText('Loading your progress…')).toBeInTheDocument();
-      expect(screen.queryByText(/Professional Scrum Master I/)).not.toBeInTheDocument();
-      expect(mockGetEvidence).not.toHaveBeenCalled();
-      expect(mockGetFocusTopics).not.toHaveBeenCalled();
-
-      // Loaded with nothing chosen: the unassigned view, still never PSM I.
-      mockContext.loading = false;
-      view.rerender(
-        <MemoryRouter initialEntries={['/']}>
-          <Routes><Route path="/" element={<HomePage />} /></Routes>
-        </MemoryRouter>,
-      );
-      expect(await screen.findByRole('heading', { name: 'Choose Your Focus Area' })).toBeInTheDocument();
-      expect(mockGetEvidence).not.toHaveBeenCalled();
-    } finally {
-      Object.assign(mockContext, { loading: false, provided: undefined });
     }
   });
 

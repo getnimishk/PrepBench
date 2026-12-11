@@ -20,7 +20,7 @@ import type { EvidenceResponse } from '../types/portfolio';
 import { DailyGoals } from '../components/home/DailyGoals';
 import { usePreparation } from '../context/PreparationContext';
 import { usePrepLink } from '../context/usePrepLink';
-import { PrepStateNotice } from '../components/common/PrepStateNotice';
+import { FocusAreaList } from '../components/common/FocusAreaList';
 import {
   Blocker, DailyGoals as DailyGoalsData,
   FocusTopic, HomeSummary, OtherPreparation, Readiness, Resumable, Subject, READINESS_LABELS,
@@ -575,93 +575,33 @@ const OtherPreparationPanel: React.FC<{ items: OtherPreparation[] }> = ({ items 
 );
 
 /**
- * Unassigned Home State when no subject is selected (selectedId === null).
+ * Home with no working context: where the learner can work, as the header lists it (Domains,
+ * then preparations that stand alone). Choosing one opens its Home.
  */
-const UnassignedHome: React.FC<{
-  subjects: Subject[];
-  onSelect: (id: number) => void;
-}> = ({ subjects, onSelect }) => {
-  const t = usePb();
-  const navigate = useNavigate();
+const UnassignedHome: React.FC = () => (
+  <Box>
+    <PageHead
+      eyebrow="PrepBench · Technical Capability, Proven."
+      title="Choose Your Focus Area"
+      sub="Choose where you work: a Domain, or a preparation that stands on its own. You can change it any time from the header."
+      actions={
+        <Stack direction="row" spacing={1.5}>
+          <Button variant="contained" component={RouterLink} to="/preparations">
+            My Preparations
+          </Button>
+          <Button variant="outlined" component={RouterLink} to="/lab">
+            All Sandboxes
+          </Button>
+        </Stack>
+      }
+    />
 
-  return (
-    <Box>
-      <PageHead
-        eyebrow="PrepBench · Technical Capability, Proven."
-        title="Choose Your Focus Area"
-        sub="Select an active subject from your workspace to track certification readiness, practice interview rounds, and explore behaviour sandboxes."
-        actions={
-          <Stack direction="row" spacing={1.5}>
-            <Button variant="contained" component={RouterLink} to="/preparations">
-              My Preparations
-            </Button>
-            <Button variant="outlined" component={RouterLink} to="/lab">
-              All Sandboxes
-            </Button>
-          </Stack>
-        }
-      />
-
-      <Panel component="section" aria-labelledby="unassigned-subjects-title" sx={{ mt: 3, mb: 3 }}>
-        <PanelHead
-          eyebrow="Available Preparations"
-          title="Registered Subjects & Skill Tracks"
-          titleId="unassigned-subjects-title"
-        >
-          <Detail>Click any preparation below to make it your active focus.</Detail>
-        </PanelHead>
-        <Grid columns={3}>
-          {subjects.map((s) => {
-            const caps = getSubjectCapabilities(s);
-            return (
-              <Box
-                key={s.id}
-                sx={{
-                  p: '16px',
-                  borderRadius: '9px',
-                  bgcolor: t.surface2,
-                  border: `1px solid ${t.line}`,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between',
-                }}
-              >
-                <Box>
-                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
-                    <Pill tone={s.kind === 'certification' ? 'accent' : 'neutral'}>
-                      {s.kind === 'certification' ? 'Certification' : 'Skill Track'}
-                    </Pill>
-                    {caps.learningLabStatus === 'AVAILABLE' && <Pill tone="success">Lab Live</Pill>}
-                    {caps.learningLabStatus === 'INTEGRATION_PENDING' && <Pill tone="warning">Lab Pending (Phase 5)</Pill>}
-                  </Box>
-                  <Typography variant="h6" component="h3" sx={{ fontWeight: 800, color: t.text }}>
-                    {s.name}
-                  </Typography>
-                  <Typography variant="body2" sx={{ color: t.muted, mt: '4px', minHeight: 40 }}>
-                    {s.description || 'Comprehensive syllabus and evaluation materials.'}
-                  </Typography>
-                  <Detail sx={{ mt: '10px' }}>
-                    {s.kind === 'certification'
-                      ? `${s.question_count} Questions · Pass: ${s.pass_mark}%`
-                      : 'Skill track with active curriculum'}
-                  </Detail>
-                </Box>
-                <Button
-                  variant="outlined"
-                  size="small"
-                  onClick={() => onSelect(s.id)}
-                  sx={{ mt: 2, width: '100%' }}
-                >
-                  Select {s.name}
-                </Button>
-              </Box>
-            );
-          })}
-        </Grid>
-      </Panel>
-    </Box>
-  );
-};
+    <Panel component="section" aria-labelledby="unassigned-subjects-title" sx={{ mt: 3, mb: 3 }}>
+      <PanelHead eyebrow="Where you work" title="Domains and preparations" titleId="unassigned-subjects-title" />
+      <FocusAreaList />
+    </Panel>
+  </Box>
+);
 
 export const HomePage: React.FC = () => {
   const navigate = useNavigate();
@@ -674,7 +614,6 @@ export const HomePage: React.FC = () => {
     domain: ctxDomain,
     loading: ctxLoading,
     provided,
-    prepState,
     openPreparation,
   } = usePreparation();
   // Links that keep the open preparation in the address (navigation design §5.3).
@@ -715,10 +654,7 @@ export const HomePage: React.FC = () => {
   // 2. If selectedId is null in a loaded PreparationContext (!ctxLoading), render the Unassigned view.
   // 3. Fallback to first subject with exam profile for standalone / unwrapped tests --
   //    never inside a provider: there, nothing chosen (or not yet loaded) is no subject,
-  //    and a still-loading provider is waited for, not guessed at as PSM I.
-  //    A loading provider is waited for whatever it already names: an address's `?prep` is not
-  //    checked until the list has loaded, so its preparation isn't shown before then.
-  const waitingForProvider = Boolean(provided && ctxLoading);
+  //    and a still-resolving provider never mounts Home at all (PrepGate shows its loading state).
   const primary: Subject | null = useMemo(() => {
     if (subjects.length === 0) return null;
     if (ctxSelectedId === null && (provided || (ctxLoading === false && typeof selectContext === 'function'))) {
@@ -819,7 +755,7 @@ export const HomePage: React.FC = () => {
     return () => { cancelled = true; };
   }, [skillRoadmapId, primaryId]);
 
-  if (loading || waitingForProvider) {
+  if (loading) {
     return <LoadingState label="Loading your progress…" />;
   }
 
@@ -831,17 +767,6 @@ export const HomePage: React.FC = () => {
       >
         {error}
       </Alert>
-    );
-  }
-
-  // The address names a preparation this header can't show (§5.2): only the prompt, never
-  // the header's own Home underneath it.
-  if (prepState === 'elsewhere' || prepState === 'unknown') {
-    return (
-      <Box>
-        <PageHead title="Home" />
-        <PrepStateNotice />
-      </Box>
     );
   }
 
@@ -872,10 +797,7 @@ export const HomePage: React.FC = () => {
   // Explicit unassigned state:
   if (primary == null) {
     return (
-      <UnassignedHome
-        subjects={subjects}
-        onSelect={(id) => selectContext({ kind: 'track', id })}
-      />
+      <UnassignedHome />
     );
   }
 

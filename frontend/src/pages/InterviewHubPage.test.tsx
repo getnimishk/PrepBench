@@ -298,7 +298,9 @@ describe('InterviewHubPage — Phase 4 Interview Integration', () => {
     ).toHaveAttribute('href', '/interview?subject=system-design');
   });
 
-  it('renders unassigned scoping guard when selectedId is null without silently defaulting to System Design', async () => {
+  // Phase 1: PrepGate offers the focus areas before this page mounts with nothing open, so the
+  // hub has no track picker of its own and never defaults to System Design.
+  it('with no preparation it neither defaults to System Design nor offers a picker of its own', async () => {
     mockPreparation.mockReturnValue({
       selectedId: null,
       selected: null,
@@ -307,16 +309,9 @@ describe('InterviewHubPage — Phase 4 Interview Integration', () => {
 
     renderInterviewHub();
 
-    expect(await screen.findByText('Select an Interview Track')).toBeInTheDocument();
-    expect(screen.getByText('Technical Capability Rehearsal')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /System Design \(Interview Track\)/ })).toHaveAttribute(
-      'href',
-      '/interview?subject=system-design'
-    );
-    expect(screen.getByRole('link', { name: /Azure Data Factory \(Interview Track\)/ })).toHaveAttribute(
-      'href',
-      '/interview?subject=adf'
-    );
+    expect(await screen.findByText('No preparation is open. Choose where you work from the header.')).toBeInTheDocument();
+    expect(screen.queryByText(/System Design/)).not.toBeInTheDocument();
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
   });
 });
 
@@ -354,21 +349,6 @@ describe('InterviewHubPage -- tracks are offered from the live preparations, by 
     expect(screen.getByRole('link', { name: /Switch to System Design \(Interview\)/ }))
       .toHaveAttribute('href', '/interview?subject=system-design');
     expect(screen.queryByText(/Kafka Streams/)).not.toBeInTheDocument();
-    noLinkTo(/subject=3(\D|$)/);
-  });
-
-  it('lists the recreated tracks by slug in the chooser, and not the preparation holding id 3', async () => {
-    mockGetSubjects.mockResolvedValue(RENUMBERED);
-    mockPreparation.mockReturnValue({ selectedId: null, selected: null, capabilities: UNASSIGNED_CAPABILITIES });
-
-    renderInterviewHub();
-
-    expect(await screen.findByText('Select an Interview Track')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /System Design \(Interview Track\)/ }))
-      .toHaveAttribute('href', '/interview?subject=system-design');
-    expect(screen.getByRole('link', { name: /Azure Data Factory \(Interview Track\)/ }))
-      .toHaveAttribute('href', '/interview?subject=adf');
-    expect(screen.queryByRole('link', { name: /Kafka Streams/ })).not.toBeInTheDocument();
     noLinkTo(/subject=3(\D|$)/);
   });
 
@@ -429,16 +409,6 @@ describe('InterviewHubPage -- tracks are offered from the live preparations, by 
     expect(screen.getByText(/Your preparations could not be read/)).toBeInTheDocument();
     expect(screen.queryByText('None of your preparations has interview rounds yet.')).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Switch to/ })).not.toBeInTheDocument();
-  });
-
-  it('says so in the chooser when no preparation has interview rounds', async () => {
-    mockGetSubjects.mockResolvedValue([PSM_SUBJECT, KAFKA_STREAMS_AT_3]);
-    mockPreparation.mockReturnValue({ selectedId: null, selected: null, capabilities: UNASSIGNED_CAPABILITIES });
-
-    renderInterviewHub();
-
-    expect(await screen.findByText('Select an Interview Track')).toBeInTheDocument();
-    expect(screen.getByText('None of your preparations has interview rounds yet.')).toBeInTheDocument();
   });
 });
 

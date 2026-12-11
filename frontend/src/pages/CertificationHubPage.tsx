@@ -34,6 +34,7 @@ import {
   Detail,
   Eyebrow,
   Grid,
+  Note,
   PageHead,
   Panel,
   PanelHead,
@@ -147,50 +148,18 @@ export const CertificationHubPage: React.FC = () => {
     return <LoadingState label="Loading Certification Hub…" />;
   }
 
-  // 1. Unassigned Subject Context Guard: Zero silent default to PSM I!
+  // 1. No preparation: PrepGate asks where the learner works before this page mounts, so this
+  // is only a preparation whose record can't be read. Never a default, and no track picker of
+  // its own (navigation design, Phase 1).
   if (!targetSubject) {
-    const certCapable = subjects.filter((s) => {
-      const caps = getSubjectCapabilities(s);
-      return caps.certification;
-    });
-
     return (
-      <Box sx={{ maxWidth: 840, mx: 'auto', py: 4 }}>
-        <PageHead
-          eyebrow="Certification Hub"
-          title="Select a Certification"
-          sub="No certification preparation is currently selected. Choose a certified track to inspect formal readiness and exam tools."
-        />
-        <Panel sx={{ p: 4, textAlign: 'center', mb: 3 }}>
-          <Box sx={{ display: 'inline-flex', p: 2, borderRadius: '50%', bgcolor: 'pb.surface2', mb: 2 }}>
-            <FileCheck2 size={36} color={theme.palette.primary.main} />
-          </Box>
-          <Typography variant="h5" component="h2" sx={{ fontWeight: 800, mb: 1 }}>
-            Certification Readiness Scoping
-          </Typography>
-          <Typography variant="body1" sx={{ color: 'text.secondary', maxWidth: 600, mx: 'auto', mb: 3 }}>
-            PrepBench certification assessments require formal subject scoping. Mocks, question bank verification, and qualifying streaks are scoped to an explicit credential.
-          </Typography>
-          <Stack direction="row" spacing={2} sx={{ justifyContent: 'center', flexWrap: 'wrap', gap: 1.5 }}>
-            {certCapable.map((s) => (
-              <Button
-                key={s.id}
-                variant="contained"
-                component={RouterLink}
-                to={`/certification?subject=${encodeURIComponent(s.slug)}`}
-              >
-                {s.name} ({s.certification ?? 'Exam'})
-              </Button>
-            ))}
-          </Stack>
-          {certCapable.length === 0 && (
-            <Typography variant="body2" sx={{ color: loadError ? 'error.main' : 'text.secondary' }} role={loadError ? 'alert' : undefined}>
-              {loadError
-                ? `${loadError} Your preparations could not be read, so no certification can be offered.`
-                : 'None of your preparations is a certification yet.'}
-            </Typography>
-          )}
-        </Panel>
+      <Box>
+        <PageHead eyebrow="Certification Hub" title="Certification" />
+        <Note role={loadError ? 'alert' : undefined}>
+          {loadError
+            ? `${loadError} The preparation could not be read.`
+            : 'No preparation is open. Choose where you work from the header.'}
+        </Note>
       </Box>
     );
   }

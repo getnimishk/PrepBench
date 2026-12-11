@@ -64,6 +64,7 @@ import { LearningLabPage } from './pages/LearningLabPage';
 import { DesignReviewListPage } from './pages/DesignReviewListPage';
 import { DesignReviewPage } from './pages/DesignReviewPage';
 import { HomePage } from './pages/HomePage';
+import { PrepGate } from './components/common/PrepGate';
 import { SubjectPage } from './pages/SubjectPage';
 import { PracticeHubPage } from './pages/HubPages';
 import { StudyLibraryPage } from './pages/StudyLibraryPage';
@@ -156,7 +157,7 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
             bgcolor: 'background.default',
           }}
         >
-          <ContentColumn>{children}</ContentColumn>
+          <ContentColumn><PrepGate>{children}</PrepGate></ContentColumn>
         </Box>
       </Box>
     </Box>
@@ -177,7 +178,7 @@ const FocusLayout: React.FC<{ children: React.ReactNode; bare?: boolean }> = ({ 
     {!bare && <Navbar minimal />}
     <ConnectionBanner />
     <Box component="main" id="main-content" tabIndex={-1} sx={{ flexGrow: 1, minWidth: 0, outline: 'none' }}>
-      {bare ? children : <ContentColumn>{children}</ContentColumn>}
+      {bare ? <PrepGate>{children}</PrepGate> : <ContentColumn><PrepGate>{children}</PrepGate></ContentColumn>}
     </Box>
   </Box>
 );

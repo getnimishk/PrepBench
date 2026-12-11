@@ -18,7 +18,10 @@ import { isNavKeySupported, type NavKey } from './navigation';
  * change where the learner works -- which only their click does. 'unknown': it doesn't exist
  * (deleted, archived, or a mistyped link), and nothing is picked in its place.
  */
-export const PrepStateNotice: React.FC = () => {
+export const PrepStateNotice: React.FC<{
+  /** Called after the learner confirms opening the preparation elsewhere (the gate moves focus). */
+  onConfirmed?: () => void;
+}> = ({ onConfirmed }) => {
   const { prepState, elsewhere, confirmElsewhere, domain, context, preparations } = usePreparation();
 
   if (prepState === 'elsewhere' && elsewhere) {
@@ -37,7 +40,13 @@ export const PrepStateNotice: React.FC = () => {
     return (
       <Note role="status">
         <Typography sx={{ fontWeight: 700, mb: 1 }}>{sentence}</Typography>
-        <Button variant="contained" size="small" onClick={confirmElsewhere}>{action}</Button>
+        <Button
+          variant="contained"
+          size="small"
+          onClick={() => { onConfirmed?.(); confirmElsewhere(); }}
+        >
+          {action}
+        </Button>
       </Note>
     );
   }
@@ -61,14 +70,15 @@ export const PrepStateNotice: React.FC = () => {
 /**
  * "Which preparation?" -- a page that needs one, opened in a Domain with none open: the
  * Domain's preparations that have the page, each a link that carries it. Nothing is opened
- * for the learner (navigation design §5.2, prepState 'none').
+ * for the learner (navigation design §5.2, prepState 'none'). A page outside the rail
+ * (`navKey` null) lists every preparation in the Domain.
  */
-export const WhichPreparation: React.FC<{ navKey: NavKey; path: string }> = ({ navKey, path }) => {
+export const WhichPreparation: React.FC<{ navKey: NavKey | null; path: string }> = ({ navKey, path }) => {
   const { domain, preparations } = usePreparation();
   if (!domain) return null;
   const members = new Set(domain.tracks.map((t) => t.id));
   const supporting = preparations.filter((p) => members.has(p.id)
-    && isNavKeySupported(navKey, getSubjectCapabilities(p), p, 'track'));
+    && (navKey === null || isNavKeySupported(navKey, getSubjectCapabilities(p), p, 'track')));
 
   return (
     <Panel>
