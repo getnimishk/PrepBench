@@ -482,4 +482,25 @@ describe('InterviewHubPage -- Lakehouse Lab P1-1: preparations with lab intervie
     expect(screen.getByText('Databricks lab interview questions')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Practise Questions' })).toHaveAttribute('href', '/interview-practice');
   });
+
+  // Navigation design, Phase 1: inside a Domain the rounds open with this preparation, or the
+  // gate would ask "Which preparation?" of a learner who has just chosen one.
+  it('inside a Domain, its links to the rounds keep the preparation', async () => {
+    mockGetSubjects.mockResolvedValue([DATABRICKS_WITH_LAB_QUESTIONS]);
+    mockGetInterviewQuestions.mockResolvedValue({ items: [], total: 1 });
+    mockGetSystemDesignPrompts.mockResolvedValue({ items: [], total: 0 });
+    mockGetSystemDesignAttempts.mockResolvedValue({ items: [], total: 0 });
+    mockGetRecordings.mockResolvedValue({ items: [] });
+    mockGetDesignReviews.mockResolvedValue({ items: [], total: 0 });
+    mockPreparation.mockReturnValue({
+      selectedId: 2, selected: DATABRICKS_WITH_LAB_QUESTIONS, context: { kind: 'domain', id: 9 },
+      capabilities: getSubjectCapabilities(DATABRICKS_WITH_LAB_QUESTIONS),
+    });
+
+    renderInterviewHub('/interview?prep=2');
+
+    expect(await screen.findByRole('link', { name: /Practise Databricks questions/ }))
+      .toHaveAttribute('href', '/interview-practice?prep=2');
+    expect(screen.getByRole('link', { name: 'Practise Questions' })).toHaveAttribute('href', '/interview-practice?prep=2');
+  });
 });

@@ -4,6 +4,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
+import { usePrepLink } from '../context/usePrepLink';
 import {
   Box,
   Button,
@@ -59,6 +60,8 @@ export const InterviewHubPage: React.FC = () => {
     selectedId: ctxSelectedId,
     capabilities: ctxCapabilities,
   } = usePreparation();
+  // Inside a Domain, the rounds open with this preparation (navigation design, Phase 1).
+  const prepLink = usePrepLink();
 
   // Each source is held as what was read, or null when the read failed, so a
   // failure is shown as a failure rather than as zero or as a guess.
@@ -216,7 +219,7 @@ export const InterviewHubPage: React.FC = () => {
                 variant="contained"
                 color="primary"
                 component={RouterLink}
-                to="/interview-practice"
+                to={prepLink('/interview-practice')}
               >
                 Practise {targetSubject.name} questions
               </Button>
@@ -408,7 +411,7 @@ export const InterviewHubPage: React.FC = () => {
                 size="small"
                 variant="outlined"
                 component={RouterLink}
-                to={isSystemDesignSubject ? '/interview-practice?round=system_design' : '/interview-practice'}
+                to={prepLink(isSystemDesignSubject ? '/interview-practice?round=system_design' : '/interview-practice')}
               >
                 Practice Rounds
               </Button>
@@ -458,7 +461,7 @@ export const InterviewHubPage: React.FC = () => {
                   size="small"
                   variant="outlined"
                   component={RouterLink}
-                  to={isLabInterviewPrep ? "/interview-practice" : "/scenarios"}
+                  to={prepLink(isLabInterviewPrep ? '/interview-practice' : '/scenarios')}
                 >
                   {isLabInterviewPrep ? 'Practise Questions' : 'Explore Scenarios'}
                 </Button>
@@ -548,7 +551,7 @@ export const InterviewHubPage: React.FC = () => {
                   size="small"
                   variant="contained"
                   component={RouterLink}
-                  to="/interview-practice"
+                  to={prepLink('/interview-practice')}
                 >
                   Start Verbal Practice
                 </Button>

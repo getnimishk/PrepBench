@@ -4,6 +4,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
+import { usePrepLink } from '../context/usePrepLink';
 import { Alert, Box, Button, IconButton, LinearProgress, Tooltip } from '@mui/material';
 import { Trash2 } from 'lucide-react';
 import { deleteRecording, getRecordings } from '../services/api';
@@ -41,6 +42,9 @@ const STATUS: Record<string, { label: string; tone: Tone }> = {
 };
 
 export const RecordingsPage: React.FC = () => {
+  // The list is every take (global); one take is opened as the open preparation's, so inside a
+  // Domain its link and the interview links keep that preparation (navigation design, Phase 1).
+  const prepLink = usePrepLink();
   const [recordings, setRecordings] = useState<PracticeRecording[]>([]);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
@@ -75,8 +79,8 @@ export const RecordingsPage: React.FC = () => {
         sub="Every take stays available for comparison. Content and delivery are kept separate so a strong story is not hidden by a nervous delivery."
         actions={(
           <>
-            <Button component={RouterLink} to="/interview-practice/library" variant="outlined">Question library</Button>
-            <Button component={RouterLink} to="/interview-practice" variant="contained" color="ink">Record a new take</Button>
+            <Button component={RouterLink} to={prepLink('/interview-practice/library')} variant="outlined">Question library</Button>
+            <Button component={RouterLink} to={prepLink('/interview-practice')} variant="contained" color="ink">Record a new take</Button>
           </>
         )}
       />
@@ -106,7 +110,7 @@ export const RecordingsPage: React.FC = () => {
               <Box component="b" sx={{ display: 'block' }}>No takes yet</Box>
               <Sub sx={{ mt: '4px', mb: 0, mx: 'auto' }}>A recorded answer appears here with its analysis.</Sub>
               <Actions sx={{ justifyContent: 'center', mt: '14px' }}>
-                <Button component={RouterLink} to="/interview-practice" variant="contained" color="ink">
+                <Button component={RouterLink} to={prepLink('/interview-practice')} variant="contained" color="ink">
                   Record your first take
                 </Button>
               </Actions>
@@ -124,7 +128,7 @@ export const RecordingsPage: React.FC = () => {
                 <Row
                   key={r.id}
                   title={(
-                    <Box component={RouterLink} to={`/recordings/${r.id}`} sx={{ color: 'inherit', textDecoration: 'none', '&:hover': { textDecoration: 'underline' } }}>
+                    <Box component={RouterLink} to={prepLink(`/recordings/${r.id}`)} sx={{ color: 'inherit', textDecoration: 'none', '&:hover': { textDecoration: 'underline' } }}>
                       {r.title}
                     </Box>
                   )}
@@ -132,7 +136,7 @@ export const RecordingsPage: React.FC = () => {
                   middle={<Pill tone={status?.tone ?? 'neutral'}>{status?.label ?? 'Not analysed'}</Pill>}
                   action={(
                     <Actions sx={{ gap: '4px', flexWrap: 'nowrap' }}>
-                      <Button component={RouterLink} to={`/recordings/${r.id}`} variant="outlined" aria-label={`Open ${r.title}`}>
+                      <Button component={RouterLink} to={prepLink(`/recordings/${r.id}`)} variant="outlined" aria-label={`Open ${r.title}`}>
                         Open
                       </Button>
                       <Tooltip title="Delete this take">

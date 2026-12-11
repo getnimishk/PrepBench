@@ -4,6 +4,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { Link as RouterLink, useParams } from 'react-router-dom';
+import { usePrepLink } from '../context/usePrepLink';
 import { Alert, Box, Button } from '@mui/material';
 import { usePreparation } from '../context/PreparationContext';
 import { getInterviewSessionReport } from '../services/api';
@@ -37,6 +38,8 @@ export const InterviewSessionReportPage: React.FC = () => {
   const sid = Number(sessionId);
   // Read as the chosen preparation: a session of its own questions is reachable only as it.
   const { selectedId } = usePreparation();
+  // Inside a Domain, interview addresses keep the open preparation (navigation design, Phase 1).
+  const prepLink = usePrepLink();
   const [report, setReport] = useState<InterviewSessionReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -58,7 +61,7 @@ export const InterviewSessionReportPage: React.FC = () => {
   if (!report) return <LoadingState label="Loading this session report…" />;
 
   const s = report.session;
-  const againHref = `/interview-practice/setup?round=${s.round_type}`;
+  const againHref = prepLink(`/interview-practice/setup?round=${s.round_type}`);
 
   const content = report.content_percent != null ? Math.round(report.content_percent) : null;
   const delivery = report.delivery_percent != null ? Math.round(report.delivery_percent) : null;
@@ -73,7 +76,7 @@ export const InterviewSessionReportPage: React.FC = () => {
           : 'Nothing in this session has been graded.'}
         actions={(
           <>
-            <Button component={RouterLink} to="/interview-practice" variant="outlined">← Interview practice</Button>
+            <Button component={RouterLink} to={prepLink('/interview-practice')} variant="outlined">← Interview practice</Button>
             <Button component={RouterLink} to="/recordings" variant="outlined">Recordings</Button>
             <Button component={RouterLink} to={againHref} variant="contained" color="ink">
               Another {s.round_label} round
@@ -151,7 +154,7 @@ export const InterviewSessionReportPage: React.FC = () => {
                       <Box component="b" sx={{ whiteSpace: 'nowrap', fontSize: (t) => t.typography.pxToRem(13) }}>
                         {analysed && take.delivery_percent != null ? `${Math.round(take.delivery_percent)}% delivery` : 'delivery not scored'}
                       </Box>
-                      <Button component={RouterLink} to={`/interview-practice/recordings/${take.recording_id}/results`} variant="outlined">
+                      <Button component={RouterLink} to={prepLink(`/interview-practice/recordings/${take.recording_id}/results`)} variant="outlined">
                         Open
                       </Button>
                     </Box>

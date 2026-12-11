@@ -4,6 +4,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
+import { usePrepLink } from '../context/usePrepLink';
 import {
   Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle,
   Divider, IconButton, MenuItem, Stack, Tab, Tabs, TextField, Typography,
@@ -63,6 +64,8 @@ const LIMIT = 500;
 
 export const InterviewLibraryPage: React.FC = () => {
   const navigate = useNavigate();
+  // Inside a Domain, interview addresses keep the open preparation (navigation design, Phase 1).
+  const prepLink = usePrepLink();
   const [rounds, setRounds] = useState<RoundTypeInfo[]>([]);
   const [questions, setQuestions] = useState<InterviewQuestion[] | null>(null);
   const [total, setTotal] = useState(0);
@@ -178,11 +181,11 @@ export const InterviewLibraryPage: React.FC = () => {
           : loadError ? 'Question count unavailable.' : 'Loading…'}
         actions={(
           <>
-            <Button component={RouterLink} to="/interview-practice" variant="outlined">← Interview practice</Button>
+            <Button component={RouterLink} to={prepLink('/interview-practice')} variant="outlined">← Interview practice</Button>
             <Button startIcon={<Upload size={16} />} variant="outlined" onClick={() => setImportOpen(true)}>
               Import questions
             </Button>
-            <Button component={RouterLink} to="/interview-practice/setup" variant="contained" color="ink">
+            <Button component={RouterLink} to={prepLink('/interview-practice/setup')} variant="contained" color="ink">
               Set up a session
             </Button>
           </>
@@ -264,7 +267,7 @@ export const InterviewLibraryPage: React.FC = () => {
                 {labelFor(q.round_type)}{q.category ? ` · ${q.category}` : ''} · {practisedLabel(q.practice_count ?? 0)}
               </Typography>
             </Box>
-            <Button size="small" variant="outlined" onClick={() => navigate(`/interview-practice/${q.id}/record`)}>
+            <Button size="small" variant="outlined" onClick={() => navigate(prepLink(`/interview-practice/${q.id}/record`))}>
               Practise
             </Button>
             <IconButton

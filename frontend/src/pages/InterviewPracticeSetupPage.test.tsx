@@ -6,7 +6,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Routes, Route, useParams } from 'react-router-dom';
+import { MemoryRouter, Routes, Route, useLocation, useParams } from 'react-router-dom';
 import { InterviewPracticeSetupPage } from './InterviewPracticeSetupPage';
 import { getSubjectCapabilities, UNASSIGNED_CAPABILITIES } from '../services/capabilities';
 import type { Subject } from '../types/subject';
@@ -30,7 +30,10 @@ vi.mock('../services/api', () => ({
 let mockPreparation: Record<string, unknown> = { selected: null, selectedId: null, capabilities: UNASSIGNED_CAPABILITIES };
 vi.mock('../context/PreparationContext', () => ({ usePreparation: () => mockPreparation }));
 
-const RecordStub = () => <div>Record Page {useParams().questionId}</div>;
+const RecordStub = () => {
+  const { search } = useLocation();
+  return <div>Record Page {useParams().questionId}{search && ` at ${search}`}</div>;
+};
 
 function renderPage() {
   return render(
@@ -54,6 +57,7 @@ const WHY_US = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockPreparation = { selected: null, selectedId: null, capabilities: UNASSIGNED_CAPABILITIES };
   mockGetRoundTypes.mockResolvedValue([
     { value: 'hr_screening', label: 'HR Screening', target_min_seconds: 45, target_max_seconds: 105 },
     { value: 'hiring_manager', label: 'Hiring Manager' },
@@ -69,6 +73,40 @@ afterEach(() => {
 });
 
 describe('InterviewPracticeSetupPage', () => {
+  // Navigation design, Phase 1: inside a Domain every way into a round keeps the preparation, so
+  // the record page resolves the one this page showed; a standalone preparation's addresses don't change.
+  it('inside a Domain, recording a take keeps the preparation in the address', async () => {
+    mockPreparation = { selected: null, selectedId: 7, context: { kind: 'domain', id: 2 }, capabilities: UNASSIGNED_CAPABILITIES };
+    const user = userEvent.setup({ delay: null });
+    renderPage();
+    const card = await screen.findByRole('article', { name: 'Tell me about a mistake.' });
+    await user.click(within(card).getByRole('button', { name: 'Record a take: Tell me about a mistake.' }));
+    expect(await screen.findByText('Record Page 1 at ?prep=7')).toBeInTheDocument();
+  });
+
+  it('inside a Domain, a random question and just talking keep the preparation too', async () => {
+    mockPreparation = { selected: null, selectedId: 7, context: { kind: 'domain', id: 2 }, capabilities: UNASSIGNED_CAPABILITIES };
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const user = userEvent.setup({ delay: null });
+    const view = renderPage();
+    await user.click(await screen.findByRole('button', { name: '● Quick random practice' }));
+    expect(await screen.findByText(/Record Page \d at \?prep=7/)).toBeInTheDocument();
+    view.unmount();
+    renderPage();
+    const justTalk = await screen.findByRole('region', { name: 'Just talk' });
+    await user.click(within(justTalk).getByRole('button', { name: 'Record' }));
+    expect(await screen.findByText('Record Page general at ?prep=7')).toBeInTheDocument();
+  });
+
+  it('a standalone preparation keeps its addresses as they are', async () => {
+    mockPreparation = { selected: null, selectedId: 5, context: { kind: 'track', id: 5 }, capabilities: UNASSIGNED_CAPABILITIES };
+    const user = userEvent.setup({ delay: null });
+    renderPage();
+    const card = await screen.findByRole('article', { name: 'Tell me about a mistake.' });
+    await user.click(within(card).getByRole('button', { name: 'Record a take: Tell me about a mistake.' }));
+    expect(await screen.findByText('Record Page 1')).toBeInTheDocument();
+  });
+
   it('shows every question as a card whose one way in is recording a take', async () => {
     const user = userEvent.setup({ delay: null });
     renderPage();

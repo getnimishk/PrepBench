@@ -5,6 +5,7 @@
 import React, { useEffect, useState } from 'react';
 import { usePreparation } from '../context/PreparationContext';
 import { Link as RouterLink, useNavigate, useSearchParams } from 'react-router-dom';
+import { usePrepLink } from '../context/usePrepLink';
 import {
   Alert, Box, Button, CircularProgress, MenuItem, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography,
 } from '@mui/material';
@@ -37,6 +38,8 @@ export const InterviewSessionSetupPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   // A session draws from the shared library and the chosen preparation's own questions.
   const { selectedId } = usePreparation();
+  // Inside a Domain, interview addresses keep the open preparation (navigation design, Phase 1).
+  const prepLink = usePrepLink();
   const [rounds, setRounds] = useState<RoundTypeInfo[]>([]);
   const [round, setRound] = useState<InterviewRoundType | ''>((searchParams.get('round') as InterviewRoundType) || '');
   const [categories, setCategories] = useState<string[]>([]);
@@ -95,7 +98,7 @@ export const InterviewSessionSetupPage: React.FC = () => {
         round_type: round, category: category || undefined, question_count: count, thinking,
         subject_id: selectedId ?? null,
       });
-      navigate(`/interview-practice/sessions/${session.id}`);
+      navigate(prepLink(`/interview-practice/sessions/${session.id}`));
     } catch (err) {
       setStartError(apiErrorMessage(err, 'Could not start the session.'));
       setStarting(false);
@@ -114,7 +117,7 @@ export const InterviewSessionSetupPage: React.FC = () => {
         sub="The session runs on its own screen. Nothing else is reachable until it ends."
         actions={(
           <>
-            <Button component={RouterLink} to="/interview-practice" variant="outlined">
+            <Button component={RouterLink} to={prepLink('/interview-practice')} variant="outlined">
               ← Interview practice
             </Button>
             <Button
@@ -197,7 +200,7 @@ export const InterviewSessionSetupPage: React.FC = () => {
         {plan && plan.length === 0 && (
           <Typography variant="body2" sx={{ color: 'text.secondary', mt: 1 }}>
             No questions in this round{category ? ' and category' : ''} yet.{' '}
-            <Box component={RouterLink} to="/interview-practice/library" sx={{ color: 'primary.main' }}>Add some in the library</Box>.
+            <Box component={RouterLink} to={prepLink('/interview-practice/library')} sx={{ color: 'primary.main' }}>Add some in the library</Box>.
           </Typography>
         )}
         {plan && plan.length > 0 && (

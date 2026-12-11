@@ -5,6 +5,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { usePreparation } from '../context/PreparationContext';
 import { Link as RouterLink, useParams } from 'react-router-dom';
+import { usePrepLink } from '../context/usePrepLink';
 import {
   Box, Typography, Button, Alert, Chip, CircularProgress, Stack,
   Accordion, AccordionSummary, AccordionDetails, Table, TableBody, TableCell, TableHead,
@@ -64,6 +65,8 @@ export const InterviewPracticeResultsPage: React.FC = () => {
   // A take's question is read as the chosen preparation: another preparation's question is
   // not shown here (the take itself still is), the same rule as everywhere else.
   const { selectedId } = usePreparation();
+  // Inside a Domain, interview addresses keep the open preparation (navigation design, Phase 1).
+  const prepLink = usePrepLink();
 
   const [recording, setRecording] = useState<PracticeRecording | null>(null);
   const [analysis, setAnalysis] = useState<RecordingAnalysis | null>(null);
@@ -150,7 +153,7 @@ export const InterviewPracticeResultsPage: React.FC = () => {
   const seconds = recording?.duration_seconds ?? 0;
   const min = round?.target_min_seconds ?? 0;
   const max = round?.target_max_seconds ?? 0;
-  const retakeHref = question ? `/interview-practice/${question.id}/record` : '/interview-practice/general/record';
+  const retakeHref = prepLink(question ? `/interview-practice/${question.id}/record` : '/interview-practice/general/record');
 
   const title = question ? `“${question.question_text}”` : recording?.title || 'Results';
   const contentPct = isGraded ? meanPercent(analysis!.content_scores) : null;
@@ -170,7 +173,7 @@ export const InterviewPracticeResultsPage: React.FC = () => {
         actions={(
           <>
             {recording?.session_id != null && (
-              <Button component={RouterLink} to={`/interview-practice/sessions/${recording.session_id}/report`} variant="outlined">
+              <Button component={RouterLink} to={prepLink(`/interview-practice/sessions/${recording.session_id}/report`)} variant="outlined">
                 ← Session report
               </Button>
             )}
@@ -453,7 +456,7 @@ export const InterviewPracticeResultsPage: React.FC = () => {
                         {t.id === rid
                           ? <Typography variant="caption" sx={{ fontWeight: 650 }}>This take</Typography>
                           : (
-                            <Button component={RouterLink} to={`/interview-practice/recordings/${t.id}/results`} size="small" variant="outlined">
+                            <Button component={RouterLink} to={prepLink(`/interview-practice/recordings/${t.id}/results`)} size="small" variant="outlined">
                               Open
                             </Button>
                           )}
@@ -470,7 +473,7 @@ export const InterviewPracticeResultsPage: React.FC = () => {
       <Section>
         <Detail>
           Another question instead?{' '}
-          <Box component={RouterLink} to="/interview-practice" sx={{ color: 'primary.main', fontWeight: 650 }}>
+          <Box component={RouterLink} to={prepLink('/interview-practice')} sx={{ color: 'primary.main', fontWeight: 650 }}>
             Practise another question
           </Box>
         </Detail>

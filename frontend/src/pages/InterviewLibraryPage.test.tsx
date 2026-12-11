@@ -6,7 +6,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { InterviewLibraryPage } from './InterviewLibraryPage';
 
 const mockRounds = vi.fn();
@@ -29,20 +29,29 @@ const q = (id: number, round: string, text: string, practice_count = 0, category
 
 // The chosen preparation: none by default, as the bare context.
 let mockSelectedId: number | null = null;
-vi.mock('../context/PreparationContext', () => ({ usePreparation: () => ({ selectedId: mockSelectedId }) }));
+let mockContext: { kind: 'track' | 'domain'; id: number } | null = null;
+vi.mock('../context/PreparationContext', () => ({
+  usePreparation: () => ({ selectedId: mockSelectedId, context: mockContext }),
+}));
+
+const Where: React.FC = () => {
+  const { pathname, search } = useLocation();
+  return <div>Record Page at {pathname}{search}</div>;
+};
 
 const renderLibrary = () =>
   render(
     <MemoryRouter initialEntries={['/interview-practice/library']}>
       <Routes>
         <Route path="/interview-practice/library" element={<InterviewLibraryPage />} />
-        <Route path="/interview-practice/:questionId/record" element={<div>Record Page</div>} />
+        <Route path="/interview-practice/:questionId/record" element={<Where />} />
       </Routes>
     </MemoryRouter>
   );
 
 beforeEach(() => {
   mockSelectedId = null;
+  mockContext = null;
   vi.clearAllMocks();
   mockRounds.mockResolvedValue([
     { value: 'behavioral', label: 'Behavioral' },
@@ -74,7 +83,20 @@ describe('InterviewLibraryPage', () => {
 
     const row = (await screen.findByText('Tell me about a mistake.')).closest('div')!.parentElement!;
     await user.click(within(row).getByRole('button', { name: 'Practise' }));
-    expect(await screen.findByText('Record Page')).toBeInTheDocument();
+    expect(await screen.findByText(/Record Page/)).toBeInTheDocument();
+  });
+
+  // Navigation design, Phase 1: inside a Domain the round opens with its preparation, so the
+  // record page resolves the same one as the library that opened it.
+  it('practising inside a Domain keeps the preparation in the address', async () => {
+    mockSelectedId = 7;
+    mockContext = { kind: 'domain', id: 2 };
+    const user = userEvent.setup({ delay: null });
+    renderLibrary();
+
+    const row = (await screen.findByText('Tell me about a mistake.')).closest('div')!.parentElement!;
+    await user.click(within(row).getByRole('button', { name: 'Practise' }));
+    expect(await screen.findByText('Record Page at /interview-practice/1/record?prep=7')).toBeInTheDocument();
   });
 
   it('edits a question and shows the saved text', async () => {

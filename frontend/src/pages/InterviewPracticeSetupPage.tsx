@@ -4,6 +4,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link as RouterLink, useNavigate, useSearchParams } from 'react-router-dom';
+import { usePrepLink } from '../context/usePrepLink';
 import {
   Alert, Box, Button, CircularProgress, Collapse, Tab, Tabs, TextField, Typography,
 } from '@mui/material';
@@ -49,6 +50,8 @@ const footerFor = (round: RoundTypeInfo | undefined, question: InterviewQuestion
 
 export const InterviewPracticeSetupPage: React.FC = () => {
   const navigate = useNavigate();
+  // Inside a Domain, interview addresses keep the open preparation (navigation design, Phase 1).
+  const prepLink = usePrepLink();
   const [searchParams] = useSearchParams();
   const { selected, capabilities, preparations } = usePreparation();
   // Where to go for interview rounds: the learner's own preparations that have them, read
@@ -124,7 +127,7 @@ export const InterviewPracticeSetupPage: React.FC = () => {
     const pool = shown.length > 0 ? shown : questions ?? [];
     if (pool.length === 0) return;
     const pick = pool[Math.floor(Math.random() * pool.length)];
-    navigate(`/interview-practice/${pick.id}/record`);
+    navigate(prepLink(`/interview-practice/${pick.id}/record`));
   };
 
   const handleGenerate = async () => {
@@ -145,7 +148,7 @@ export const InterviewPracticeSetupPage: React.FC = () => {
         setGenerateError('The question could not be saved, so it cannot be practised.');
         return;
       }
-      navigate(`/interview-practice/${question.id}/record`);
+      navigate(prepLink(`/interview-practice/${question.id}/record`));
     } catch (err) {
       setGenerateError(apiErrorMessage(
         err,
@@ -176,12 +179,12 @@ export const InterviewPracticeSetupPage: React.FC = () => {
             </Button>
             <Button
               component={RouterLink}
-              to={`/interview-practice/setup${activeTab !== 'all' ? `?round=${activeTab}` : ''}`}
+              to={prepLink(`/interview-practice/setup${activeTab !== 'all' ? `?round=${activeTab}` : ''}`)}
               variant="outlined"
             >
               Set up a session
             </Button>
-            <Button component={RouterLink} to="/interview-practice/library" variant="outlined">
+            <Button component={RouterLink} to={prepLink('/interview-practice/library')} variant="outlined">
               Question library
             </Button>
           </>
@@ -271,7 +274,7 @@ export const InterviewPracticeSetupPage: React.FC = () => {
         <Panel>
           <Detail>
             No questions in this round yet.{' '}
-            <Box component={RouterLink} to="/interview-practice/library" sx={{ color: 'primary.main' }}>Import some in the library</Box>,
+            <Box component={RouterLink} to={prepLink('/interview-practice/library')} sx={{ color: 'primary.main' }}>Import some in the library</Box>,
             or have one written below.
           </Detail>
         </Panel>
@@ -305,7 +308,7 @@ export const InterviewPracticeSetupPage: React.FC = () => {
                   <Button
                     variant="contained"
                     size="small"
-                    onClick={() => navigate(`/interview-practice/${q.id}/record`)}
+                    onClick={() => navigate(prepLink(`/interview-practice/${q.id}/record`))}
                     aria-label={`Record a take: ${q.question_text}`}
                   >
                     ● Record take →
@@ -324,7 +327,7 @@ export const InterviewPracticeSetupPage: React.FC = () => {
               eyebrow="No question"
               title="Just talk"
               titleId="just-talk"
-              aside={<Button variant="outlined" onClick={() => navigate('/interview-practice/general/record')}>Record</Button>}
+              aside={<Button variant="outlined" onClick={() => navigate(prepLink('/interview-practice/general/record'))}>Record</Button>}
             />
             <Detail>Record whatever you want to practise saying. The delivery is analysed the same way.</Detail>
           </Panel>
