@@ -104,14 +104,14 @@ describe('Which preparation is selected when none has been chosen', () => {
   const KEY = 'prepbench.selectedContext';
 
   const Probe: React.FC = () => {
-    const { selectedId, selected, loading, capabilities, select, refresh } = usePreparation();
+    const { selectedId, selected, loading, capabilities, selectContext, refresh } = usePreparation();
     if (loading) return <p>loading</p>;
     return (
       <div>
         <span data-testid="selected-id">{String(selectedId)}</span>
         <span data-testid="selected-name">{selected?.name ?? 'none'}</span>
         <span data-testid="cert">{String(capabilities.certification)}</span>
-        <button onClick={() => select(6)}>Pick ADF</button>
+        <button onClick={() => selectContext({ kind: 'track', id: 6 })}>Pick ADF</button>
         <button onClick={() => void refresh()}>Refresh</button>
       </div>
     );
@@ -189,7 +189,7 @@ describe('PreparationContext Capabilities & Missing Subject Context', () => {
   };
 
   const CapabilityProbe: React.FC = () => {
-    const { capabilities, selectedId, select } = usePreparation();
+    const { capabilities, selectedId, selectContext } = usePreparation();
     return (
       <div>
         <span data-testid="selected-id">{String(selectedId)}</span>
@@ -197,9 +197,9 @@ describe('PreparationContext Capabilities & Missing Subject Context', () => {
         <span data-testid="interview">{String(capabilities.interview)}</span>
         <span data-testid="lab">{String(capabilities.learningLab)}</span>
         <span data-testid="workspace">{String(capabilities.workspace)}</span>
-        <button onClick={() => select(6)}>Select ADF</button>
-        <button onClick={() => select(1)}>Select PSM</button>
-        <button onClick={() => select(null)}>Select Unassigned</button>
+        <button onClick={() => selectContext({ kind: 'track', id: 6 })}>Select ADF</button>
+        <button onClick={() => selectContext({ kind: 'track', id: 1 })}>Select PSM</button>
+        <button onClick={() => selectContext(null)}>Select Unassigned</button>
       </div>
     );
   };
@@ -366,6 +366,7 @@ describe('The header and the address, resolved together (navigation design §5.1
         <span data-testid="caps">{JSON.stringify(capabilities)}</span>
         <button onClick={() => openPreparation(7, '/question-bank')}>Open A bank</button>
         <button onClick={() => openPreparation(7)}>Open A</button>
+        <button onClick={() => openPreparation(5, '/question-bank')}>Open S bank</button>
         <button onClick={() => confirmElsewhere()}>Confirm</button>
         <button onClick={() => selectContext({ kind: 'domain', id: 3 })}>Pick Kafka</button>
         <button onClick={() => selectContext({ kind: 'track', id: 5 })}>Pick S</button>
@@ -534,6 +535,15 @@ describe('The header and the address, resolved together (navigation design §5.1
     await user.click(screen.getByRole('button', { name: 'Open A bank' }));
     expect(text('address')).toBe('/question-bank?prep=7');
     expect(localStorage.getItem(KEY)).toBe('d:2');
+  });
+
+  // Standalone addresses never carry prep: opening the standalone header's own page is the page.
+  it('openPreparation of the standalone header opens its page without prep', async () => {
+    const user = userEvent.setup();
+    await start('/learn', 't:5');
+    await user.click(screen.getByRole('button', { name: 'Open S bank' }));
+    expect(text('address')).toBe('/question-bank');
+    expect(text('selected-id')).toBe('5');
   });
 
   it('openPreparation for a preparation elsewhere leads to the prompt, not a header change', async () => {

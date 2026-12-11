@@ -93,7 +93,7 @@ const DiagnosticResults: React.FC<{ attempts: RoleDiagnostic[]; packs: ContentPa
 export const RolePreparationPage: React.FC = () => {
   const roleId = Number(useParams().roleId);
   const navigate = useNavigate();
-  const { preparations, select } = usePreparation();
+  const { preparations, openPreparation } = usePreparation();
   const skills = useMemo(() => preparations.filter((p) => p.kind === 'skill'), [preparations]);
 
   const [role, setRole] = useState<Role | null>(null);
@@ -227,8 +227,8 @@ export const RolePreparationPage: React.FC = () => {
                         </TextField>
                         {r.subject_id != null && skills.some((s) => s.id === r.subject_id) && (
                           <Button
-                            variant="text" size="small" component={RouterLink} to="/"
-                            onClick={() => select(r.subject_id!)}
+                            variant="text" size="small"
+                            onClick={() => openPreparation(r.subject_id!)}
                             sx={{ mt: '4px', textAlign: 'left', justifyContent: 'flex-start' }}
                           >
                             Open {r.subject_name}

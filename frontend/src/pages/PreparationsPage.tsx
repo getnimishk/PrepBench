@@ -40,7 +40,7 @@ function measuredBy(prep: Subject): string {
 }
 
 export const PreparationsPage: React.FC = () => {
-  const { selectedId, select, refresh } = usePreparation();
+  const { selectedId, openPreparation, refresh } = usePreparation();
   const navigate = useNavigate();
 
   const [all, setAll] = useState<Subject[] | null>(null);
@@ -112,7 +112,7 @@ export const PreparationsPage: React.FC = () => {
       action={(
         <Actions sx={{ gap: '6px', flexWrap: 'nowrap' }}>
           {!prep.is_archived && !isSelected && (
-            <Button variant="outlined" onClick={() => select(prep.id)}>Switch to</Button>
+            <Button variant="outlined" onClick={() => openPreparation(prep.id)}>Switch to</Button>
           )}
           <Button variant="outlined" onClick={() => void toggleArchive(prep)} disabled={busyId === prep.id}>
             {prep.is_archived ? 'Restore' : 'Archive'}
@@ -184,7 +184,7 @@ export const PreparationsPage: React.FC = () => {
                   <Box
                     component="button"
                     type="button"
-                    onClick={() => select(prep.id)}
+                    onClick={() => openPreparation(prep.id)}
                     aria-pressed={on}
                     aria-label={`${prep.name}: ${cardMeta(prep)}`}
                     sx={{

@@ -47,7 +47,7 @@ interface MockPrepContext {
   selectedId: number | null;
   selected: Subject | null;
   capabilities: SubjectCapabilityProfile;
-  select: (id: number | null) => void;
+  selectContext?: (ref: { kind: 'track' | 'domain'; id: number } | null) => void;
   loading: boolean;
   provided?: boolean;
 }
@@ -57,7 +57,7 @@ const mockContext: MockPrepContext = {
   selectedId: 1,
   selected: null,
   capabilities: getSubjectCapabilities(1),
-  select: (...a: unknown[]) => mockSelect(...a),
+  selectContext: (...a: unknown[]) => mockSelect(...a),
   loading: false,
 };
 
@@ -462,9 +462,9 @@ describe('Phase 3 — Unified Home & Certification Readiness Integration', () =>
     expect(screen.getByText('Select Azure Data Factory')).toBeInTheDocument();
     expect(screen.getByText('Select Databricks Lakehouse')).toBeInTheDocument();
 
-    // Clicking select triggers select(id)
+    // Choosing one makes it where the learner works (Phase 1: the header's choice, Home's list)
     fireEvent.click(screen.getByText('Select Azure Data Factory'));
-    expect(mockSelect).toHaveBeenCalledWith(6);
+    expect(mockSelect).toHaveBeenCalledWith({ kind: 'track', id: 6 });
   });
 
   it('gives a chosen Domain its own Home, never the unassigned view or a Track’s (Domains spec §7)', async () => {
@@ -497,7 +497,7 @@ describe('Phase 3 — Unified Home & Certification Readiness Integration', () =>
       expect(selectContext).not.toHaveBeenCalled();
     } finally {
       delete ctx.domain;
-      delete ctx.selectContext;
+      ctx.selectContext = (...a: unknown[]) => mockSelect(...a);
       delete ctx.openPreparation;
     }
   });
@@ -524,7 +524,7 @@ describe('Phase 3 — Unified Home & Certification Readiness Integration', () =>
       expect(selectContext).not.toHaveBeenCalled();
     } finally {
       delete ctx.domain;
-      delete ctx.selectContext;
+      ctx.selectContext = (...a: unknown[]) => mockSelect(...a);
       delete ctx.openPreparation;
     }
   });
@@ -603,7 +603,7 @@ describe('Phase 3 — Unified Home & Certification Readiness Integration', () =>
       expect(screen.queryByRole('heading', { name: 'Nothing to measure yet' })).toBeNull();
     } finally {
       delete ctx.domain;
-      delete ctx.selectContext;
+      ctx.selectContext = (...a: unknown[]) => mockSelect(...a);
     }
   });
 

@@ -4,7 +4,7 @@
 
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { PreparationNewPage, packMatchingName } from './PreparationNewPage';
@@ -43,10 +43,10 @@ vi.mock('../services/api', () => ({
   attachContentPack: (...a: any[]) => api.attachContentPack(...a),
 }));
 
-const select = vi.fn();
+const selectCreatedPreparation = vi.fn();
 const refresh = vi.fn();
 vi.mock('../context/PreparationContext', () => ({
-  usePreparation: () => ({ select, refresh }),
+  usePreparation: () => ({ selectCreatedPreparation, refresh }),
 }));
 
 const renderPage = () => render(<MemoryRouter><PreparationNewPage /></MemoryRouter>);
@@ -56,7 +56,7 @@ beforeEach(() => {
   api.getContentPacks.mockReset().mockResolvedValue(PACKS);
   api.attachContentPack.mockReset().mockResolvedValue({});
   refresh.mockReset().mockResolvedValue(undefined);
-  select.mockReset();
+  selectCreatedPreparation.mockReset();
 });
 
 describe('PreparationNewPage: the pack-choice step', () => {
@@ -94,6 +94,9 @@ describe('PreparationNewPage: the pack-choice step', () => {
 
     expect(api.createSubject).toHaveBeenCalledWith(expect.objectContaining({ kind: 'skill' }));
     expect(api.attachContentPack).toHaveBeenCalledWith(7, 'adf');
+    // The new preparation becomes where the learner works, after the list is refreshed.
+    await waitFor(() => expect(selectCreatedPreparation).toHaveBeenCalledWith(7));
+    expect(refresh.mock.invocationCallOrder[0]).toBeLessThan(selectCreatedPreparation.mock.invocationCallOrder[0]);
   });
 });
 

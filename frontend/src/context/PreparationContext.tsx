@@ -74,8 +74,6 @@ export interface PreparationContextValue {
   selected: Subject | null;
   /** The chosen Track's id. Null when nothing, or a Domain, is chosen. */
   selectedId: number | null;
-  /** Choose a Track by id (or nothing). */
-  select: (id: number | null) => void;
   /** The chosen context, Track or Domain (spec §5). */
   context: ContextRef | null;
   /** The header picker's choice: a Domain, a standalone preparation or nothing. Opens its Home. */
@@ -116,7 +114,6 @@ const PreparationContext = createContext<PreparationContextValue>({
   domains: [],
   selected: null,
   selectedId: null,
-  select: () => {},
   context: null,
   selectContext: () => {},
   selectCreatedPreparation: () => {},
@@ -305,14 +302,13 @@ export const PreparationProvider: React.FC<{ children: React.ReactNode }> = ({ c
     storeHeader({ kind: 'track', id });
   }, [storeHeader]);
 
-  // Removed in Task 4 of Phase 1, once no page calls it.
-  const select = useCallback((id: number | null) => {
-    selectContext(id === null ? null : { kind: 'track', id });
-  }, [selectContext]);
-
+  // The standalone header's own preparation opens its page as it is: standalone addresses
+  // never carry `prep`. Any other preparation is named in the address, for the resolver.
+  const headerRef = resolution.header;
   const openPreparation = useCallback((id: number, path = '/') => {
-    navigate(withPrep(path, id));
-  }, [navigate]);
+    const ownStandalone = headerRef?.kind === 'track' && headerRef.id === id;
+    navigate(withPrep(path, ownStandalone ? null : id));
+  }, [navigate, headerRef]);
 
   // A standalone preparation's addresses never carry `prep`, so confirming one drops it.
   const confirmElsewhere = useCallback(() => {
@@ -384,7 +380,6 @@ export const PreparationProvider: React.FC<{ children: React.ReactNode }> = ({ c
     domains,
     selected,
     selectedId,
-    select,
     context,
     selectContext,
     selectCreatedPreparation,
@@ -400,7 +395,7 @@ export const PreparationProvider: React.FC<{ children: React.ReactNode }> = ({ c
     elsewhere,
     openPreparation,
     confirmElsewhere,
-  }), [preparations, domains, selected, selectedId, select, context, selectContext, selectCreatedPreparation,
+  }), [preparations, domains, selected, selectedId, context, selectContext, selectCreatedPreparation,
     active, domain, scope,
     load, loading, error, capabilities, prepState, elsewhere, openPreparation, confirmElsewhere]);
 

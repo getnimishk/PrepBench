@@ -670,7 +670,7 @@ export const HomePage: React.FC = () => {
     selected,
     selectedId: ctxSelectedId,
     capabilities: ctxCapabilities,
-    select,
+    selectContext,
     domain: ctxDomain,
     loading: ctxLoading,
     provided,
@@ -721,14 +721,14 @@ export const HomePage: React.FC = () => {
   const waitingForProvider = Boolean(provided && ctxLoading);
   const primary: Subject | null = useMemo(() => {
     if (subjects.length === 0) return null;
-    if (ctxSelectedId === null && (provided || (ctxLoading === false && typeof select === 'function'))) {
+    if (ctxSelectedId === null && (provided || (ctxLoading === false && typeof selectContext === 'function'))) {
       return null;
     }
     if (ctxSelectedId != null) {
       return subjects.find((s) => s.id === ctxSelectedId) ?? null;
     }
     return subjects.find((s) => s.has_exam_profile) ?? subjects[0];
-  }, [subjects, ctxSelectedId, ctxLoading, select, provided]);
+  }, [subjects, ctxSelectedId, ctxLoading, selectContext, provided]);
 
   const primaryId = primary?.id ?? null;
   const capabilities = useMemo(() => {
@@ -874,7 +874,7 @@ export const HomePage: React.FC = () => {
     return (
       <UnassignedHome
         subjects={subjects}
-        onSelect={(id) => select(id)}
+        onSelect={(id) => selectContext({ kind: 'track', id })}
       />
     );
   }

@@ -83,7 +83,7 @@ const COVERING_INPUT = {
 
 export const PreparationNewPage: React.FC = () => {
   const navigate = useNavigate();
-  const { refresh, select } = usePreparation();
+  const { refresh, selectCreatedPreparation } = usePreparation();
 
   const [step, setStep] = useState(1);
   const [kind, setKind] = useState<Kind>('certification');
@@ -156,7 +156,7 @@ export const PreparationNewPage: React.FC = () => {
         await attachContentPack(created.id, selectedPackId).catch(() => undefined);
       }
       await refresh();
-      select(created.id);
+      selectCreatedPreparation(created.id);
       navigate('/preparations');
     } catch (e: unknown) {
       // The server's message is shown verbatim: it names the preparation already

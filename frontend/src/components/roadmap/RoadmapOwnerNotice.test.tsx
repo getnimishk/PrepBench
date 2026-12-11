@@ -10,13 +10,13 @@ import { MemoryRouter } from 'react-router-dom';
 import { RoadmapOwnerNotice } from './RoadmapOwnerNotice';
 import type { RoadmapStatusHere } from '../../types/roadmap';
 
-const select = vi.fn();
+const openPreparation = vi.fn();
 let selectedId: number | null = 6;
 import { withActive } from '../../test/activeContext';
 vi.mock('../../context/PreparationContext', () => ({
   usePreparation: () => withActive(({
     selectedId,
-    select,
+    openPreparation,
     preparations: [{ id: 2, name: 'Databricks Data Platform' }, { id: 6, name: 'ADF' }],
   })),
 }));
@@ -29,13 +29,13 @@ vi.mock('../../services/api', () => ({
 }));
 
 const renderNotice = (status: RoadmapStatusHere | null, associated: number[] = [], onChanged = vi.fn()) => render(
-  <MemoryRouter>
+  <MemoryRouter initialEntries={['/roadmaps/11']}>
     <RoadmapOwnerNotice roadmap={{ id: 11, status_here: status, associated_subject_ids: associated }} onChanged={onChanged} />
   </MemoryRouter>,
 );
 
 beforeEach(() => {
-  select.mockReset();
+  openPreparation.mockReset();
   associateRoadmap.mockReset().mockResolvedValue({});
   startRoadmap.mockReset().mockResolvedValue({});
   selectedId = 6;
@@ -46,9 +46,10 @@ describe('RoadmapOwnerNotice', () => {
     renderNotice(null, [2]);
     expect(screen.getByRole('status')).toHaveTextContent('This roadmap belongs to Databricks Data Platform, not ADF.');
     expect(screen.getByRole('link', { name: "Open ADF's roadmaps" })).toHaveAttribute('href', '/roadmaps');
-    expect(select).not.toHaveBeenCalled();
+    expect(openPreparation).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('button', { name: 'Switch to Databricks Data Platform' }));
-    expect(select).toHaveBeenCalledWith(2);
+    // Opens the same roadmap for its owner by address; the resolver asks if that is elsewhere.
+    expect(openPreparation).toHaveBeenCalledWith(2, '/roadmaps/11');
   });
 
   it('says nothing when the roadmap is started here, or nothing is picked', () => {

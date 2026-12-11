@@ -3,7 +3,7 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import React, { useState } from 'react';
-import { Link as RouterLink } from 'react-router-dom';
+import { Link as RouterLink, useLocation } from 'react-router-dom';
 import { Alert, Box, Button } from '@mui/material';
 import { usePreparation } from '../../context/PreparationContext';
 import { associateRoadmap, startRoadmap } from '../../services/api';
@@ -32,7 +32,8 @@ export const RoadmapOwnerNotice: React.FC<{
   onChanged?: () => void;
 }> = ({ roadmap, onChanged }) => {
   // The picked context: a Track (by id, as before) or a Domain (Domains spec §6.3).
-  const { scope, active, select, preparations } = usePreparation();
+  const { scope, active, openPreparation, preparations } = usePreparation();
+  const location = useLocation();
   const selectedId = scope;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -105,7 +106,7 @@ export const RoadmapOwnerNotice: React.FC<{
       </>
     );
     action = owner && (
-      <Button variant="outlined" size="small" onClick={() => select(owner.id)}>Switch to {owner.name}</Button>
+      <Button variant="outlined" size="small" onClick={() => openPreparation(owner.id, location.pathname)}>Switch to {owner.name}</Button>
     );
   }
 

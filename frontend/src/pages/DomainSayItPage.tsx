@@ -3,7 +3,7 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Link as RouterLink, useNavigate } from 'react-router-dom';
+import { Link as RouterLink } from 'react-router-dom';
 import { Box, Button, Typography } from '@mui/material';
 import { MessageSquareQuote } from 'lucide-react';
 import { usePreparation } from '../context/PreparationContext';
@@ -32,8 +32,7 @@ type State =
   | { status: 'error'; message: string };
 
 export const DomainSayItPage: React.FC = () => {
-  const { domain, preparations, selectContext, loading } = usePreparation();
-  const navigate = useNavigate();
+  const { domain, preparations, openPreparation, loading } = usePreparation();
   const [state, setState] = useState<State>({ status: 'loading' });
   const [reload, setReload] = useState(0);
   const seq = useRef(0);
@@ -91,10 +90,7 @@ export const DomainSayItPage: React.FC = () => {
               <Button
                 key={p.id}
                 variant="outlined"
-                onClick={() => {
-                  selectContext({ kind: 'track', id: p.id });
-                  navigate('/interview');
-                }}
+                onClick={() => openPreparation(p.id, '/interview')}
               >
                 Open {p.name}’s Interview hub
               </Button>

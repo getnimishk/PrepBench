@@ -23,9 +23,10 @@ vi.mock('../services/api', () => ({
 }));
 
 const refresh = vi.fn();
+const openPreparation = vi.fn();
 const chosen: { id: number | null } = { id: 1 };
 vi.mock('../context/PreparationContext', () => ({
-  usePreparation: () => ({ selectedId: chosen.id, select: vi.fn(), refresh }),
+  usePreparation: () => ({ selectedId: chosen.id, openPreparation, refresh }),
 }));
 
 const READINESS = {
@@ -58,10 +59,24 @@ beforeEach(() => {
   api.getReviewCounts.mockReset().mockResolvedValue({ unreviewed: 12, spaced_due: 8 });
   api.getQuestionBankSummary.mockReset().mockResolvedValue({ questions: 709, missed_at_least_once: 71 });
   refresh.mockReset().mockResolvedValue(undefined);
+  openPreparation.mockReset();
   chosen.id = 1;
 });
 
 describe('PreparationsPage', () => {
+  // Navigation design, Phase 1: "Switch to" opens the preparation by its address; it never
+  // changes the header itself (the resolver asks when the preparation is elsewhere).
+  it('Switch to and a card open the preparation by address', async () => {
+    const user = userEvent.setup();
+    api.getSubjects.mockResolvedValue([PSM, SKILL]);
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Switch to' }));
+    expect(openPreparation).toHaveBeenCalledWith(2);
+    openPreparation.mockReset();
+    await user.click(screen.getByRole('button', { name: /^System Design:/ }));
+    expect(openPreparation).toHaveBeenCalledWith(2);
+  });
+
   it('rings no card as current when no preparation has been chosen', async () => {
     chosen.id = null;
     api.getSubjects.mockResolvedValue([PSM, SKILL]);
