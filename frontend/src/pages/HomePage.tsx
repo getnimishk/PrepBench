@@ -716,7 +716,9 @@ export const HomePage: React.FC = () => {
   // 3. Fallback to first subject with exam profile for standalone / unwrapped tests --
   //    never inside a provider: there, nothing chosen (or not yet loaded) is no subject,
   //    and a still-loading provider is waited for, not guessed at as PSM I.
-  const waitingForProvider = provided && ctxLoading && ctxSelectedId === null;
+  //    A loading provider is waited for whatever it already names: an address's `?prep` is not
+  //    checked until the list has loaded, so its preparation isn't shown before then.
+  const waitingForProvider = Boolean(provided && ctxLoading);
   const primary: Subject | null = useMemo(() => {
     if (subjects.length === 0) return null;
     if (ctxSelectedId === null && (provided || (ctxLoading === false && typeof select === 'function'))) {

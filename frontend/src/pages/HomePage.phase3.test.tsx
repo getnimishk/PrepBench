@@ -547,6 +547,23 @@ describe('Phase 3 — Unified Home & Certification Readiness Integration', () =>
     }
   });
 
+  // Final review, Important 2: an address's preparation isn't shown before the provider has checked it.
+  it('waits for a loading provider even when the address names a preparation', async () => {
+    const ctx = mockContext as MockPrepContext & Record<string, unknown>;
+    Object.assign(ctx, {
+      selectedId: 1, selected: null, capabilities: getSubjectCapabilities(1), provided: true, loading: true,
+    });
+    try {
+      renderHomePage();
+      expect(await screen.findByText('Loading your progress…')).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'Almost there' })).toBeNull();
+      expect(mockGetFocusTopics).not.toHaveBeenCalled();
+    } finally {
+      ctx.loading = false;
+      delete ctx.provided;
+    }
+  });
+
   it('Home shows only the prompt when the address names a preparation elsewhere', async () => {
     const ctx = mockContext as MockPrepContext & Record<string, unknown>;
     const domain = {

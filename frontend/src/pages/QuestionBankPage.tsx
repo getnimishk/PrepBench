@@ -15,6 +15,7 @@ import {
 } from '../services/api';
 import { usePreparation } from '../context/PreparationContext';
 import { PrepStateNotice, WhichPreparation } from '../components/common/PrepStateNotice';
+import { LoadingState } from '../components/common/States';
 import { Question, QuestionBankSummary, QuestionOutcome, QuestionType } from '../types/question';
 import { QuestionEditorModal } from '../components/question_bank/QuestionEditorModal';
 import { ImportModal } from '../components/question_bank/ImportModal';
@@ -99,15 +100,21 @@ export const QuestionBankPage: React.FC = () => {
   // The preparation is the one the provider resolved from the header and the address
   // (navigation design §5.1) -- an old `?subject=` link included, which it rewrites to
   // `?prep=`. This page reads no parameter of its own for it.
-  const { selected: selectedPreparation, prepState, context } = usePreparation();
+  const {
+    selected: selectedPreparation, selectedId, prepState, context, provided, loading: prepLoading,
+  } = usePreparation();
   const [scope, setScope] = useState<'preparation' | 'all'>('preparation');
-  const effectiveSubjectId = selectedPreparation?.id;
+  // Scoped by the resolved id, not by its record: an id the address named is still that
+  // preparation's while its record is unavailable (the list couldn't be read), never "all".
+  const effectiveSubjectId = selectedId ?? undefined;
   const effectiveSubject = selectedPreparation;
+  // Waiting for the provider to check the address: nothing is known yet, so nothing is read.
+  const resolving = Boolean(provided && prepLoading);
   // Nothing to show here until the learner answers: the address names a preparation this
   // header can't show, or a Domain is chosen with none open. Nothing is read meanwhile --
   // with no preparation the reads would be every bank's.
-  const blocked = prepState === 'elsewhere' || prepState === 'unknown'
-    || (context?.kind === 'domain' && !selectedPreparation);
+  const blocked = resolving || prepState === 'elsewhere' || prepState === 'unknown'
+    || (context?.kind === 'domain' && selectedId === null);
   const scopedSubjectId =
     scope === 'preparation' && effectiveSubjectId ? effectiveSubjectId : undefined;
   const [reviewedFilter, setReviewedFilter] = useState<'' | 'true' | 'false'>('');
@@ -441,9 +448,11 @@ export const QuestionBankPage: React.FC = () => {
     return (
       <Box>
         <PageHead eyebrow="Question Bank" title="Question Bank" />
-        {prepState === 'elsewhere' || prepState === 'unknown'
-          ? <PrepStateNotice />
-          : <WhichPreparation navKey="bank" path="/question-bank" />}
+        {resolving && <LoadingState label="Loading your preparations…" />}
+        {!resolving && (prepState === 'elsewhere' || prepState === 'unknown') && <PrepStateNotice />}
+        {!resolving && prepState !== 'elsewhere' && prepState !== 'unknown' && (
+          <WhichPreparation navKey="bank" path="/question-bank" />
+        )}
       </Box>
     );
   }

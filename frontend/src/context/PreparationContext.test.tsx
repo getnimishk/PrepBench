@@ -381,6 +381,36 @@ describe('The header and the address, resolved together (navigation design §5.1
   };
   const text = (id: string) => screen.getByTestId(id).textContent;
 
+  // Final review, Important 1: a list that could not be read is not a list without the choice.
+  it('a failed first load keeps the stored choice and calls nothing unknown', async () => {
+    localStorage.setItem(KEY, 't:5');
+    mockGetSubjects.mockRejectedValue({ isAxiosError: true, request: {} });
+    mockGetDomains.mockResolvedValue([D2, D3]);
+    render(
+      <MemoryRouter initialEntries={['/?prep=7']}>
+        <PreparationProvider><NavProbe /></PreparationProvider>
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(screen.getByTestId('loading')).toHaveTextContent('false'));
+    expect(text('state')).not.toBe('unknown');
+    expect(localStorage.getItem(KEY)).toBe('t:5');
+  });
+
+  // Final review, Important 3: a header pick never carries the old preparation's parameters.
+  it('a header pick that drops ?prep drops the old preparation\'s other parameters too', async () => {
+    const user = userEvent.setup();
+    await start('/question-bank?prep=7&question=123', 'd:2');
+    await user.click(screen.getByRole('button', { name: 'Select S' }));
+    expect(text('address')).toBe('/question-bank');
+  });
+
+  it('a header pick of a preparation in a Domain opens the page clean, with only its prep', async () => {
+    const user = userEvent.setup();
+    await start('/question-bank?prep=5&question=123', 't:5');
+    await user.click(screen.getByRole('button', { name: 'Select A' }));
+    expect(text('address')).toBe('/question-bank?prep=7');
+  });
+
   it('renders the address\'s preparation inside the header Domain', async () => {
     await start('/?prep=7', 'd:2');
     expect(text('selected-id')).toBe('7');

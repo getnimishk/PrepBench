@@ -500,7 +500,7 @@ describe('QuestionBankPage', () => {
   // Navigation design §5.5: the provider turns `?subject=` into `?prep=` and resolves it;
   // the page reads only what the provider resolved.
   it('takes its preparation from the resolver, not the address', async () => {
-    mockPrep = withActive({ preparations: [PSM], selected: PSM });
+    mockPrep = withActive({ preparations: [PSM], selected: PSM, selectedId: 1 });
     mockGetQuestions.mockResolvedValue({ items: [], total: 0 });
     renderPage('/question-bank?subject=4');
 
@@ -509,6 +509,27 @@ describe('QuestionBankPage', () => {
     ));
     expect(mockGetQuestions).not.toHaveBeenCalledWith(expect.objectContaining({ subject_id: 4 }));
     expect(mockGetQuestionBankSummary).toHaveBeenCalledWith(1);
+  });
+
+  // Final review, Important 2: before the provider has checked the address, nothing is read --
+  // with no preparation known yet the reads would be every bank's.
+  it('reads nothing while the provider is still loading', async () => {
+    mockPrep = { ...withActive({ preparations: [], selected: null, selectedId: 7 }), provided: true, loading: true, prepState: 'ok' };
+    renderPage('/question-bank?prep=7');
+
+    expect(await screen.findByRole('heading', { name: 'Question Bank', level: 1 })).toBeInTheDocument();
+    expect(mockGetQuestions).not.toHaveBeenCalled();
+    expect(mockGetQuestionBankSummary).not.toHaveBeenCalled();
+    expect(mockGetQuestionFilters).not.toHaveBeenCalled();
+  });
+
+  it('scopes to the resolved preparation id even when its record is not in the list', async () => {
+    mockPrep = { ...withActive({ preparations: [], selected: null, selectedId: 7 }), provided: true, loading: false, prepState: 'ok' };
+    mockGetQuestions.mockResolvedValue({ items: [], total: 0 });
+    renderPage('/question-bank?prep=7');
+
+    await waitFor(() => expect(mockGetQuestions).toHaveBeenCalledWith(expect.objectContaining({ subject_id: 7 })));
+    expect(mockGetQuestions).not.toHaveBeenCalledWith(expect.objectContaining({ subject_id: undefined }));
   });
 
   it('asks which preparation in a Domain with none open, and reads no questions', async () => {

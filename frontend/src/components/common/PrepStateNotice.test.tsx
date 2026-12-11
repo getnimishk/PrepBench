@@ -64,6 +64,15 @@ describe('PrepStateNotice (navigation design §5.2)', () => {
     expect(localStorage.getItem(CONTEXT_KEY)).toBeNull();
   });
 
+  // Final review: with the Domains unread, a preparation in a Domain is not "on its own".
+  it('never calls a preparation in a Domain standalone when the Domains could not be read', async () => {
+    mockGetDomains.mockRejectedValue({ isAxiosError: true, request: {} });
+    await renderAt(<PrepStateNotice />, '/?prep=7', 't:5');
+    expect(screen.getByText('This page is for Associate, in another Domain.')).toBeInTheDocument();
+    expect(screen.queryByText(/on its own/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Open it there' })).toBeInTheDocument();
+  });
+
   it('renders nothing when the address resolved', async () => {
     await renderAt(<PrepStateNotice />, '/?prep=7', 'd:2');
     expect(screen.queryByText(/This page is for/)).not.toBeInTheDocument();

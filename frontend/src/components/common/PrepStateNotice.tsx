@@ -22,17 +22,22 @@ export const PrepStateNotice: React.FC = () => {
   const { prepState, elsewhere, confirmElsewhere, domain, context, preparations } = usePreparation();
 
   if (prepState === 'elsewhere' && elsewhere) {
-    const { prep, domain: home } = elsewhere;
+    const { prep, domain: home, inDomain } = elsewhere;
+    // A preparation in a Domain whose name can't be read (the Domains failed to load) is
+    // still in a Domain: never described as standalone.
+    let sentence = `This page is for ${prep.name}, which you work on on its own.`;
+    let action = `Open ${prep.name}`;
+    if (home) {
+      sentence = `This page is for ${prep.name}, in ${home.name}.`;
+      action = `Open it in ${home.name}`;
+    } else if (inDomain) {
+      sentence = `This page is for ${prep.name}, in another Domain.`;
+      action = 'Open it there';
+    }
     return (
       <Note role="status">
-        <Typography sx={{ fontWeight: 700, mb: 1 }}>
-          {home
-            ? `This page is for ${prep.name}, in ${home.name}.`
-            : `This page is for ${prep.name}, which you work on on its own.`}
-        </Typography>
-        <Button variant="contained" size="small" onClick={confirmElsewhere}>
-          {home ? `Open it in ${home.name}` : `Open ${prep.name}`}
-        </Button>
+        <Typography sx={{ fontWeight: 700, mb: 1 }}>{sentence}</Typography>
+        <Button variant="contained" size="small" onClick={confirmElsewhere}>{action}</Button>
       </Note>
     );
   }
