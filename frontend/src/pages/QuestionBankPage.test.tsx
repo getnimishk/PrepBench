@@ -11,8 +11,6 @@ import { QuestionBankPage } from './QuestionBankPage';
 import { QUESTIONS_IMPORTED } from '../context/importLauncherContext';
 import { Question } from '../types/question';
 import { withActive } from '../test/activeContext';
-import { CCDAK, DATABRICKS, KAFKA, NAV_DOMAINS, NAV_PREPARATIONS } from '../test/navFixtures';
-import { UNASSIGNED_CAPABILITIES } from '../services/capabilities';
 
 // Off by default: the page then reads the provider's empty default, as before. A test that
 // needs a resolved preparation, or a resolver state, sets it.
@@ -174,15 +172,6 @@ const Where: React.FC = () => {
 };
 
 const PSM = { id: 1, name: 'Professional Scrum Master I', slug: 'psm-i', kind: 'certification', question_count: 709 };
-
-/** Databricks chosen in the header, with the given resolver state and no preparation open. */
-const inDomain = (state: Record<string, unknown>) => ({
-  preparations: NAV_PREPARATIONS, domains: NAV_DOMAINS, selected: null, selectedId: null,
-  context: { kind: 'domain', id: 2 }, domain: DATABRICKS, scope: { kind: 'domain', id: 2 },
-  active: { ref: { kind: 'domain', id: 2 }, name: 'Databricks', kind: 'domain', content_packs: [], track: null, domain: DATABRICKS },
-  capabilities: UNASSIGNED_CAPABILITIES, elsewhere: null, openPreparation: vi.fn(), confirmElsewhere: vi.fn(),
-  ...state,
-});
 
 function renderPage(entry: string | { pathname: string; state: unknown } = '/question-bank') {
   return render(

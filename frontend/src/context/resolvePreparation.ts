@@ -67,6 +67,24 @@ export function homeContext(prep: Subject, domains: LearningDomain[] | null): Co
   return { kind: 'track', id: prep.id };
 }
 
+export interface HeaderEntry {
+  ref: ContextRef;
+  name: string;
+}
+
+/**
+ * Where the learner can work: every live Domain, then every preparation that stands alone. A
+ * preparation inside a Domain is reached through its Domain, never chosen alone (navigation
+ * design, decision 1). With the Domains unread, a preparation that names one is still in it.
+ */
+export function headerEntries(preparations: Subject[], domains: LearningDomain[] | null): HeaderEntry[] {
+  return [
+    ...(domains ?? []).map((d) => ({ ref: { kind: 'domain', id: d.id } as ContextRef, name: d.name })),
+    ...preparations.filter((p) => homeContext(p, domains).kind === 'track')
+      .map((p) => ({ ref: { kind: 'track', id: p.id } as ContextRef, name: p.name })),
+  ];
+}
+
 const same = (a: ContextRef | null, b: ContextRef | null) =>
   a === b || (a !== null && b !== null && a.kind === b.kind && a.id === b.id);
 

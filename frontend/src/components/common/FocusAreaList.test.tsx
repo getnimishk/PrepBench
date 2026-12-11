@@ -7,7 +7,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { FocusAreaList, headerEntries } from './FocusAreaList';
+import { FocusAreaList } from './FocusAreaList';
+import { headerEntries } from '../../context/resolvePreparation';
 import { NAV_DOMAINS, NAV_PREPARATIONS } from '../../test/navFixtures';
 import type { LearningDomain, Subject } from '../../types/subject';
 

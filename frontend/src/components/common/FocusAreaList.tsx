@@ -5,28 +5,8 @@
 import React from 'react';
 import { Box, Button } from '@mui/material';
 import { usePreparation } from '../../context/PreparationContext';
-import type { ContextRef } from '../../services/scope';
-import { homeContext } from '../../context/resolvePreparation';
-import type { LearningDomain, Subject } from '../../types/subject';
+import { headerEntries, type HeaderEntry } from '../../context/resolvePreparation';
 import { Detail } from '../ui/primitives';
-
-export interface HeaderEntry {
-  ref: ContextRef;
-  name: string;
-}
-
-/**
- * Where the learner can work: every live Domain, then every preparation that stands alone. A
- * preparation inside a Domain is reached through its Domain, never chosen alone (navigation
- * design, decision 1). With the Domains unread, a preparation that names one is still in it.
- */
-export function headerEntries(preparations: Subject[], domains: LearningDomain[] | null): HeaderEntry[] {
-  return [
-    ...(domains ?? []).map((d) => ({ ref: { kind: 'domain', id: d.id } as ContextRef, name: d.name })),
-    ...preparations.filter((p) => homeContext(p, domains).kind === 'track')
-      .map((p) => ({ ref: { kind: 'track', id: p.id } as ContextRef, name: p.name })),
-  ];
-}
 
 /** The header's choices as a list: choosing one makes it where the learner works and opens its Home. */
 export const FocusAreaList: React.FC = () => {
