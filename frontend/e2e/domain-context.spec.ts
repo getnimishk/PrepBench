@@ -73,9 +73,8 @@ test('2: completing a topic in Azure leaves ADF unchanged', async ({ page, reque
   expect((await topicIn(request, roadmapId, topicId, { learning_domain_id: azure.id })).topic.status).toBe('completed');
   expect((await topicIn(request, roadmapId, topicId, { subject_id: adf.id })).topic.status).toBe('not_started');
 
-  // And the page, in ADF.
-  await pickPreparation(page, adf.name);
-  await page.goto(`/roadmaps/${roadmapId}/topics/${topicId}`);
+  // And the page, in ADF: a preparation inside a Domain is opened by its address (navigation design §5.3).
+  await page.goto(`/roadmaps/${roadmapId}/topics/${topicId}?prep=${adf.id}`);
   await expect(page.getByRole('heading', { name: 'Triggers', level: 1 })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Demonstrate', exact: true })).toBeVisible();
   await expect(page.getByText(ANSWER)).toHaveCount(0);
@@ -89,8 +88,7 @@ test('14: Start here gives a preparation new progress of its own', async ({ page
 
   // ADF is given the roadmap, not started.
   expect((await request.post(`/api/v1/roadmaps/${roadmapId}/associations`, { params: { subject_id: adf.id } })).status()).toBe(201);
-  await pickPreparation(page, adf.name);
-  await page.goto(`/roadmaps/${roadmapId}`);
+  await page.goto(`/roadmaps/${roadmapId}?prep=${adf.id}`);
   await expect(page.getByText(`Not started in ${adf.name}.`)).toBeVisible();
   await page.getByRole('button', { name: 'Start here' }).click();
   await expect(page.getByText(`Not started in ${adf.name}.`)).toHaveCount(0);

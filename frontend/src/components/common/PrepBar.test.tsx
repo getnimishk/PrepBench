@@ -48,7 +48,7 @@ beforeEach(() => {
 describe('PrepBar: the breadcrumb and the preparation switcher (navigation design §5.7)', () => {
   it('shows the Domain, the preparation and the page', async () => {
     await renderAt('/question-bank?prep=7', 'd:2');
-    const bar = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    const bar = screen.getByRole('navigation', { name: 'Where you are' });
     expect(within(bar).getByRole('link', { name: 'Databricks' })).toHaveAttribute('href', '/');
     expect(within(bar).getByRole('button', { name: 'Switch preparation, current: Associate' })).toBeInTheDocument();
     expect(within(bar).getByText('Question Bank')).toHaveAttribute('aria-current', 'page');
@@ -56,7 +56,7 @@ describe('PrepBar: the breadcrumb and the preparation switcher (navigation desig
 
   it('is the Domain and the preparation on Preparation Home', async () => {
     await renderAt('/?prep=7', 'd:2');
-    const bar = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    const bar = screen.getByRole('navigation', { name: 'Where you are' });
     expect(within(bar).getByRole('link', { name: 'Databricks' })).toBeInTheDocument();
     expect(within(bar).queryByText('Question Bank')).not.toBeInTheDocument();
     expect(within(bar).getAllByRole('listitem')).toHaveLength(2);
@@ -93,7 +93,7 @@ describe('PrepBar: the breadcrumb and the preparation switcher (navigation desig
 
   it('is the preparation and the page for a standalone preparation, with no switcher', async () => {
     await renderAt('/question-bank', 't:5');
-    const bar = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    const bar = screen.getByRole('navigation', { name: 'Where you are' });
     expect(within(bar).getByText('Agentic AI')).toBeInTheDocument();
     expect(within(bar).getByText('Question Bank')).toHaveAttribute('aria-current', 'page');
     expect(within(bar).queryByRole('button')).not.toBeInTheDocument();
@@ -101,11 +101,11 @@ describe('PrepBar: the breadcrumb and the preparation switcher (navigation desig
 
   it('renders nothing on a standalone preparation\'s Home', async () => {
     await renderAt('/', 't:5');
-    expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Where you are' })).not.toBeInTheDocument();
   });
 
   it('renders nothing in a Domain with no preparation open', async () => {
     await renderAt('/', 'd:2');
-    expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Where you are' })).not.toBeInTheDocument();
   });
 });

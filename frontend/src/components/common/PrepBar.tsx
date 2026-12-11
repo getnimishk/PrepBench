@@ -95,7 +95,9 @@ export const PrepBar: React.FC = () => {
   return (
     <Box
       component="nav"
-      aria-label="Breadcrumb"
+      // Not "Breadcrumb": the roadmap topic, guide and demonstrate pages have their own, and two
+      // landmarks of one name fail axe (landmark-unique).
+      aria-label="Where you are"
       sx={{
         px: '34px', pt: '10px', borderBottom: '1px solid', borderColor: 'divider',
         pb: '10px', bgcolor: 'background.default', [NARROW_QUERY]: { px: '15px' },
