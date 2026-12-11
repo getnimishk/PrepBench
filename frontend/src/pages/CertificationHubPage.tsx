@@ -3,7 +3,7 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link as RouterLink, useSearchParams } from 'react-router-dom';
+import { Link as RouterLink } from 'react-router-dom';
 import {
   Alert,
   Box,
@@ -63,12 +63,10 @@ import type { HomeSummary, Subject } from '../types/subject';
 
 export const CertificationHubPage: React.FC = () => {
   const theme = useTheme();
-  const [searchParams] = useSearchParams();
   const {
     selected: ctxSelected,
     selectedId: ctxSelectedId,
     capabilities: ctxCapabilities,
-    select,
   } = usePreparation();
 
   const [subjects, setSubjects] = useState<Subject[]>([]);
@@ -77,8 +75,6 @@ export const CertificationHubPage: React.FC = () => {
   const [spacedDue, setSpacedDue] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-
-  const urlSubjectParam = searchParams.get('subject');
 
   useEffect(() => {
     let cancelled = false;
@@ -103,22 +99,13 @@ export const CertificationHubPage: React.FC = () => {
     };
   }, []);
 
-  // Resolve target subject strictly without silent switching. The slug is a
-  // preparation's identity and is what this hub's links carry, so it is tried
-  // first: a preparation named "4" is reached by "?subject=4", whichever
-  // preparation holds id 4. An id is still read for older links.
+  // The preparation is the one the provider resolved (navigation design §5.1). An old
+  // `?subject=` link -- an id or, here, a slug -- is read and rewritten to `?prep=` there;
+  // this page reads no parameter of its own, so it can never show another preparation.
   const targetSubject = useMemo(() => {
-    if (urlSubjectParam) {
-      const bySlug = subjects.find((s) => s.slug === urlSubjectParam);
-      if (bySlug) return bySlug;
-      const num = Number(urlSubjectParam);
-      return Number.isNaN(num) ? null : subjects.find((s) => s.id === num) ?? null;
-    }
-    if (ctxSelectedId != null) {
-      return subjects.find((s) => s.id === ctxSelectedId) ?? ctxSelected ?? null;
-    }
-    return null;
-  }, [urlSubjectParam, ctxSelectedId, ctxSelected, subjects]);
+    if (ctxSelectedId == null) return null;
+    return subjects.find((s) => s.id === ctxSelectedId) ?? ctxSelected ?? null;
+  }, [ctxSelectedId, ctxSelected, subjects]);
 
   const targetCapabilities = useMemo(() => {
     if (!targetSubject) return UNASSIGNED_CAPABILITIES;
@@ -213,16 +200,6 @@ export const CertificationHubPage: React.FC = () => {
     return <CapabilityUnavailablePage capability="Certification" subject={targetSubject} preparations={subjects} />;
   }
 
-  // This hub can show a preparation other than the one in the header: its own
-  // track chooser and CapabilityUnavailablePage link here with ?subject=. The
-  // screens it links on to are scoped by the header's preparation, so following
-  // one of those links unchanged opened another preparation's cards, drills or bank.
-  // Clicking one makes the shown preparation the one being worked in first:
-  // the learner's own action, on a page titled with it, not a silent switch.
-  const adoptTarget = () => {
-    if (targetSubject.id !== ctxSelectedId) select(targetSubject.id);
-  };
-
   // Authoritative data truth
   const hasQuestions = targetCapabilities.questionAvailability && targetSubject.question_count > 0;
   const questionCount = targetSubject.question_count ?? targetCapabilities.questionCount ?? 0;
@@ -273,7 +250,6 @@ export const CertificationHubPage: React.FC = () => {
                 variant="contained"
                 color="primary"
                 component={RouterLink}
-                onClick={adoptTarget}
                 to={`/exam-setup?kind=mock&subject=${targetSubject.id}`}
               >
                 Start Mock Exam
@@ -286,7 +262,6 @@ export const CertificationHubPage: React.FC = () => {
             <Button
               variant="outlined"
               component={RouterLink}
-              onClick={adoptTarget}
               to={`/question-bank?subject=${targetSubject.id}`}
             >
               Question Bank ({questionCount})
@@ -497,7 +472,6 @@ export const CertificationHubPage: React.FC = () => {
                       size="small"
                       variant="outlined"
                       component={RouterLink}
-                      onClick={adoptTarget}
                       to={`/exam-setup?kind=drill&subject=${targetSubject.id}`}
                     >
                       Start Drill
@@ -513,7 +487,6 @@ export const CertificationHubPage: React.FC = () => {
                       size="small"
                       variant="outlined"
                       component={RouterLink}
-                      onClick={adoptTarget}
                       to={`/practice/spaced?subject=${targetSubject.id}`}
                     >
                       Review Queue
@@ -528,7 +501,6 @@ export const CertificationHubPage: React.FC = () => {
                       size="small"
                       variant="outlined"
                       component={RouterLink}
-                      onClick={adoptTarget}
                       to={`/question-bank?subject=${targetSubject.id}`}
                     >
                       Open Bank
@@ -545,7 +517,6 @@ export const CertificationHubPage: React.FC = () => {
                   size="small"
                   variant="outlined"
                   component={RouterLink}
-                  onClick={adoptTarget}
                   to={`/question-bank?subject=${targetSubject.id}`}
                   sx={{ mt: 1.5 }}
                 >
@@ -577,7 +548,6 @@ export const CertificationHubPage: React.FC = () => {
                   variant="contained"
                   color="primary"
                   component={RouterLink}
-                  onClick={adoptTarget}
                   to={`/exam-setup?kind=mock&subject=${targetSubject.id}`}
                 >
                   Configure & Start Mock Exam
@@ -621,7 +591,6 @@ export const CertificationHubPage: React.FC = () => {
                 <Button
                   variant="outlined"
                   component={RouterLink}
-                  onClick={adoptTarget}
                   to={`/question-bank?subject=${targetSubject.id}`}
                 >
                   Open Question Bank to Import

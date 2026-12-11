@@ -297,12 +297,15 @@ describe('CertificationHubPage — Phase 4 Certification Integration', () => {
     ).toHaveAttribute('href', '/certification?subject=confluent-certified-developer-for-apache-kafka');
   });
 
-  it('links tracks by slug and reaches a preparation whose slug looks like a number, not the one holding that id', async () => {
-    // A certification named "4" has the slug "4"; Kafka holds id 4.
+  // The slug-before-id rule moved to the provider (PreparationContext.test.tsx); this hub
+  // shows the preparation it resolved: here the one named "4", not Kafka, which holds id 4.
+  it('shows the preparation the provider resolved from a slug link', async () => {
     const NAMED_FOUR: Subject = { ...PSM_SUBJECT, id: 40, name: '4', slug: '4', certification: 'Cert Four' };
     mockGetSubjects.mockResolvedValue([...ALL_SUBJECTS, NAMED_FOUR]);
-    mockPreparation.mockReturnValue({ selectedId: null, selected: null, capabilities: UNASSIGNED_CAPABILITIES });
-    renderCertHub('/certification?subject=4');
+    mockPreparation.mockReturnValue({
+      selectedId: 40, selected: NAMED_FOUR, capabilities: getSubjectCapabilities(NAMED_FOUR),
+    });
+    renderCertHub('/certification?prep=40');
     expect(await screen.findByRole('heading', { level: 1, name: /Cert Four|4/ })).toBeInTheDocument();
     expect(screen.queryByText(/Confluent Certified Developer for Apache Kafka/)).not.toBeInTheDocument();
   });
@@ -440,8 +443,6 @@ describe('CertificationHubPage -- the verdict comes from the readiness engine', 
 });
 
 describe('CertificationHubPage -- following its links keeps the certification it shows', () => {
-  const select = vi.fn();
-
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetSubjects.mockResolvedValue([PSM_SUBJECT, KAFKA_SUBJECT]);
@@ -450,34 +451,30 @@ describe('CertificationHubPage -- following its links keeps the certification it
     mockGetReviewCounts.mockResolvedValue({ spaced_due: 14, unreviewed: 2 });
   });
 
-  it("makes the shown preparation the working one before opening a screen scoped by the header's", async () => {
-    // Opened for PSM I from the hub's own track chooser while Kafka is in the header. Review,
-    // drills and the bank read the header's preparation, so without this the PSM I hub would
-    // open Kafka's (or no) cards.
+  // Phase 1: the hub shows only the resolved preparation, so there is nothing to adopt; an
+  // address naming another one is the gate's 'elsewhere' prompt, not this page's business.
+  it('shows the resolved preparation and has no adopt step', async () => {
+    const openPreparation = vi.fn();
+    const selectContext = vi.fn();
     mockPreparation.mockReturnValue({
-      selectedId: 4, selected: KAFKA_SUBJECT, capabilities: getSubjectCapabilities(4), select,
+      selectedId: 1, selected: PSM_SUBJECT, capabilities: getSubjectCapabilities(PSM_SUBJECT),
+      openPreparation, selectContext,
     });
-    renderCertHub('/certification?subject=1');
+    // The address names Kafka (4); the hub shows the resolved PSM I regardless.
+    renderCertHub('/certification?subject=4');
 
-    const q4 = await screen.findByRole('region', { name: '4. What should I practice next?' });
-    await userEvent.click(within(q4).getByRole('link', { name: 'Review Queue' }));
-    expect(select).toHaveBeenCalledWith(1);
-  });
-
-  it('changes nothing when the shown preparation already is the working one', async () => {
-    mockPreparation.mockReturnValue({
-      selectedId: 1, selected: PSM_SUBJECT, capabilities: getSubjectCapabilities(1), select,
-    });
-    renderCertHub();
-
-    const q4 = await screen.findByRole('region', { name: '4. What should I practice next?' });
-    await userEvent.click(within(q4).getByRole('link', { name: 'Start Drill' }));
-    expect(select).not.toHaveBeenCalled();
+    const q5 = await screen.findByRole('region', { name: '5. Can I start an exam now?' });
+    const mock = within(q5).getByRole('link', { name: 'Configure & Start Mock Exam' });
+    expect(mock).toHaveAttribute('href', '/exam-setup?kind=mock&subject=1');
+    expect(screen.queryByText(/Confluent Certified Developer for Apache Kafka/)).not.toBeInTheDocument();
+    await userEvent.click(mock);
+    expect(openPreparation).not.toHaveBeenCalled();
+    expect(selectContext).not.toHaveBeenCalled();
   });
 
   it('has no tabs that switch nothing', async () => {
     mockPreparation.mockReturnValue({
-      selectedId: 1, selected: PSM_SUBJECT, capabilities: getSubjectCapabilities(1), select,
+      selectedId: 1, selected: PSM_SUBJECT, capabilities: getSubjectCapabilities(1),
     });
     renderCertHub();
 

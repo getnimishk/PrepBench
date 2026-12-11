@@ -372,11 +372,12 @@ describe('InterviewHubPage -- tracks are offered from the live preparations, by 
     noLinkTo(/subject=3(\D|$)/);
   });
 
-  it('opens the recreated System Design from its slug link, with its studio', async () => {
+  // The provider resolves the slug link (PreparationContext.test.tsx); the hub shows what it resolved.
+  it('opens the recreated System Design, once resolved from its slug link, with its studio', async () => {
     mockGetSubjects.mockResolvedValue(RENUMBERED);
-    mockPreparation.mockReturnValue({ selectedId: null, selected: null, capabilities: UNASSIGNED_CAPABILITIES });
+    mockPreparation.mockReturnValue({ selectedId: 33, selected: SD_AT_33, capabilities: getSubjectCapabilities(SD_AT_33) });
 
-    renderInterviewHub('/interview?subject=system-design');
+    renderInterviewHub('/interview?prep=33');
 
     expect(await screen.findByRole('link', { name: 'Open Studio' })).toHaveAttribute('href', '/system-design');
     expect(screen.queryByText('Interview Unavailable')).not.toBeInTheDocument();
@@ -384,21 +385,24 @@ describe('InterviewHubPage -- tracks are offered from the live preparations, by 
 
   it('does not present the preparation now holding id 3 as System Design when opened by that id', async () => {
     mockGetSubjects.mockResolvedValue(RENUMBERED);
-    mockPreparation.mockReturnValue({ selectedId: null, selected: null, capabilities: UNASSIGNED_CAPABILITIES });
+    mockPreparation.mockReturnValue({
+      selectedId: 3, selected: KAFKA_STREAMS_AT_3, capabilities: getSubjectCapabilities(KAFKA_STREAMS_AT_3),
+    });
 
-    renderInterviewHub('/interview?subject=3');
+    renderInterviewHub('/interview?prep=3');
 
     expect(await screen.findByText('Interview Unavailable')).toBeInTheDocument();
     expect(screen.getByText('Interview is not configured for Kafka Streams')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Open Studio' })).not.toBeInTheDocument();
   });
 
-  it('reaches the preparation whose slug looks like a number, not the one holding that id', async () => {
-    // A preparation named "3" has the slug "3"; the link names it, whichever preparation holds id 3.
-    mockGetSubjects.mockResolvedValue([PSM_SUBJECT, KAFKA_STREAMS_AT_3, { ...ADF_AT_66, id: 40, name: 'Pipelines 3', slug: '3' }]);
-    mockPreparation.mockReturnValue({ selectedId: null, selected: null, capabilities: UNASSIGNED_CAPABILITIES });
+  it('shows the preparation the provider resolved from a slug that looks like a number', async () => {
+    // A preparation named "3" has the slug "3"; the provider resolves the link to it (id 40).
+    const PIPELINES_3: Subject = { ...ADF_AT_66, id: 40, name: 'Pipelines 3', slug: '3' };
+    mockGetSubjects.mockResolvedValue([PSM_SUBJECT, KAFKA_STREAMS_AT_3, PIPELINES_3]);
+    mockPreparation.mockReturnValue({ selectedId: 40, selected: PIPELINES_3, capabilities: getSubjectCapabilities(PIPELINES_3) });
 
-    renderInterviewHub('/interview?subject=3');
+    renderInterviewHub('/interview?prep=40');
 
     expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(/Pipelines 3/);
     expect(screen.queryByText('Interview Unavailable')).not.toBeInTheDocument();
@@ -438,24 +442,28 @@ describe('InterviewHubPage -- tracks are offered from the live preparations, by 
   });
 });
 
-describe('InterviewHubPage -- following its scenario links keeps the preparation it shows', () => {
-  it("makes the shown preparation the working one before opening its scenarios", async () => {
-    const select = vi.fn();
+describe('InterviewHubPage -- shows the resolved preparation only', () => {
+  // Phase 1: the hub shows only the resolved preparation, so there is nothing to adopt; an
+  // address naming another one is the gate's 'elsewhere' prompt, not this page's business.
+  it('shows the resolved preparation and has no adopt step', async () => {
+    const openPreparation = vi.fn();
+    const selectContext = vi.fn();
     mockGetSubjects.mockResolvedValue(ALL_SUBJECTS);
     mockGetInterviewQuestions.mockResolvedValue({ items: [], total: 0 });
     mockGetSystemDesignPrompts.mockResolvedValue({ items: [], total: 0 });
     mockGetSystemDesignAttempts.mockResolvedValue({ items: [], total: 0 });
     mockGetRecordings.mockResolvedValue({ items: [] });
     mockGetDesignReviews.mockResolvedValue({ items: [], total: 0 });
-    // Opened for ADF from the track chooser with nothing in the header: /scenarios reads the
-    // header's preparation, so without this it would show no ADF scenarios at all.
     mockPreparation.mockReturnValue({
-      selectedId: null, selected: null, capabilities: UNASSIGNED_CAPABILITIES, select,
+      selectedId: 6, selected: ADF_SUBJECT, capabilities: getSubjectCapabilities(ADF_SUBJECT),
+      openPreparation, selectContext,
     });
-    renderInterviewHub('/interview?subject=6');
+    // The address names PSM I (1); the hub shows the resolved ADF regardless.
+    renderInterviewHub('/interview?subject=1');
 
     await userEvent.click(await screen.findByRole('link', { name: /Practise from Azure Data Factory scenarios/ }));
-    expect(select).toHaveBeenCalledWith(6);
+    expect(openPreparation).not.toHaveBeenCalled();
+    expect(selectContext).not.toHaveBeenCalled();
   });
 });
 
@@ -484,7 +492,6 @@ describe('InterviewHubPage -- Lakehouse Lab P1-1: preparations with lab intervie
   });
 
   it('routes to interview-practice rather than scenarios when Databricks has saved lab questions', async () => {
-    const select = vi.fn();
     mockGetSubjects.mockResolvedValue([DATABRICKS_WITH_LAB_QUESTIONS]);
     mockGetInterviewQuestions.mockResolvedValue({ items: [], total: 1 });
     mockGetSystemDesignPrompts.mockResolvedValue({ items: [], total: 0 });
@@ -492,10 +499,11 @@ describe('InterviewHubPage -- Lakehouse Lab P1-1: preparations with lab intervie
     mockGetRecordings.mockResolvedValue({ items: [] });
     mockGetDesignReviews.mockResolvedValue({ items: [], total: 0 });
     mockPreparation.mockReturnValue({
-      selectedId: null, selected: null, capabilities: UNASSIGNED_CAPABILITIES, select,
+      selectedId: 2, selected: DATABRICKS_WITH_LAB_QUESTIONS,
+      capabilities: getSubjectCapabilities(DATABRICKS_WITH_LAB_QUESTIONS),
     });
 
-    renderInterviewHub('/interview?subject=databricks');
+    renderInterviewHub('/interview?prep=2');
 
     const mainBtn = await screen.findByRole('link', { name: /Practise Databricks questions/ });
     expect(mainBtn).toHaveAttribute('href', '/interview-practice');
@@ -503,8 +511,5 @@ describe('InterviewHubPage -- Lakehouse Lab P1-1: preparations with lab intervie
 
     expect(screen.getByText('Databricks lab interview questions')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Practise Questions' })).toHaveAttribute('href', '/interview-practice');
-
-    await userEvent.click(mainBtn);
-    expect(select).toHaveBeenCalledWith(2);
   });
 });

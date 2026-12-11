@@ -207,7 +207,9 @@ describe('Mock Exam setup', () => {
     expect(screen.queryByRole('button', { name: 'Start mock' })).not.toBeInTheDocument();
   });
 
-  it('follows the preparation picked in the header, not the address', async () => {
+  // Navigation design §5.5: the resolver decides; an old ?subject= is rewritten to prep by the
+  // provider, so this page never reads the address for its preparation.
+  it('sets the paper for the resolved preparation', async () => {
     mockPreparation.mockReturnValue({ selectedId: 3, selected: SKILL });
     renderSetup('/exam-setup?kind=mock&subject=1');
 
@@ -236,10 +238,11 @@ describe('Exam setup with no preparation chosen', () => {
     expect(mockStartExam).not.toHaveBeenCalled();
   });
 
-  it('uses a preparation named in the address, which is a choice', async () => {
+  it('never takes a preparation from the address: only the resolved one counts', async () => {
     renderSetup('/exam-setup?kind=mock&subject=1');
 
-    expect(await screen.findByRole('button', { name: 'Start mock' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Choose a preparation first' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Start mock' })).not.toBeInTheDocument();
   });
 });
 

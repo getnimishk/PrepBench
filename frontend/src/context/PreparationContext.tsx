@@ -136,8 +136,8 @@ const PreparationContext = createContext<PreparationContextValue>({
 
 export const usePreparation = () => useContext(PreparationContext);
 
-/** Spike: the one page whose own `?subject=` read moved into the resolver (§5.5). */
-const SUBJECT_COMPAT_PATHS = ['/question-bank'];
+/** The hubs' old links named a preparation by its slug as well as by its id (§5.5). */
+const SLUG_PATHS = ['/certification', '/interview'];
 
 /** "t:6" or "d:3" as a ContextRef; anything else is no choice. */
 function parseStoredContext(raw: string | null): ContextRef | null {
@@ -242,12 +242,21 @@ export const PreparationProvider: React.FC<{ children: React.ReactNode }> = ({ c
     if (state === 'online' && failedRef.current) void load();
   }), [load]);
 
-  // The address: `?prep`, else (on the one page that moved its own read here) `?subject`.
+  // The address: `?prep`, else `?subject`, the old name, read here once for every page (§5.5).
+  // On the hubs a slug is tried first, once the list is read (a preparation named "4" is
+  // reached by "?subject=4", whichever holds id 4), so nothing is rewritten before that.
   const params = new URLSearchParams(location.search);
   const fromPrep = parsePrepParam(params.get('prep'));
-  const fromSubject = fromPrep === null && SUBJECT_COMPAT_PATHS.includes(location.pathname)
-    ? parsePrepParam(params.get('subject'))
+  const rawSubject = fromPrep === null ? params.get('subject') : null;
+  const onSlugPath = SLUG_PATHS.includes(location.pathname);
+  const bySlug = rawSubject !== null && onSlugPath && listRead
+    ? preparations.find((p) => p.slug === rawSubject) ?? null
     : null;
+  const fromSubject = rawSubject === null || (onSlugPath && !listRead)
+    ? null
+    : bySlug?.id ?? parsePrepParam(rawSubject);
+  // A slug nothing has: said ("no longer exists"), and the address is left as it is.
+  const unmatchedSubject = rawSubject !== null && onSlugPath && listRead && fromSubject === null;
   const prepParam = fromPrep ?? fromSubject;
   const knownDomains = domainsRead ? domains : null;
 
@@ -255,8 +264,8 @@ export const PreparationProvider: React.FC<{ children: React.ReactNode }> = ({ c
   // resolution until the new lists arrive, so nothing returns to 'resolving' and the gate
   // never swaps out a page that is open.
   const resolution = useMemo(() => resolvePreparation({
-    stored, prepParam, preparations, domains: knownDomains, loaded: listRead, unmatchedSubject: false,
-  }), [stored, prepParam, preparations, knownDomains, listRead]);
+    stored, prepParam, preparations, domains: knownDomains, loaded: listRead, unmatchedSubject,
+  }), [stored, prepParam, preparations, knownDomains, listRead, unmatchedSubject]);
 
   const storeHeader = useCallback((ref: ContextRef | null) => {
     setStored((current) => (sameRef(current, ref) ? current : ref));
@@ -270,12 +279,16 @@ export const PreparationProvider: React.FC<{ children: React.ReactNode }> = ({ c
     if (listRead && !sameRef(resolution.header, stored)) storeHeader(resolution.header);
   }, [listRead, resolution.header, stored, storeHeader]);
 
-  // `?subject=` is the old name: rewritten to `prep` in place, with no history entry (§5.5).
+  // `?subject=` is the old name: rewritten to `prep` in place, with no history entry (§5.5),
+  // once the header is known. A standalone header's own preparation is dropped instead, so
+  // standalone addresses never carry `prep`.
+  const header = resolution.header;
   useEffect(() => {
-    if (fromSubject !== null) {
-      navigate(withPrep(location.pathname + location.search + location.hash, fromSubject), { replace: true });
-    }
-  }, [fromSubject, location.pathname, location.search, location.hash, navigate]);
+    if (fromSubject === null || !listRead) return;
+    const ownStandalone = header?.kind === 'track' && header.id === fromSubject;
+    const here = location.pathname + location.search + location.hash;
+    navigate(withPrep(here, ownStandalone ? null : fromSubject), { replace: true });
+  }, [fromSubject, listRead, header, location.pathname, location.search, location.hash, navigate]);
 
   /**
    * The header picker (and the focus-area list): the picked context's Home, always (the

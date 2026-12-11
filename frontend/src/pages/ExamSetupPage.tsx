@@ -47,7 +47,6 @@ const DRILL_MODES: { value: ExamMode; label: string; detail: string }[] = [
 export const ExamSetupPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const isDrill = searchParams.get('kind') === 'drill';
-  const requested = Number(searchParams.get('subject')) || null;
   const { selectedId } = usePreparation();
 
   const [subjects, setSubjects] = useState<Subject[] | null>(null);
@@ -68,14 +67,12 @@ export const ExamSetupPage: React.FC = () => {
     return <LoadingState label="Loading your preparations…" />;
   }
 
-  // Only ever a preparation somebody chose: the one in the header, or the one
-  // named in the address. It used to fall back to the first with an exam
-  // profile, then the first of all -- PSM I on every install -- so a learner
-  // who had chosen nothing was set a PSM I paper without being asked.
-  const subject =
-    subjects.find((s) => s.id === selectedId)
-    ?? subjects.find((s) => s.id === requested)
-    ?? null;
+  // Only ever the preparation the provider resolved from the header and the address
+  // (navigation design §5.1) -- an old `?subject=` link included, which it rewrites to
+  // `?prep=`. It used to fall back to the first with an exam profile, then the first of
+  // all -- PSM I on every install -- so a learner who had chosen nothing was set a PSM I
+  // paper without being asked.
+  const subject = subjects.find((s) => s.id === selectedId) ?? null;
 
   if (!subject && subjects.length > 0) {
     return (

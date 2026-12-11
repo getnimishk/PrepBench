@@ -160,20 +160,12 @@ describe('InsightsDomainPage', () => {
     expect(await screen.findByRole('heading', { name: 'Scrum Events' })).toBeInTheDocument();
   });
 
-  it('goes back to Insights when another preparation is picked', async () => {
-    const view = renderArea();
+  // Navigation design §5.5: an old ?subject= is rewritten to prep by the provider; this page
+  // reads the resolved preparation only, so an address can never point it at another one.
+  it('reads the area for the resolved preparation, never for the address\'s subject', async () => {
+    renderArea('/analytics/area?subject=99&domain=Scrum%20Events');
     await screen.findByRole('heading', { name: 'Scrum Events' });
-
-    mockPreparation.mockReturnValue({ selectedId: 2, selected: { ...PSM, id: 2, name: 'AWS' } });
-    view.rerender(
-      <MemoryRouter initialEntries={['/analytics/area?subject=1&domain=Scrum%20Events']}>
-        <Routes>
-          <Route path="/analytics/area" element={<InsightsDomainPage />} />
-          <Route path="/analytics" element={<div>insights page</div>} />
-        </Routes>
-      </MemoryRouter>,
-    );
-
-    expect(await screen.findByText('insights page')).toBeInTheDocument();
+    expect(mockDetail).toHaveBeenCalled();
+    expect(mockDetail.mock.calls.every((call) => call[0] === 1)).toBe(true);
   });
 });

@@ -2,8 +2,8 @@
 // Licensed under the PolyForm Noncommercial License 1.0.0 (see LICENSE).
 // Commercial use requires a separate licence from the copyright holder.
 
-import React, { useEffect, useRef, useState } from 'react';
-import { Link as RouterLink, useNavigate, useSearchParams } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { Link as RouterLink, useSearchParams } from 'react-router-dom';
 import { Alert, Box, Button, Typography } from '@mui/material';
 import { getDomainDetail, getSubjects } from '../services/api';
 import { loadFailed } from '../services/apiError';
@@ -48,28 +48,18 @@ const Stat: React.FC<{ label: string; value: string; detail: string; color?: str
 );
 
 export const InsightsDomainPage: React.FC = () => {
-  const navigate = useNavigate();
   const [params] = useSearchParams();
   const { selectedId } = usePreparation();
   const domain = params.get('domain') ?? '';
-  const subjectParam = Number(params.get('subject'));
-  const subjectId = Number.isInteger(subjectParam) && subjectParam > 0 ? subjectParam : selectedId;
+  // The area belongs to the preparation the provider resolved (an old `?subject=` link is
+  // rewritten to `?prep=` there). A header pick now opens Home, so nothing here follows it.
+  const subjectId = selectedId;
 
   const [detail, setDetail] = useState<DomainDetail | null>(null);
   const [subject, setSubject] = useState<Subject | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<{ notFound: boolean; message: string } | null>(null);
   const [attempt, setAttempt] = useState(0);
-
-  // An area belongs to one preparation. Picking another in the header leaves
-  // this page describing something that is no longer on screen, so it goes
-  // back to Insights, which describes the new one.
-  const openedWith = useRef(selectedId);
-  useEffect(() => {
-    if (selectedId !== openedWith.current && selectedId !== null && selectedId !== subjectId) {
-      navigate('/analytics', { replace: true });
-    }
-  }, [selectedId, subjectId, navigate]);
 
   useEffect(() => {
     if (!subjectId || !domain) {

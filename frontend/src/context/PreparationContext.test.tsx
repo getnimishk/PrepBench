@@ -554,10 +554,53 @@ describe('The header and the address, resolved together (navigation design §5.1
     expect(text('address')).toBe('/');
   });
 
-  it('ignores ?subject= on other pages', async () => {
-    await start('/certification?subject=7', 'd:2');
+  it('?subject= is rewritten to prep on any page, without a history entry', async () => {
+    const user = userEvent.setup();
+    await start('', 'd:2', ['/', '/exam-setup?subject=7&kind=mock']);
+    await waitFor(() => expect(text('address')).toBe('/exam-setup?kind=mock&prep=7'));
+    expect(text('nav-type')).toBe('REPLACE');
+    expect(text('selected-id')).toBe('7');
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    expect(text('address')).toBe('/');
+  });
+
+  it('a slug is read on the Certification hub', async () => {
+    await start('/certification?subject=prep-7', 'd:2');
+    await waitFor(() => expect(text('address')).toBe('/certification?prep=7'));
+    expect(text('selected-id')).toBe('7');
+  });
+
+  it('a slug is read on the Interview hub', async () => {
+    await start('/interview?subject=prep-4', 'd:3');
+    await waitFor(() => expect(text('address')).toBe('/interview?prep=4'));
+    expect(text('selected-id')).toBe('4');
+  });
+
+  it('on the hubs a slug wins over an id, so a preparation named "4" is reached, not the one holding id 4', async () => {
+    const FOUR = { ...track(40, '4', 'certification', null), slug: '4' };
+    mockGetSubjects.mockResolvedValue([A, P, K, S, FOUR]);
+    mockGetDomains.mockResolvedValue([D2, D3]);
+    render(
+      <MemoryRouter initialEntries={['/certification?subject=4']}>
+        <PreparationProvider><NavProbe /></PreparationProvider>
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(text('address')).toBe('/certification'));
+    expect(text('selected-id')).toBe('40');
+  });
+
+  it('a slug no preparation has leaves the address and is unknown', async () => {
+    await start('/certification?subject=no-such-prep', 'd:2');
+    expect(text('state')).toBe('unknown');
+    expect(text('address')).toBe('/certification?subject=no-such-prep');
     expect(text('selected-id')).toBe('null');
-    expect(text('address')).toBe('/certification?subject=7');
+  });
+
+  it('the standalone header\'s own subject is dropped, not turned into prep', async () => {
+    await start('/question-bank?subject=5', 't:5');
+    await waitFor(() => expect(text('address')).toBe('/question-bank'));
+    expect(text('selected-id')).toBe('5');
+    expect(text('state')).toBe('ok');
   });
 
   it('names no preparation and nothing as unknown while the list is still loading', async () => {

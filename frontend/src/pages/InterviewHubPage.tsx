@@ -3,7 +3,7 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link as RouterLink, useSearchParams } from 'react-router-dom';
+import { Link as RouterLink } from 'react-router-dom';
 import {
   Box,
   Button,
@@ -57,12 +57,10 @@ const countOr = (n: number | null, noun: string, nounPlural = `${noun}s`): strin
 
 export const InterviewHubPage: React.FC = () => {
   const theme = useTheme();
-  const [searchParams] = useSearchParams();
   const {
     selected: ctxSelected,
     selectedId: ctxSelectedId,
     capabilities: ctxCapabilities,
-    select,
   } = usePreparation();
 
   // Each source is held as what was read, or null when the read failed, so a
@@ -80,8 +78,6 @@ export const InterviewHubPage: React.FC = () => {
   // Questions saved under this preparation (a Skill's scenarios save their
   // Say-it question here). undefined while unread.
   const [subjectQuestionTotal, setSubjectQuestionTotal] = useState<number | null | undefined>(undefined);
-
-  const urlSubjectParam = searchParams.get('subject');
 
   useEffect(() => {
     let cancelled = false;
@@ -114,22 +110,13 @@ export const InterviewHubPage: React.FC = () => {
     };
   }, []);
 
-  // Strict subject resolution without silent substitution. The slug is a
-  // preparation's identity and is what this hub's links carry, so it is tried
-  // first: a preparation named "3" is reached by "?subject=3", whichever
-  // preparation holds id 3. An id is still read for older links.
+  // The preparation is the one the provider resolved (navigation design §5.1). An old
+  // `?subject=` link -- an id or, here, a slug -- is read and rewritten to `?prep=` there;
+  // this page reads no parameter of its own, so it can never show another preparation.
   const targetSubject = useMemo(() => {
-    if (urlSubjectParam) {
-      const bySlug = subjects.find((s) => s.slug === urlSubjectParam);
-      if (bySlug) return bySlug;
-      const num = Number(urlSubjectParam);
-      return Number.isNaN(num) ? null : subjects.find((s) => s.id === num) ?? null;
-    }
-    if (ctxSelectedId != null) {
-      return subjects.find((s) => s.id === ctxSelectedId) ?? ctxSelected ?? null;
-    }
-    return null;
-  }, [urlSubjectParam, ctxSelectedId, ctxSelected, subjects]);
+    if (ctxSelectedId == null) return null;
+    return subjects.find((s) => s.id === ctxSelectedId) ?? ctxSelected ?? null;
+  }, [ctxSelectedId, ctxSelected, subjects]);
 
   const targetCapabilities = useMemo(() => {
     if (!targetSubject) return UNASSIGNED_CAPABILITIES;
@@ -214,16 +201,6 @@ export const InterviewHubPage: React.FC = () => {
   // read from its record (the `system-design` slug), never its id.
   const isSystemDesignSubject = targetCapabilities.systemDesignStudio;
 
-  // This hub can show a preparation other than the one in the header: its own
-  // track chooser and CapabilityUnavailablePage link here with ?subject=. The
-  // screens it links on to are scoped by the header's preparation, so following
-  // one of those links unchanged opened another preparation's scenarios.
-  // Clicking one makes the shown preparation the one being worked in first:
-  // the learner's own action, on a page titled with it, not a silent switch.
-  const adoptTarget = () => {
-    if (targetSubject.id !== ctxSelectedId) select(targetSubject.id);
-  };
-
   // Recordings are kept across every preparation; the page says so where it
   // counts them rather than presenting them as this preparation's.
   const recordingCount = recordings == null ? null : recordings.length;
@@ -274,7 +251,6 @@ export const InterviewHubPage: React.FC = () => {
                 variant="contained"
                 color="primary"
                 component={RouterLink}
-                onClick={adoptTarget}
                 to="/interview-practice"
               >
                 Practise {targetSubject.name} questions
@@ -284,7 +260,6 @@ export const InterviewHubPage: React.FC = () => {
                 variant="contained"
                 color="primary"
                 component={RouterLink}
-                onClick={adoptTarget}
                 to="/scenarios"
               >
                 Practise from {targetSubject.name} scenarios
@@ -518,7 +493,6 @@ export const InterviewHubPage: React.FC = () => {
                   size="small"
                   variant="outlined"
                   component={RouterLink}
-                  onClick={adoptTarget}
                   to={isLabInterviewPrep ? "/interview-practice" : "/scenarios"}
                 >
                   {isLabInterviewPrep ? 'Practise Questions' : 'Explore Scenarios'}
