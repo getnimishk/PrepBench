@@ -168,9 +168,23 @@ function readStoredContext(): ContextRef | null {
   }
 }
 
-function writeStoredContext(ref: ContextRef | null): void {
+/** The stored form of a header the learner cleared ("All contexts at a glance"), as opposed to
+ *  never having chosen one: the resolver adopts an address's preparation only in the second case. */
+const CLEARED = 'none';
+
+function readStoredCleared(): boolean {
   try {
-    if (ref === null) {
+    return localStorage.getItem(STORAGE_KEY) === CLEARED;
+  } catch {
+    return false;
+  }
+}
+
+function writeStoredContext(ref: ContextRef | null, cleared = false): void {
+  try {
+    if (ref === null && cleared) {
+      localStorage.setItem(STORAGE_KEY, CLEARED);
+    } else if (ref === null) {
       localStorage.removeItem(STORAGE_KEY);
     } else {
       localStorage.setItem(STORAGE_KEY, storedForm(ref));
@@ -190,6 +204,7 @@ export const PreparationProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const [domainsRead, setDomainsRead] = useState(false);
   // The stored header, as last written. The resolver validates it on every render.
   const [stored, setStored] = useState<ContextRef | null>(readStoredContext);
+  const [cleared, setCleared] = useState<boolean>(readStoredCleared);
   const [loading, setLoading] = useState(true);
   // Whether the preparations have been read. A failed read is not an empty list: until one
   // succeeds, nothing stored is forgotten and no address is called unknown.
@@ -261,12 +276,14 @@ export const PreparationProvider: React.FC<{ children: React.ReactNode }> = ({ c
   // resolution until the new lists arrive, so nothing returns to 'resolving' and the gate
   // never swaps out a page that is open.
   const resolution = useMemo(() => resolvePreparation({
-    stored, prepParam, preparations, domains: knownDomains, loaded: listRead, unmatchedSubject,
-  }), [stored, prepParam, preparations, knownDomains, listRead, unmatchedSubject]);
+    stored, cleared, prepParam, preparations, domains: knownDomains, loaded: listRead, unmatchedSubject,
+  }), [stored, cleared, prepParam, preparations, knownDomains, listRead, unmatchedSubject]);
 
-  const storeHeader = useCallback((ref: ContextRef | null) => {
+  // `asCleared`: the learner chose no context, which is remembered as a choice (see CLEARED).
+  const storeHeader = useCallback((ref: ContextRef | null, asCleared = false) => {
     setStored((current) => (sameRef(current, ref) ? current : ref));
-    writeStoredContext(ref);
+    setCleared(ref === null && asCleared);
+    writeStoredContext(ref, asCleared);
   }, []);
 
   // The two header changes the resolver makes itself -- following a stored preparation into
@@ -294,7 +311,7 @@ export const PreparationProvider: React.FC<{ children: React.ReactNode }> = ({ c
    * address, where the resolver asks before reopening it in its own context.
    */
   const selectContext = useCallback((ref: ContextRef | null) => {
-    storeHeader(ref);
+    storeHeader(ref, ref === null);
     navigate('/');
   }, [storeHeader, navigate]);
 

@@ -22,7 +22,7 @@ const t = (id: number): ContextRef => ({ kind: 'track', id });
 const d = (id: number): ContextRef => ({ kind: 'domain', id });
 
 const resolve = (over: Partial<ResolveInput>): Resolution => resolvePreparation({
-  stored: null, prepParam: null, preparations: [A, P, K, S], domains: [D2, D3], loaded: true,
+  stored: null, cleared: false, prepParam: null, preparations: [A, P, K, S], domains: [D2, D3], loaded: true,
   unmatchedSubject: false, ...over,
 });
 const result = (header: ContextRef | null, activeId: number | null, prepState: Resolution['prepState'],
@@ -46,6 +46,16 @@ describe('resolvePreparation: the header first, then the address against it (spe
   });
   it('is elsewhere for a preparation in another Domain, and keeps the header', () => {
     expect(resolve({ stored: d(2), prepParam: 4 })).toEqual(result(d(2), null, 'elsewhere', { prep: K, home: d(3) }));
+  });
+  // Review finding I1: a header the learner cleared ("All contexts at a glance") is a choice, so
+  // Back to an address naming a preparation asks; only a profile where nothing was ever chosen
+  // adopts the address.
+  it('asks before opening an address\'s preparation on a header the learner cleared', () => {
+    expect(resolve({ stored: null, cleared: true, prepParam: 7 }))
+      .toEqual(result(null, null, 'elsewhere', { prep: A, home: d(2) }));
+  });
+  it('adopts the address\'s preparation where nothing was ever chosen', () => {
+    expect(resolve({ stored: null, cleared: false, prepParam: 7 })).toEqual(result(d(2), 7, 'ok'));
   });
   it('is elsewhere for a standalone preparation while a Domain is the header', () => {
     expect(resolve({ stored: d(2), prepParam: 5 })).toEqual(result(d(2), null, 'elsewhere', { prep: S, home: t(5) }));

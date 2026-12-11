@@ -4,7 +4,7 @@
 
 import React, { useEffect, useSyncExternalStore } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { PrepGate } from './PrepGate';
@@ -177,6 +177,26 @@ describe('PrepGate', () => {
   it('outside a provider it renders the page', () => {
     state = nowhere({ provided: false, prepState: 'resolving' });
     renderGate('/review');
+    expect(mounts).toBe(1);
+  });
+
+  // Review finding I2: a page that works without any context (My Preparations, Settings…) stays
+  // mounted when a refresh makes the address's preparation unknown -- archiving the open one there
+  // must not swap the page out for a false "no longer exists".
+  it('a page that needs no context stays mounted when its address\'s preparation becomes unknown', () => {
+    state = inDatabricks({ prepState: 'ok', selectedId: 7 });
+    renderGate('/preparations?prep=7', 'My Preparations');
+    expect(mounts).toBe(1);
+    act(() => setPrep({ prepState: 'unknown', selectedId: null }));
+    expect(screen.getByRole('heading', { name: 'My Preparations' })).toBeInTheDocument();
+    expect(screen.queryByText(/no longer exists/)).not.toBeInTheDocument();
+    expect(mounts).toBe(1);
+  });
+
+  it('a page that needs no context renders for a preparation elsewhere too', () => {
+    state = inDatabricks({ prepState: 'elsewhere', elsewhere: { prep: NAV_PREPARATIONS[3], home: { kind: 'domain', id: 3 } } });
+    renderGate('/settings?prep=4', 'Your settings');
+    expect(screen.getByRole('heading', { name: 'Your settings' })).toBeInTheDocument();
     expect(mounts).toBe(1);
   });
 

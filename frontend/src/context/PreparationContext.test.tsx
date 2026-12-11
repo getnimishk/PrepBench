@@ -370,6 +370,7 @@ describe('The header and the address, resolved together (navigation design §5.1
         <button onClick={() => confirmElsewhere()}>Confirm</button>
         <button onClick={() => selectContext({ kind: 'domain', id: 3 })}>Pick Kafka</button>
         <button onClick={() => selectContext({ kind: 'track', id: 5 })}>Pick S</button>
+        <button onClick={() => selectContext(null)}>Pick all contexts</button>
         <button onClick={() => selectCreatedPreparation(9)}>Created 9</button>
         <button onClick={() => { void refresh(); }}>Refresh</button>
         <button onClick={() => navigate(-1)}>Back</button>
@@ -430,6 +431,31 @@ describe('The header and the address, resolved together (navigation design §5.1
     expect(localStorage.getItem(KEY)).toBe('d:2');
     expect(text('selected-id')).toBe('7');
     expect(text('address')).toBe('/question-bank?prep=7&question=12');
+  });
+
+  // Review finding I1: "All contexts at a glance" is a choice too, so Back to an address naming a
+  // preparation asks instead of quietly making that preparation's Domain the header.
+  it('Back after clearing the header asks, and leaves the header cleared', async () => {
+    const user = userEvent.setup();
+    await start('/question-bank?prep=7', 'd:2');
+    await user.click(screen.getByRole('button', { name: 'Pick all contexts' }));
+    expect(text('address')).toBe('/');
+    expect(localStorage.getItem(KEY)).toBe('none');
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    expect(text('address')).toBe('/question-bank?prep=7');
+    expect(text('state')).toBe('elsewhere');
+    expect(text('context')).toBe('none');
+    expect(localStorage.getItem(KEY)).toBe('none');
+
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
+    expect(localStorage.getItem(KEY)).toBe('d:2');
+    expect(text('selected-id')).toBe('7');
+  });
+
+  it('a cleared header is remembered across a reload, and a copied link still asks', async () => {
+    await start('/question-bank?prep=7', 'none');
+    expect(text('state')).toBe('elsewhere');
+    expect(text('context')).toBe('none');
   });
 
   it('a header pick of a standalone preparation opens its Home', async () => {

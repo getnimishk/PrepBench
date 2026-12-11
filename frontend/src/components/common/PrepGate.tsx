@@ -51,6 +51,10 @@ export const PrepGate: React.FC<{ children: React.ReactNode }> = ({ children }) 
     return <LoadingState label="Loading your preparations…" />;
   }
 
+  // A page that needs no context (My Preparations, Settings…) is shown whatever the address's
+  // preparation turns out to be: archiving the open one there must not swap the page out.
+  const route = routeFor(pathname);
+  if ((prepState === 'unknown' || prepState === 'elsewhere') && route?.need === 'global') return <>{children}</>;
   if (prepState === 'unknown') {
     if (context) return <>{head}<PrepStateNotice /></>;
     return (
@@ -66,7 +70,6 @@ export const PrepGate: React.FC<{ children: React.ReactNode }> = ({ children }) 
     return <>{head}<PrepStateNotice onConfirmed={() => { confirmed.current = true; }} /></>;
   }
 
-  const route = routeFor(pathname);
   if (prepState === 'none' && route) {
     const needsOne = route.need === 'preparation' || route.need === 'unowned';
     if (context?.kind === 'domain' && needsOne) {

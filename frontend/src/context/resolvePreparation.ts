@@ -28,6 +28,8 @@ export type PrepState = 'resolving' | 'none' | 'ok' | 'unknown' | 'elsewhere';
 export interface ResolveInput {
   /** The stored header (`prepbench.selectedContext`). */
   stored: ContextRef | null;
+  /** The learner cleared the header ("All contexts at a glance"): a choice, unlike never having chosen. */
+  cleared: boolean;
   /** Already parsed: `?prep`, or `?subject` on a compatibility path. */
   prepParam: number | null;
   /** Live, unarchived preparations. */
@@ -118,7 +120,9 @@ export function resolvePreparation(input: ResolveInput): Resolution {
     const prep = input.preparations.find((p) => p.id === prepParam);
     if (!prep) return { header, activeId: null, prepState: 'unknown', elsewhere: null };
     const home = homeContext(prep, input.domains);
-    if (header === null || same(home, header)) {
+    // An empty header adopts the address only where nothing was ever chosen (a fresh profile, a
+    // copied link); a header the learner cleared is a choice, so Back to an old address asks.
+    if ((header === null && !input.cleared) || same(home, header)) {
       return { header: home, activeId: prep.id, prepState: 'ok', elsewhere: null };
     }
     return { header, activeId: null, prepState: 'elsewhere', elsewhere: { prep, home } };
