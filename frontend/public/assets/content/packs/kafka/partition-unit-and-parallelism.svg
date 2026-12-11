@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 390" width="980" height="390" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <rect width="980" height="390" fill="#f8fafc" rx="14"/>
+  <text x="490" y="34" text-anchor="middle" font-size="18" font-weight="700" fill="#0f172a">Partition First Principle &amp; The Consumer Group Parallelism Ceiling</text>
+
+  <!-- Left panel: Partition as the 4-way fundamental unit -->
+  <rect x="28" y="56" width="330" height="306" rx="12" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
+  <text x="193" y="88" text-anchor="middle" font-size="15" font-weight="700" fill="#1e3a8a">First Principle: A Partition Is the Unit Of</text>
+
+  <rect x="52" y="108" width="282" height="50" rx="8" fill="#ffffff" stroke="#bfdbfe"/>
+  <text x="193" y="131" text-anchor="middle" font-size="14" font-weight="700" fill="#1e40af">1. Parallelism</text>
+  <text x="193" y="149" text-anchor="middle" font-size="12" fill="#475569">Distributes writes &amp; consumer group reads</text>
+
+  <rect x="52" y="168" width="282" height="50" rx="8" fill="#ffffff" stroke="#bfdbfe"/>
+  <text x="193" y="191" text-anchor="middle" font-size="14" font-weight="700" fill="#1e40af">2. Ordering</text>
+  <text x="193" y="209" text-anchor="middle" font-size="12" fill="#475569">Strict append order guaranteed ONLY inside 1 partition</text>
+
+  <rect x="52" y="228" width="282" height="50" rx="8" fill="#ffffff" stroke="#bfdbfe"/>
+  <text x="193" y="251" text-anchor="middle" font-size="14" font-weight="700" fill="#1e40af">3. Storage</text>
+  <text x="193" y="269" text-anchor="middle" font-size="12" fill="#475569">Physical segment directory (&lt;topic&gt;-&lt;partition&gt;)</text>
+
+  <rect x="52" y="288" width="282" height="50" rx="8" fill="#ffffff" stroke="#bfdbfe"/>
+  <text x="193" y="311" text-anchor="middle" font-size="14" font-weight="700" fill="#1e40af">4. Replication</text>
+  <text x="193" y="329" text-anchor="middle" font-size="12" fill="#475569">1 Leader + Followers tracked in ISR per partition</text>
+
+  <!-- Right panel: Golden rule 3 partitions vs 4 consumers -->
+  <rect x="382" y="56" width="570" height="306" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="667" y="88" text-anchor="middle" font-size="15" font-weight="700" fill="#0f172a">Golden Rule: Max Active Consumers in a Group &lt;= Partitions</text>
+  <text x="667" y="108" text-anchor="middle" font-size="12" fill="#475569">Topic `orders` (3 Partitions) read by Consumer Group `billing` (4 Instances)</text>
+
+  <!-- Partitions -->
+  <rect x="412" y="134" width="160" height="44" rx="8" fill="#dcfce7" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="492" y="161" text-anchor="middle" font-size="13" font-weight="700" fill="#14532d">Partition 0 [0,1,2...]</text>
+
+  <rect x="412" y="192" width="160" height="44" rx="8" fill="#dcfce7" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="492" y="219" text-anchor="middle" font-size="13" font-weight="700" fill="#14532d">Partition 1 [0,1,2...]</text>
+
+  <rect x="412" y="250" width="160" height="44" rx="8" fill="#dcfce7" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="492" y="277" text-anchor="middle" font-size="13" font-weight="700" fill="#14532d">Partition 2 [0,1,2...]</text>
+
+  <!-- Arrows -->
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#16a34a"/>
+    </marker>
+  </defs>
+  <line x1="574" y1="156" x2="704" y2="148" stroke="#16a34a" stroke-width="2.2" marker-end="url(#arr)"/>
+  <line x1="574" y1="214" x2="704" y2="206" stroke="#16a34a" stroke-width="2.2" marker-end="url(#arr)"/>
+  <line x1="574" y1="272" x2="704" y2="264" stroke="#16a34a" stroke-width="2.2" marker-end="url(#arr)"/>
+
+  <!-- Consumers -->
+  <rect x="712" y="126" width="212" height="42" rx="8" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.5"/>
+  <text x="818" y="152" text-anchor="middle" font-size="13" font-weight="700" fill="#166534">Consumer 1 (Active: P0)</text>
+
+  <rect x="712" y="184" width="212" height="42" rx="8" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.5"/>
+  <text x="818" y="210" text-anchor="middle" font-size="13" font-weight="700" fill="#166534">Consumer 2 (Active: P1)</text>
+
+  <rect x="712" y="242" width="212" height="42" rx="8" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.5"/>
+  <text x="818" y="268" text-anchor="middle" font-size="13" font-weight="700" fill="#166534">Consumer 3 (Active: P2)</text>
+
+  <rect x="712" y="300" width="212" height="44" rx="8" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="5,4"/>
+  <text x="818" y="320" text-anchor="middle" font-size="13" font-weight="700" fill="#92400e">Consumer 4 — IDLE</text>
+  <text x="818" y="336" text-anchor="middle" font-size="11" fill="#b45309">No partition left to assign</text>
+
+  <text x="530" y="334" text-anchor="middle" font-size="12" font-weight="600" fill="#64748b">Only 3 partitions exist</text>
+</svg>

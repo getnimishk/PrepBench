@@ -54,3 +54,27 @@ describe('Explanation links', () => {
     expect(screen.getByRole('link', { name: 'docs' })).toBeInTheDocument();
   });
 });
+
+describe('Explanation in a study guide', () => {
+  it('draws ### as an h3, > as a quote and *italic*, with code inside them', () => {
+    const text = ['### Why `logs` work', '> **Kafka** is a log', 'A *"call `send()`"* here'].join('\n');
+    const { container } = render(<Explanation text={text} guide />);
+    expect(screen.getByRole('heading', { level: 3, name: 'Why logs work' })).toBeInTheDocument();
+    expect(container.querySelector('blockquote strong')?.textContent).toBe('Kafka');
+    expect(container.querySelector('em code')?.textContent).toBe('send()');
+  });
+
+  it('leaves the same markers alone outside a guide', () => {
+    const { container } = render(<Explanation text={'### Not a heading\n> not a quote\nA *word*'} />);
+    expect(screen.queryByRole('heading')).toBeNull();
+    expect(container.querySelector('blockquote')).toBeNull();
+    expect(container.querySelector('em')).toBeNull();
+    expect(screen.getByText('### Not a heading')).toBeInTheDocument();
+  });
+
+  it('never reads bold, a lone asterisk or a glob as italic', () => {
+    const { container } = render(<Explanation text={'**bold** and 5 * 3 * 2 and system.compute.*'} guide />);
+    expect(container.querySelector('em')).toBeNull();
+    expect(container.querySelector('strong')?.textContent).toBe('bold');
+  });
+});

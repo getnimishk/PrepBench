@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 390" width="980" height="390" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <rect width="980" height="390" fill="#f8fafc" rx="14"/>
+  <text x="490" y="34" text-anchor="middle" font-size="18" font-weight="700" fill="#0f172a">Topic, Partition Logs, Segments &amp; Per-Partition Routing</text>
+
+  <!-- Producer -->
+  <rect x="26" y="110" width="170" height="150" rx="12" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
+  <text x="111" y="138" text-anchor="middle" font-size="14" font-weight="700" fill="#1e3a8a">Producer</text>
+  <rect x="40" y="152" width="142" height="36" rx="6" fill="#ffffff" stroke="#bfdbfe"/>
+  <text x="111" y="175" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1e40af">Key = ORDER-101</text>
+  <text x="111" y="210" text-anchor="middle" font-size="11" fill="#334155">hash(key) % 3 = 0</text>
+  <text x="111" y="232" text-anchor="middle" font-size="11" fill="#475569">No key -&gt; sticky batch</text>
+
+  <defs>
+    <marker id="arw" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb"/>
+    </marker>
+  </defs>
+  <line x1="198" y1="170" x2="246" y2="122" stroke="#2563eb" stroke-width="2.2" marker-end="url(#arw)"/>
+
+  <!-- Logical Topic Box -->
+  <rect x="252" y="58" width="388" height="304" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="446" y="84" text-anchor="middle" font-size="15" font-weight="700" fill="#0f172a">Logical Topic: `orders.lifecycle`</text>
+
+  <!-- P0 -->
+  <rect x="274" y="100" width="344" height="70" rx="8" fill="#f0fdf4" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="288" y="122" font-size="13" font-weight="700" fill="#14532d">Partition 0 (Leader: Broker 1)</text>
+  <rect x="288" y="132" width="96" height="26" rx="4" fill="#ffffff" stroke="#86efac"/>
+  <text x="336" y="149" text-anchor="middle" font-size="10.5" font-family="Consolas, monospace" fill="#0f172a">0: 101 CREATED</text>
+  <rect x="392" y="132" width="96" height="26" rx="4" fill="#ffffff" stroke="#86efac"/>
+  <text x="440" y="149" text-anchor="middle" font-size="10.5" font-family="Consolas, monospace" fill="#0f172a">1: 104 CREATED</text>
+  <rect x="496" y="132" width="108" height="26" rx="4" fill="#dcfce7" stroke="#16a34a"/>
+  <text x="550" y="149" text-anchor="middle" font-size="10.5" font-weight="700" font-family="Consolas, monospace" fill="#14532d">2: 101 PAID -&gt;</text>
+
+  <!-- P1 -->
+  <rect x="274" y="184" width="344" height="70" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.2"/>
+  <text x="288" y="206" font-size="13" font-weight="700" fill="#334155">Partition 1 (Leader: Broker 2)</text>
+  <rect x="288" y="216" width="96" height="26" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="336" y="233" text-anchor="middle" font-size="10.5" font-family="Consolas, monospace" fill="#0f172a">0: 102 CREATED</text>
+  <rect x="392" y="216" width="96" height="26" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="440" y="233" text-anchor="middle" font-size="10.5" font-family="Consolas, monospace" fill="#0f172a">1: 102 PAID</text>
+
+  <!-- P2 -->
+  <rect x="274" y="268" width="344" height="70" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.2"/>
+  <text x="288" y="290" font-size="13" font-weight="700" fill="#334155">Partition 2 (Leader: Broker 3)</text>
+  <rect x="288" y="300" width="96" height="26" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="336" y="317" text-anchor="middle" font-size="10.5" font-family="Consolas, monospace" fill="#0f172a">0: 103 CREATED</text>
+
+  <!-- Physical Segment Folder -->
+  <rect x="664" y="58" width="290" height="304" rx="12" fill="#fffbeb" stroke="#fcd34d" stroke-width="1.5"/>
+  <text x="809" y="84" text-anchor="middle" font-size="14" font-weight="700" fill="#78350f">On Broker 1 Disk (`log.dirs`)</text>
+  <text x="809" y="106" text-anchor="middle" font-size="12" font-family="Consolas, monospace" fill="#92400e">orders.lifecycle-0/</text>
+
+  <rect x="684" y="122" width="250" height="58" rx="8" fill="#ffffff" stroke="#fde68a"/>
+  <text x="698" y="143" font-size="12" font-weight="700" font-family="Consolas, monospace" fill="#475569">00000000000000000000.log</text>
+  <text x="698" y="162" font-size="11" fill="#64748b">Closed segment (retained / compacted)</text>
+
+  <rect x="684" y="192" width="250" height="58" rx="8" fill="#ffffff" stroke="#fde68a"/>
+  <text x="698" y="213" font-size="12" font-weight="700" font-family="Consolas, monospace" fill="#475569">.index  &amp;  .timeindex</text>
+  <text x="698" y="232" font-size="11" fill="#64748b">Sparse offset &amp; timestamp lookups</text>
+
+  <rect x="684" y="262" width="250" height="60" rx="8" fill="#fef3c7" stroke="#f59e0b"/>
+  <text x="698" y="283" font-size="12" font-weight="700" font-family="Consolas, monospace" fill="#92400e">00000000000000500000.log</text>
+  <text x="698" y="302" font-size="11" fill="#78350f">Active segment (appending until 1 GiB / 7d)</text>
+
+  <text x="809" y="346" text-anchor="middle" font-size="11" font-weight="600" fill="#78350f">Retention drops closed segments, never live lines</text>
+</svg>

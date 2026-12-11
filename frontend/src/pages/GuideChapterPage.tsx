@@ -17,7 +17,7 @@ import { ADF_LAB } from '../services/adfLab/lab';
 import { KAFKA_LAB } from '../services/kafkaLab/lab';
 import { DATABRICKS_LAB } from '../services/databricksLab/lab';
 import type { ContentPackDetail } from '../types/contentPack';
-import { Explanation } from '../components/common/Explanation';
+import { Explanation, InlineMarkdown } from '../components/common/Explanation';
 import { ErrorState, LoadingState } from '../components/common/States';
 import { Actions, Detail, Good, Note, PageHead, Panel, PanelHead, Pill, Section } from '../components/ui/primitives';
 
@@ -237,7 +237,7 @@ export const GuideChapterPage: React.FC = () => {
         <Section key={b.heading ?? i} sx={i === 0 ? { mt: 0 } : undefined}>
           <Panel component="section" aria-labelledby={b.heading ? `block-${i}` : undefined}>
             {b.heading && <PanelHead title={b.heading} titleId={`block-${i}`} />}
-            {b.md && <Explanation text={b.md} variant="body1" />}
+            {b.md && <Explanation text={b.md} variant="body1" guide />}
             {b.table && (
               <TableContainer
                 tabIndex={0}
@@ -247,11 +247,11 @@ export const GuideChapterPage: React.FC = () => {
               >
                 <Table size="small">
                   <TableHead>
-                    <TableRow>{b.table.head.map((h, j) => <TableCell key={`${h}-${j}`}>{h}</TableCell>)}</TableRow>
+                    <TableRow>{b.table.head.map((h, j) => <TableCell key={`${h}-${j}`}><InlineMarkdown text={h} /></TableCell>)}</TableRow>
                   </TableHead>
                   <TableBody>
                     {b.table.rows.map((r) => (
-                      <TableRow key={r.join('|')}>{r.map((cell, j) => <TableCell key={`${j}-${cell}`}>{cell}</TableCell>)}</TableRow>
+                      <TableRow key={r.join('|')}>{r.map((cell, j) => <TableCell key={`${j}-${cell}`}><InlineMarkdown text={cell} /></TableCell>)}</TableRow>
                     ))}
                   </TableBody>
                 </Table>

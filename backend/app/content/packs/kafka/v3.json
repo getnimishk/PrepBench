@@ -1,0 +1,1238 @@
+{
+  "pack_id": "kafka",
+  "version": 3,
+  "title": "Apache Kafka",
+  "summary": "Version 3 · Topic-by-topic study guide organized by curriculum topic, learning objective, and success criteria (Kafka 4.x context).",
+  "docs_url": "https://kafka.apache.org/43/",
+  "source_notes": "docs/research/kafka-documentation-notes.md",
+  "chapters": [
+    {
+      "id": "event-streaming-fundamentals",
+      "title": "Event Streaming Fundamentals",
+      "summary": "Understand pub/sub, queues vs logs and event streaming.",
+      "sources": "§5, §13 · Event Streaming, Queues, Pub/Sub & Log Fundamentals",
+      "blocks": [
+        {
+          "heading": "1. What is Event Streaming?",
+          "md": "An **event** (also called a **record** or **message**) captures a fact that happened in a business or technical system—such as an order placed, a payment cleared, or a sensor reading reported.\n\n**Event streaming** is the practice of capturing data in real time as continuous streams of events, storing those event streams durably, and letting applications react to them either immediately as they arrive or retrospectively later.\n\nThree core capabilities define event streaming:\n\n1. **Publish & Subscribe:** Systems emit streams of events continuously while independent applications subscribe to read them.\n2. **Durable Storage:** Events remain persisted for a defined retention period rather than vanishing immediately upon delivery.\n3. **Real-Time & Retrospective Processing:** Applications transform streams live or rewind to reprocess past events whenever new services launch or bugs are fixed."
+        },
+        {
+          "heading": "2. Traditional Message Queues (Point-to-Point)",
+          "md": "In a **message queue**, producers place tasks or messages into a shared queue and a pool of worker consumers competes to pull and process them.\n\n- **Delivery rule:** Each message is delivered to **one** worker in the pool.\n- **Lifecycle:** Once the worker acknowledges completion, the message is **removed** from the queue.\n- **Best suited for:** Distributing independent background jobs (such as sending password-reset emails or resizing uploaded images) across multiple workers.\n- **Where it stops:** Because acknowledged messages are deleted, multiple separate teams cannot independently read the same historical stream, and consumers cannot rewind back to yesterday's events."
+        },
+        {
+          "heading": "3. Classic Publish-Subscribe (Pub/Sub)",
+          "md": "In classic **publish-subscribe (pub/sub)**, publishers emit events to a named channel/topic and every subscribed application receives its own copy.\n\n- **Delivery rule:** Broadcast one event copy to **every** active subscriber.\n- **Best suited for:** Decoupling one event emitter from many independent listeners (for instance, `OrderPlaced` triggering Billing, Shipping, and Notification services without the publisher knowing about them).\n- **Where it stops:** Classic ephemeral pub/sub models do not retain long-lived ordered history for late-joining consumers, and splitting one subscriber's workload across multiple parallel instances requires extra routing or queue wiring."
+        },
+        {
+          "heading": "4. Queues vs Pub/Sub vs Append-Only Distributed Logs",
+          "md": "Modern event streaming introduces a different storage foundation: the **append-only distributed log**.\n\nInstead of deleting a record after one worker reads it—or broadcasting ephemeral copies that disappear—an append-only log writes every event sequentially to persistent log files and never modifies existing entries. Each reader simply tracks its own numeric position (**offset**) in the log.\n\n```\nAppend-Only Event Log:   [0: OrderCreated] -> [1: PaymentCleared] -> [2: OrderShipped]\n                                 ^                                         ^\n                   Reader Group B (replaying)                    Reader Group A (caught up)\n```\n\n### Why logs bridge queues and pub/sub\n- **Multiple independent readers (Pub/Sub behavior):** Reader Group A and Reader Group B maintain separate positions, so both read the complete event history independently.\n- **Parallel work sharing (Queue behavior):** Inside a single reader group, shards/partitions of the log can be divided among worker instances so each event is handled once by that group.\n- **Time-travel replay:** Because reads are non-destructive, any group can rewind its position to reprocess events from an earlier point in time (within retention).",
+          "table": {
+            "head": [
+              "Model",
+              "Who Receives Each Event?",
+              "Lifecycle After Read",
+              "Replay & Multi-Reader Support"
+            ],
+            "rows": [
+              [
+                "Message Queue (Point-to-Point)",
+                "Exactly ONE competing worker in a pool",
+                "Deleted once acknowledged",
+                "No replay after ack; single-purpose consumption"
+              ],
+              [
+                "Classic Pub/Sub",
+                "Every active subscriber receives a copy",
+                "Typically transient / not kept long-term per reader",
+                "Late subscribers miss past events unless paired with queues/storage"
+              ],
+              [
+                "Append-Only Event Log",
+                "Every independent consumer group gets all events; instances within a group split the work",
+                "Retained by configured time/size policy, untouched by reads",
+                "Full replay from any retained position; new groups backfill effortlessly"
+              ]
+            ]
+          }
+        },
+        {
+          "heading": "5. Real-World Mental Shift & Example",
+          "md": "**Traditional queue mindset:** *\"Send a command message to Consumer B so B executes it and deletes it.\"*\n\n**Event streaming mindset:** *\"Record immutable facts (`OrderPlaced`, `PaymentFailed`) into a durable log so any current or future service can react, aggregate, audit, or replay at its own speed.\"*\n\n### E-commerce Example\nSuppose an Order Service emits an event whenever an order changes state:\n- **Billing** reads the stream across 3 worker instances in parallel to charge cards.\n- **Notifications** reads the exact same events independently to send confirmation emails.\n- **Audit / Search** launches two weeks later, starts reading from the start of retained history, and builds an index without the Order Service re-sending anything."
+        },
+        {
+          "heading": "6. Common Misconceptions",
+          "table": {
+            "head": [
+              "Myth",
+              "Reality"
+            ],
+            "rows": [
+              [
+                "\"Queues and pub/sub cannot coexist in one platform.\"",
+                "**False.** An append-only partitioned log gives pub/sub fan-out across distinct consumer groups while distributing shards like a queue inside each group."
+              ],
+              [
+                "\"Reading an event from a log removes it for other consumers.\"",
+                "**False.** Consumers track read positions independently; storage retention controls deletion, not consumer reads."
+              ],
+              [
+                "\"Event streaming replaces all traditional queues.\"",
+                "**False.** Point-to-point queues still shine when you only need simple worker dispatch, per-message priority/delay routing, and no replay."
+              ]
+            ]
+          }
+        },
+        {
+          "heading": "7. Concept Check & Review Questions",
+          "md": "**Q1: Explain publish-subscribe (pub/sub) vs a message queue.**\nA **message queue** uses competing workers so each message is delivered to and processed by **one** worker, then deleted upon acknowledgement. **Publish-subscribe (pub/sub)** broadcasts each published event so **multiple independent subscribers** each receive their own copy and react separately.\n\n**Q2: How does an append-only log extend both models for event streaming?**\nEvents are appended sequentially and retained on disk instead of popped on delivery. Independent subscriber groups keep separate read positions (delivering pub/sub fan-out and replay), while workers inside the same group share log partitions (delivering queue-style horizontal scaling)."
+        },
+        {
+          "heading": "Quick Revision Summary",
+          "md": "- **Event streaming:** Capture real-time facts, store them durably in order, and process them live or retrospectively.\n- **Message queue:** Point-to-point competing workers; message deleted after acknowledgement; no replay.\n- **Pub/sub:** Independent subscribers each receive events; classic brokers lack durable log replay.\n- **Append-only log:** Non-destructive ordered storage with independent consumer positions—combining fan-out, parallel work sharing, and replay."
+        }
+      ]
+    },
+    {
+      "id": "kafka-introduction",
+      "title": "Kafka Introduction",
+      "summary": "Understand what Kafka is, core characteristics, and Kafka vs traditional message queues.",
+      "sources": "§1, §2, §5, §6, §9, §13, §23 · Apache Kafka 4.3 Introduction & Design",
+      "blocks": [
+        {
+          "heading": "1. What is Apache Kafka?",
+          "md": "The most accurate definition of Apache Kafka is:\n\n> **Kafka is a distributed, fault-tolerant, append-only event streaming platform built around partitioned logs.**\n\n### Kafka is NOT primarily\n- just a queue\n- just pub-sub\n- just messaging middleware\n- just an event bus\n\nThose are partial behaviors. At its core, Kafka is:\n\n```\nDistributed + Partitioned + Immutable Log\n```\n\nEverything else—scalability, fault tolerance, multi-subscriber replay, and stream processing—emerges from that design.\n\n### The deepest correct mental model\n> **A distributed system that stores ordered streams of immutable events in partitioned append-only logs, allowing multiple consumers to independently read, replay, and process those events at scale.**\n\nIn **Kafka 4.x**, cluster coordination and metadata also live inside Kafka itself via the **KRaft controller quorum** (Apache ZooKeeper was completely removed in Kafka 4.0)."
+        },
+        {
+          "heading": "2. Breaking Down the Definition: Core Characteristics",
+          "md": "Every phrase in the definition captures a concrete architectural mechanism:\n\n### 2.1 Distributed\nKafka runs across a cluster of multiple servers (**brokers**): `Broker 1`, `Broker 2`, `Broker 3`. Spreading data and leadership across brokers delivers scalability, fault tolerance, replication, and high availability.\n\n### 2.2 Event Streaming Platform\nKafka continuously handles streams of real-time events (orders, payments, clicks, sensor readings, application logs)—continuous flow, not one-off batch file transfers.\n\n### 2.3 Append-Only Log\nThis is Kafka's **most important concept**. Internally, Kafka appends records strictly at the end of log files without modifying existing entries:\n\n```\nOffset 0 -> Event A\nOffset 1 -> Event B\nOffset 2 -> Event C\n```\n\nCombined with OS page cache and zero-copy transfers (`sendfile`), sequential writes give high throughput, strict partition ordering, and replayability.\n\n### 2.4 Partitioned\nA topic (`orders-topic`) is split into partitions (`Partition 0`, `Partition 1`, `Partition 2`) distributed across brokers. **Without partitions, Kafka cannot scale**—partitions drive parallel writes, parallel consumers, and distributed storage.\n\n### 2.5 Immutable Events\nOnce written, **events are never updated**. Instead, a new state transition appends a new immutable event:\n\n```\nOrderCreated -> OrderPaid -> OrderShipped -> OrderDelivered\n```\n\nTogether they form an immutable **event history**.\n\n### 2.6 Consumers Read Independently\nKafka does **not** push messages aggressively or discard them on delivery. Consumers **pull** records and track their own offsets (`Read from Partition 1, Offset 500`), enabling replay, fault tolerance, multiple independent apps, and independent scaling.",
+          "table": {
+            "head": [
+              "Characteristic",
+              "Mechanism in Kafka 4.x",
+              "What It Enables"
+            ],
+            "rows": [
+              [
+                "**Distributed**",
+                "Multiple brokers + KRaft controller quorum (no ZooKeeper)",
+                "Scalability, replication, broker fault tolerance"
+              ],
+              [
+                "**Event Streaming Platform**",
+                "Continuous ingest, durable store, real-time processing",
+                "Continuous pipelines rather than batch file drops"
+              ],
+              [
+                "**Append-Only Log**",
+                "Sequential writes + OS page cache + zero-copy reads",
+                "High throughput, local order, non-destructive replay"
+              ],
+              [
+                "**Partitioned**",
+                "Topics sharded into independent partition logs",
+                "Horizontal broker spread & consumer group parallelism"
+              ],
+              [
+                "**Immutable Events**",
+                "Append-only state progression (`Created -> Paid -> Shipped`)",
+                "Auditable history & deterministic downstream rebuilds"
+              ],
+              [
+                "**Independent Pull Consumers**",
+                "Pull by `(partition, offset)` tracked per group",
+                "Slow-consumer isolation, multi-app fan-out, rewind"
+              ]
+            ]
+          }
+        },
+        {
+          "heading": "3. The Simplest Accurate Analogy: Git for Streaming Events",
+          "md": "Think of Kafka as **`Git for streaming events`**—built around the same immutable append philosophy:",
+          "table": {
+            "head": [
+              "Git",
+              "Apache Kafka"
+            ],
+            "rows": [
+              [
+                "Commit log",
+                "Event log"
+              ],
+              [
+                "Immutable history",
+                "Immutable events"
+              ],
+              [
+                "Replay commit history",
+                "Replay from any saved offset"
+              ],
+              [
+                "Distributed repositories",
+                "Distributed brokers & replicated partitions"
+              ],
+              [
+                "Append commits to branch",
+                "Append records to partition tail"
+              ]
+            ]
+          }
+        },
+        {
+          "heading": "4. Kafka vs Traditional Message Queues",
+          "md": "### Why \"Queue\" Definition Is Incomplete\nTraditional message queues (`RabbitMQ`, `ActiveMQ`, `Amazon SQS`) follow: **`consume -> remove message`** (smart broker pushes/dispatches, tracks individual acks, and deletes the message once acknowledged).\n\nKafka follows: **`consume -> retain message`** (records stay persisted on disk until the retention policy expires them).\n\n### Why \"Pub-Sub\" Definition Is Also Incomplete\n\"Pub-sub\" explains **multiple subscribers**, but it completely misses Kafka's **replay**, **partitions**, **offsets**, **scalability model**, **consumer groups**, and **append-only storage architecture**.\n\n### The Most Important Conceptual Shift\n- **Traditional messaging mindset:** `send message TO consumer`\n- **Kafka mindset:** `write event TO durable log` — and let consumers independently read from the log.",
+          "table": {
+            "head": [
+              "Comparison Axis",
+              "Apache Kafka (4.x)",
+              "Traditional Message Queues (RabbitMQ / SQS)"
+            ],
+            "rows": [
+              [
+                "Delivery lifecycle",
+                "`consume -> retain message` (until retention/compaction)",
+                "`consume -> remove message` upon acknowledgement"
+              ],
+              [
+                "Consumption model",
+                "Consumers **pull** batches by offset (`Partition 1, Offset 500`)",
+                "Broker **pushes** messages or manages per-item invisibility locks"
+              ],
+              [
+                "Replay & multiple readers",
+                "Multiple independent groups read & rewind the exact same history",
+                "No replay once consumed; needs separate queues per consumer upfront"
+              ],
+              [
+                "Routing model",
+                "Topic + partition key (`hash(key)`)",
+                "Complex exchanges, wildcards, priorities & per-message delay queues"
+              ],
+              [
+                "Slow consumer behavior",
+                "Consumer lags cleanly while events stay on disk",
+                "Unacked queues swell broker state, risking throttling or stalls"
+              ],
+              [
+                "Parallelism model",
+                "Group concurrency partitioned across topic partitions (or Share Groups 4.2+)",
+                "Workers compete freely on a single queue"
+              ]
+            ]
+          }
+        },
+        {
+          "heading": "5. When to Choose Kafka vs a Traditional Queue",
+          "md": "- **Choose Apache Kafka when:** Multiple applications need the same immutable event stream, historical replay/audit matters, per-entity ordering at scale is required, or streams feed CDC/connect/analytics pipelines.\n- **Choose a Traditional Message Queue (RabbitMQ / SQS) when:** You only need a straightforward work queue (run once, discard), per-message priority queues, arbitrary delayed scheduling per message, or complex exchange/wildcard routing."
+        },
+        {
+          "heading": "6. Common Misconceptions",
+          "table": {
+            "head": [
+              "Myth",
+              "Reality"
+            ],
+            "rows": [
+              [
+                "\"Kafka is slow because it appends every event to disk.\"",
+                "**False.** Sequential append I/O + OS page cache + end-to-end compression + zero-copy (`sendfile`) routinely beat in-memory random-access queues at scale."
+              ],
+              [
+                "\"Kafka is just another queue or pub-sub bus.\"",
+                "**Incomplete.** Queue and pub-sub are partial behaviors emerging from Kafka's partitioned immutable append-only log."
+              ],
+              [
+                "\"Kafka 4.x still needs ZooKeeper.\"",
+                "**Outdated.** ZooKeeper was completely removed in Kafka 4.0; KRaft manages cluster metadata natively."
+              ]
+            ]
+          }
+        },
+        {
+          "heading": "7. Concept Check & Review Questions",
+          "md": "### Architecture-Level One-Liner for Interviews\n> **Kafka is a distributed event streaming platform that uses partitioned append-only logs to provide scalable, fault-tolerant, replayable event processing.**\n\n**Q1: Explain what Apache Kafka is and why 'queue' and 'pub-sub' are incomplete descriptions.**\nKafka is a distributed, fault-tolerant, append-only event streaming platform built around partitioned logs—like Git for streaming events. Calling it a queue misses retention after read (`consume -> retain`, not `consume -> remove`), and calling it pub-sub misses partitions, offsets, consumer groups, storage architecture, and time-travel replay.\n\n**Q2: How does Kafka compare with traditional message queues like RabbitMQ or SQS?**\nTraditional queues send messages to consumers and delete them once acknowledged, optimizing for complex routing and background job dispatch. Kafka writes immutable events to a durable partitioned log and lets independent consumers pull by offset at their own pace with replayability and high sustained throughput."
+        },
+        {
+          "heading": "Quick Revision Summary",
+          "md": "- **Core identity:** `Distributed + Partitioned + Immutable Log` (analogy: **Git for streaming events**).\n- **6 Pillars:** Distributed brokers · Continuous event streaming · Append-only log (`Offset 0 -> 1 -> 2`) · Partitions for scale · Immutable event history · Independent pull consumers.\n- **Conceptual shift:** From `send message TO consumer` → `write event TO durable log`; from `consume -> remove` → `consume -> retain`."
+        }
+      ]
+    },
+    {
+      "id": "kafka-core-concepts",
+      "title": "Kafka Core Concepts and Terminology",
+      "summary": "Understand Producer, Consumer, Topic, Partition, Offset, Broker, Consumer Group, Consumer Offset.",
+      "sources": "§1, §2, §3, §5, §12, §13, §22 · Apache Kafka 4.3 Terminology & Design",
+      "blocks": [
+        {
+          "heading": "1. The Eight Core Kafka Terms at a Glance",
+          "md": "Before exploring cluster topology or tuning, every Kafka term below has one precise meaning and responsibility:",
+          "table": {
+            "head": [
+              "Term",
+              "Meaning",
+              "Key Rule to Remember"
+            ],
+            "rows": [
+              [
+                "**Producer**",
+                "Client application that creates records, serializes them to bytes, selects a partition, and publishes them to Kafka",
+                "Sends batches straight to each partition's Leader broker"
+              ],
+              [
+                "**Consumer**",
+                "Client application that pulls records sequentially from Kafka topics and processes them",
+                "Reads at its own pace via `poll()`; non-destructive to the log"
+              ],
+              [
+                "**Topic**",
+                "Logical named category or stream of related events (e.g., `orders`, `payments`)",
+                "Multi-producer & multi-subscriber; divided physically into partitions"
+              ],
+              [
+                "**Partition**",
+                "An ordered, immutable, append-only log inside a topic",
+                "Smallest unit of **ordering**, **replication**, and **consumer group parallelism**"
+              ],
+              [
+                "**Offset**",
+                "Unique monotonic integer (`0, 1, 2, ...`) identifying a record's exact slot inside ONE partition",
+                "Offsets are per partition only—never global across a topic"
+              ],
+              [
+                "**Broker**",
+                "A running Kafka server node storing partition logs and serving produce/fetch + metadata requests",
+                "A cluster holds multiple brokers; partitions spread evenly across them"
+              ],
+              [
+                "**Consumer Group**",
+                "A group of consumers sharing one `group.id` to read a topic together in parallel",
+                "Each partition is owned by **at most 1 consumer** inside a given group"
+              ],
+              [
+                "**Consumer Offset**",
+                "The persisted checkpoint saved in Kafka (`__consumer_offsets`) recording how far a Consumer Group has read per partition",
+                "Stores **`last processed + 1`** (the **next** unread offset on restart)"
+              ]
+            ]
+          }
+        },
+        {
+          "heading": "2. How Topics, Partitions, and Offsets Organize Data",
+          "md": "A **Topic** is like a logical folder name; inside it are one or more **Partitions**, and each partition is a strictly ordered append-only log indexed by **Offset**:\n\n```\nTopic: orders (3 partitions)\n  Partition 0:  [0] ORDER-101 CREATED   [1] ORDER-104 CREATED   [2] ORDER-101 PAID\n  Partition 1:  [0] ORDER-102 CREATED   [1] ORDER-102 PAID\n  Partition 2:  [0] ORDER-103 CREATED\n```\n\n- **Exact Record Coordinate:** A record is uniquely identified only by **`(Topic, Partition, Offset)`**—because offset `0` exists independently in Partition 0, Partition 1, and Partition 2.\n- **Ordering Scope:** Kafka guarantees strict order **inside a single partition**, not across different partitions. Giving related events the same **key** (e.g., `ORDER-101`) hashes them to the same partition so they stay ordered.\n- **Immutability:** Once appended at an offset, a record is never edited in place and its offset is never renumbered."
+        },
+        {
+          "heading": "3. Producers and Brokers: Publishing into the Cluster",
+          "md": "- **Broker:** Stores partition directories (`<topic>-<partition>`) on disk. In a cluster of brokers, each partition has **one Leader broker** (handling client writes and default reads) and optional **Follower brokers** (keeping replicated copies). Any broker can answer metadata requests telling clients which broker leads every partition.\n- **Producer:** Converts record keys and values to bytes, assigns the partition (`hash(key)` if keyed, or sticky batching if unkeyed), groups records into batches, and sends them directly to the partition's **Leader Broker**—no central proxy needed."
+        },
+        {
+          "heading": "4. Consumers, Consumer Groups, and Consumer Offsets",
+          "md": "- **Consumer:** Pulls records from partition leaders in offset order. Because consumers pull, a slow consumer simply falls behind safely rather than crashing under broker pushes.\n- **Consumer Group:** Consumers configured with the same `group.id` divide a topic's partitions so **one partition belongs to only one member of that group at a time**:\n\n```\nTopic `orders` (4 partitions):\n  Group `billing`   (2 consumers): C1 reads P0, P1  |  C2 reads P2, P3\n  Group `analytics` (1 consumer):  A1 reads P0, P1, P2, P3  (independent offsets!)\n```\n\n- **Parallelism rule:** If `orders` has `4` partitions and group `billing` launches `5` consumers, the 5th consumer sits **idle**.\n- **Consumer Offset vs Current Position:** In memory, the consumer advances its **position** as soon as `poll()` fetches records. Separately, committing saves the **Consumer Offset** (`last_processed + 1`) into Kafka's internal `__consumer_offsets` topic. If a consumer crashes, it restarts from its last saved **Consumer Offset**."
+        },
+        {
+          "heading": "5. Common Misconceptions",
+          "table": {
+            "head": [
+              "Myth",
+              "Reality"
+            ],
+            "rows": [
+              [
+                "\"Offset 100 means the 100th message in the entire topic.\"",
+                "**False.** Offsets are strictly per partition; every partition starts at `0` independently."
+              ],
+              [
+                "\"Adding a 10th consumer to an 8-partition topic makes it faster.\"",
+                "**False.** Inside a consumer group, each partition assigns to at most 1 consumer—2 consumers will sit idle."
+              ],
+              [
+                "\"Consumer Offset equals the offset of the last message finished.\"",
+                "**False.** Consumer Offset points to the **next** offset to deliver (`last_processed + 1`)."
+              ]
+            ]
+          }
+        },
+        {
+          "heading": "6. Concept Check & Review Questions",
+          "md": "**Rapid-fire check — explain each of the 8 core terms clearly:**\n1. **Producer:** Client that serializes, partitions, batches, and writes events straight to partition leaders.\n2. **Consumer:** Client that pulls events sequentially from partitions at its own pace.\n3. **Topic:** Logical named stream of events split into partitions.\n4. **Partition:** Ordered, immutable, append-only physical log—the unit of ordering, replication, and group parallelism.\n5. **Offset:** Monotonic integer position (`0, 1, 2...`) assigned to each record inside a single partition.\n6. **Broker:** Kafka server hosting partition replicas and serving reads, writes, and metadata.\n7. **Consumer Group:** Consumers sharing a `group.id` that divide topic partitions (1 partition per consumer max) while staying independent of other groups.\n8. **Consumer Offset:** Saved checkpoint (`next offset to read`) per `(group, topic, partition)` persisted in `__consumer_offsets` for crash recovery and replay."
+        },
+        {
+          "heading": "Quick Revision Summary",
+          "md": "- **Write side:** `Producer` sends records → `Broker` (Leader of target `Partition` inside `Topic`) appends and assigns `Offset`.\n- **Read side:** `Consumer` instances inside a `Consumer Group` pull exclusively assigned partitions and commit `Consumer Offsets` (`next unread offset`) to `__consumer_offsets`.\n- **Golden rules:** Ordering is per `Partition`; max active group size = `Partition` count; unique address = `(Topic, Partition, Offset)`."
+        }
+      ]
+    },
+    {
+      "id": "kafka-architecture-overview",
+      "title": "Kafka Architecture Overview",
+      "summary": "Understand Kafka architecture overview.",
+      "sources": "§3, §4, §5, §7, §9, §10, §11, §13, §14, §15 · Apache Kafka 4.3 Architecture",
+      "blocks": [
+        {
+          "heading": "1. High-Level Kafka 4.x Cluster Topology",
+          "md": "Apache Kafka separates cluster responsibilities cleanly into a **Control Plane** (metadata & cluster coordination) and a **Data Plane** (partition storage, replication, and client I/O).\n\n![Kafka end to end: a producer writes keyed records to a topic's partitions, each partition is replicated across three brokers, and two consumer groups read the same partitions independently with their own committed offsets](/assets/content/packs/kafka/kafka-big-picture.svg)\n\nInside the cluster itself, Kafka 4.x runs **exclusively in KRaft mode** (Apache ZooKeeper was completely removed in Kafka 4.0):\n\n```\n+-----------------------------------------------------------------------+\n| CONTROL PLANE: KRaft Metadata Quorum (3 or 5 Controllers via Raft)   |\n|   [Controller 1: ACTIVE] <--> [Controller 2: Standby] <--> [C3: Stby] |\n|   Internal Log: __cluster_metadata (brokers, topics, leaders, ISR, ACL)|\n+-----------------------------------------------------------------------+\n                    ^ heartbeats & metadata replication\n+-----------------------------------------------------------------------+\n| DATA PLANE: Kafka Brokers (Example: `orders`, 3 partitions, RF=3)    |\n|   Broker 1: orders-0 LEADER   | orders-1 follower | orders-2 follower |\n|   Broker 2: orders-0 follower | orders-1 LEADER   | orders-2 follower |\n|   Broker 3: orders-0 follower | orders-1 follower | orders-2 LEADER   |\n|   Internal Topics: __consumer_offsets, __transaction_state            |\n+-----------------------------------------------------------------------+\n        ^ Produce straight to Leader              | Pull committed records\n    Producers                                Consumer Groups\n```"
+        },
+        {
+          "heading": "2. Control Plane: KRaft Controller Quorum (ZooKeeper-Free in 4.x)",
+          "md": "- **What controllers manage:** Registered brokers, topic definitions, partition counts, leader assignments, In-Sync Replica sets (ISRs), ACLs, and feature flags (`metadata.version`).\n- **KRaft vs legacy ZooKeeper:** Prior to Kafka 4.0, metadata lived externally in ZooKeeper. Kafka 4.x stores metadata internally in the **`__cluster_metadata`** Raft-replicated log managed by dedicated controller nodes.\n- **Quorum sizing:** Production deployments run **3** (survives 1 failure) or **5** (survives 2 failures) dedicated controllers (`process.roles=controller`), isolated from data brokers (`process.roles=broker`). Combined mode (`broker,controller`) is convenient on a laptop but discouraged for production isolation."
+        },
+        {
+          "heading": "3. Data Plane: Storage Segments, Page Cache & Replication",
+          "md": "### Storage Engine\n- Each partition maps to a `<topic>-<partition>` directory on broker disks.\n- Logs split into immutable rolling **segment files** (`.log` data plus sparse `.index` / `.timeindex` lookup files).\n- Kafka delegates caching to the **OS page cache**, avoiding JVM garbage collection pauses and using sequential writes plus zero-copy (`sendfile`) reads.\n\n### Replication & Leader Election\n- Every partition has **1 Leader** and **`RF - 1` Followers** spread across brokers (and racks/zones via `broker.rack`).\n- Followers continuously pull new batches from the leader. Replicas staying caught up belong to the **In-Sync Replica set (ISR)**.\n- A record is **committed** once every replica in the current ISR has persisted it—protecting committed records against broker failure as long as an ISR replica survives."
+        },
+        {
+          "heading": "4. Client Flow & Ecosystem Integration",
+          "md": "### How Clients Interact with the Cluster\n1. **Bootstrap:** Producer or Consumer connects to any reachable broker (`bootstrap.servers`) to fetch current cluster metadata.\n2. **Direct routing:** Clients send Produce and Fetch requests **directly to each partition's Leader broker**—there is no routing bottleneck.\n3. **Group coordination:** Broker group coordinators divide partitions across Consumer Group members and store committed offsets in `__consumer_offsets`. Modern Kafka 4.x clusters also support the incremental broker-driven consumer protocol (`KIP-848`) and queue-style Share Groups (`4.2+`).\n\n### Surrounding Platform Components",
+          "table": {
+            "head": [
+              "Component",
+              "Architectural Role Around Brokers",
+              "Deployment Model"
+            ],
+            "rows": [
+              [
+                "**Producer & Consumer Clients**",
+                "Core publish & pull APIs talking directly to partition leaders",
+                "Embedded in microservices"
+              ],
+              [
+                "**Kafka Connect**",
+                "Declarative source/sink pipelines moving data between Kafka and DBs/lakes",
+                "Standalone or distributed Connect worker cluster"
+              ],
+              [
+                "**Kafka Streams**",
+                "Stateful stream processing (`KStream`, `KTable`) backed by changelog topics",
+                "Java library running inside standard app instances"
+              ],
+              [
+                "**Schema Registry**",
+                "Central contract store enforcing Avro / Protobuf / JSON compatibility",
+                "Sidecar / external service (Confluent ecosystem)"
+              ],
+              [
+                "**Tiered Storage / MM2**",
+                "Offloads closed segments to object storage; mirrors streams across clusters/regions",
+                "Broker storage plugin / Connect-based replication"
+              ]
+            ]
+          }
+        },
+        {
+          "heading": "5. Common Misconceptions",
+          "table": {
+            "head": [
+              "Myth",
+              "Reality in Apache Kafka 4.x"
+            ],
+            "rows": [
+              [
+                "\"Clients connect through the KRaft controller to publish messages.\"",
+                "**False.** Dedicated controllers manage cluster metadata only; clients send produce/fetch traffic directly to **Brokers** leading the partitions."
+              ],
+              [
+                "\"ZooKeeper is still needed in Kafka 4.x for cluster coordination.\"",
+                "**False.** ZooKeeper was completely removed in Kafka 4.0; KRaft is the sole metadata engine."
+              ],
+              [
+                "\"Producers send to a load balancer that forwards writes to partition leaders.\"",
+                "**False.** Any broker answers metadata discovery once, and producers send batches straight to the partition leader."
+              ]
+            ]
+          }
+        },
+        {
+          "heading": "6. Architecture Check & Review Questions",
+          "md": "**Q1: Summarize Kafka 4.x architecture end to end in 60 seconds.**\nA Kafka 4.x cluster consists of a **KRaft controller quorum** (control plane managing `__cluster_metadata` via Raft, with no ZooKeeper) and **data brokers** (data plane storing partition `.log`/`.index` segments on OS page cache). Each partition has one leader and replicated followers tracked in an In-Sync Replica (ISR) set. Producers bootstrap metadata from any broker and send batches directly to partition leaders, while consumer groups pull committed records by offset tracked in `__consumer_offsets`.\n\n**Q2: Why separate dedicated controllers from brokers in production?**\nIsolating control-plane Raft consensus from heavy disk/network broker traffic prevents I/O spikes from disrupting controller heartbeats and enables independent upgrades and scaling."
+        },
+        {
+          "heading": "Quick Revision Summary",
+          "md": "- **Control plane:** 3 or 5 KRaft controllers (`__cluster_metadata`); ZooKeeper removed in 4.0.\n- **Data plane:** Brokers leading/following partition `.log` segments via OS page cache & ISR replication.\n- **Client flow:** Bootstrap metadata → direct leader writes/fetches → group offsets in `__consumer_offsets`.\n- **Ecosystem:** Connect (integration), Streams (JVM stream processing), Schema Registry (data contracts)."
+        }
+      ]
+    },
+    {
+      "id": "kafka-record-structure",
+      "title": "Kafka Record Structure",
+      "summary": "Understand Key, Value, Headers, Timestamp, and Partition on a Kafka record, and trace how one record travels from ProducerRecord through wire batching and broker logs to ConsumerRecord.",
+      "sources": "§1, §2, §3, §8, §9 · Apache Kafka 4.3 Record Format (Magic v2) & Client Flow",
+      "blocks": [
+        {
+          "heading": "1. Anatomy of a Kafka Record (Every Field Unpacked)",
+          "md": "Every event published into Kafka is called a **record** (or message). Rather than a flat blob of JSON, a Kafka record is a small typed envelope splitting **business payload**, **routing/compaction key**, **transport metadata headers**, and **log coordinates**.\n\nCrucially, **brokers treat `Key`, `Value`, and `Header` values as opaque `byte[]` arrays**—Kafka brokers do not inspect JSON fields or run schema validation on the critical write path. Instead, serialization happens inside the producer, and deserialization happens inside the consumer.\n\nWhat changes across a record's life is **who fills in each field**:\n- **Supplied by Producer (`ProducerRecord`):** `Topic`, optional `Partition`, optional `Timestamp`, optional `Key`, optional `Value`, and `Headers`.\n- **Assigned/Normalized by Leader Broker on Append:** immutable monotonic **`Offset`**, confirmed **`Partition`**, and broker **`LogAppendTime`** (when configured).\n- **Delivered to Consumer (`ConsumerRecord`):** every client field plus broker-assigned `Partition` and `Offset`.",
+          "table": {
+            "head": [
+              "Field",
+              "Who Sets It?",
+              "Nullable?",
+              "Role in Kafka"
+            ],
+            "rows": [
+              [
+                "**Topic**",
+                "Producer (`ProducerRecord`)",
+                "No",
+                "Logical target stream name (for example `orders.lifecycle`)."
+              ],
+              [
+                "**Key**",
+                "Producer (Serializer -> `byte[]`)",
+                "Yes (`null` allowed)",
+                "Determines target partition (`hash(key) % N`) and deduplicates compacted topics (`cleanup.policy=compact`)."
+              ],
+              [
+                "**Value**",
+                "Producer (Serializer -> `byte[]`)",
+                "Yes (`null` = tombstone)",
+                "Actual event body (Avro, Protobuf, JSON, bytes). A `null` value with a non-null key acts as a **tombstone** deleting that key in compaction."
+              ],
+              [
+                "**Headers**",
+                "Producer / Interceptors / Kafka Streams",
+                "Empty by default",
+                "Ordered `(string key, byte[] value)` metadata pairs (`traceparent`, `schema-version`, `retry-count`, `dlq-reason`) readable without decoding `Value`."
+              ],
+              [
+                "**Timestamp**",
+                "Producer (`CreateTime`) or Broker (`LogAppendTime`)",
+                "Auto-filled if omitted",
+                "`64-bit` epoch ms governing `.timeindex` seeks (`offsetsForTimes`), log retention expiry (`retention.ms`), and stream windowing."
+              ],
+              [
+                "**Partition**",
+                "Producer (explicit or Partitioner) -> Broker logs",
+                "Auto-selected if omitted",
+                "Physical append-only lane (`0..N-1`) holding strict append order."
+              ],
+              [
+                "**Offset**",
+                "**Leader Broker only** (on append)",
+                "N/A on `ProducerRecord`",
+                "Monotonic per-partition integer (`0, 1, 2...`). Never exists until committed to a partition log."
+              ]
+            ]
+          }
+        },
+        {
+          "heading": "2. ProducerRecord -> Wire RecordBatch -> ConsumerRecord",
+          "md": "Before moving down the network wire, Kafka does **not** frame and compress records individually. Kafka's modern message format (**Magic v2**) groups records destined for the same partition into a **`RecordBatch`**:\n\n- **Batch-level envelope:** Compression codec (`lz4`, `zstd`, `snappy`), `TimestampType` bit, producer ID/epoch/sequence (for idempotence), base offset, base timestamp, and a **single `CRC32C` checksum** over the batch.\n- **Compact per-record encoding:** Each entry inside the batch stores varint **offset delta** and **timestamp delta** relative to the batch base rather than repeating full `64-bit` numbers.\n- **Zero-copy handoff:** Because brokers keep the `RecordBatch` compressed and opaque in the **OS Page Cache**, a batch compressed once by the producer stays compressed through disk append, follower replication, and `Consumer.poll()`!\n\n![Inside a Kafka Record (Magic v2): comparing fields supplied on ProducerRecord, packed into a compressed RecordBatch for Leader append, and exposed on ConsumerRecord](/assets/content/packs/kafka/kafka-record-anatomy.svg)\n\n**Notice two sharp boundaries in the diagram above:**\n1. **`Offset` is born on the Leader Broker:** A `ProducerRecord` never has an offset. Only after the broker appends the batch and replies (`RecordMetadata`) does the producer learn `partition` and `offset`.\n2. **`Headers` sit outside `Value`:** Sidecars, dead-letter handlers, tracing middleware, and schema routers can inspect `Headers` without paying CPU cost to parse or deserialize a corrupt `Value` payload."
+        },
+        {
+          "heading": "3. End-to-End Lifecycle: How a Record Travels Through Kafka",
+          "md": "Answering the classic interview question *\"What happens after I call `producer.send(record)`?\"* means tracing **6 concrete hops**:\n\n![End-to-End Journey: 6 hops from Producer.send() and Serialize, through Partitioner and RecordAccumulator batching, across TCP to Leader Broker append and ISR replication, to Consumer.poll()](/assets/content/packs/kafka/kafka-record-journey.svg)\n\n### Step-by-Step Wire Walkthrough\n1. **Metadata Check & Interceptors (`App Thread`):** `producer.send()` invokes optional `ProducerInterceptor` hooks (often injecting tracing headers) and checks cached cluster metadata. *Hidden gotcha:* if the topic's partition metadata is missing, the caller's thread blocks up to `max.block.ms` fetching metadata before buffering anything.\n2. **Serialization:** `key.serializer` and `value.serializer` convert objects (such as an order POJO/JSON/Avro) into raw `byte[]` arrays—keeping `Headers` intact.\n3. **Partitioner Selection:** If the caller specified an explicit `partition`, Kafka uses it directly. If a non-null `Key` exists, the default partitioner computes **`murmur2(keyBytes) % partitionCount`** so identical keys share one partition. If `Key` is `null`, **sticky batching** picks a partition and fills that partition's batch before rotating.\n4. **`RecordAccumulator` & Background `Sender` (`I/O Thread`):** Records wait in a per-partition memory queue until either **`batch.size`** fills or **`linger.ms`** expires. The background `Sender` thread compresses eligible batches per destination broker and transmits pipelined `ProduceRequest` frames straight to each partition's **Leader Broker**.\n5. **Leader Append, Offset Assignment & ISR Replication:** The partition leader verifies the batch `CRC32C` and producer sequence, assigns contiguous per-partition **`Offsets`**, appends sequentially to the active `.log` segment in OS page cache (updating sparse `.index` and `.timeindex`), and streams the batch to Follower replicas. Once the In-Sync Replicas (`ISR`) acknowledge persistence, the leader advances the **High Watermark (`HW`)** and returns `RecordMetadata` to the producer (`acks=all`).\n6. **Consumer `poll()`, Deserialization & Commit:** A consumer in a `Consumer Group` sends `FetchRequest` directly to the partition leader for committed offsets (`<= HW`). The client decompresses the `RecordBatch`, builds `ConsumerRecord` objects (`topic, partition, offset, timestamp, headers, key, value`), runs deserializers, lets application logic inspect `Headers` and payload, and commits the next unread **`Consumer Offset`** (`last + 1`) to `__consumer_offsets`."
+        },
+        {
+          "heading": "4. Production Deep Dive: Key Nulls, Headers, and Timestamps",
+          "md": "### Key Patterns (Normal Key vs Null Key vs Tombstone)\n- **Normal (`key != null`, `value != null`):** Ordered per key, compacted to latest value per key when `cleanup.policy=compact` is enabled.\n- **Unkeyed (`key == null`, `value != null`):** Load-balanced via sticky batching for maximum throughput when event order does not matter (and fails on compacted topics).\n- **Tombstone (`key != null`, `value == null`):** Signals deletion of that `key` in a compacted log; retained for `delete.retention.ms` so consumers observe the delete before log compaction purges it.\n\n### Headers in Real Production Pipelines\n- **Distributed tracing:** Propagate W3C `traceparent` / `correlation-id` across async microservices without polluting every Avro/Protobuf domain schema.\n- **Dead-Letter Queues (DLQ) & Retries:** Attach `dlq-original-topic`, `dlq-original-partition`, `dlq-original-offset`, `dlq-exception`, and `retry-attempt` so replay workers handle failures cleanly without re-parsing broken bytes.\n- **Keep headers small:** Headers replicate on every record and do not pass Schema Registry validation—never cram large arrays or multi-KB payloads into headers.\n\n### Choosing `CreateTime` vs `LogAppendTime`",
+          "table": {
+            "head": [
+              "Setting (`message.timestamp.type`)",
+              "Who Sets Timestamp?",
+              "Strengths",
+              "Failure Mode / Watch-Out"
+            ],
+            "rows": [
+              [
+                "**`CreateTime`** *(default)*",
+                "Producer SDK when building `ProducerRecord` (preserved through MirrorMaker / pipelines)",
+                "Preserves true event-time for stream windowing and late-event joins",
+                "Producer clock skew or stale backfills skew `.timeindex` seeks (`offsetsForTimes`) and trigger premature `retention.ms` deletion on old timestamps."
+              ],
+              [
+                "**`LogAppendTime`**",
+                "Leader Broker overwrites timestamp at append time",
+                "Monotonically aligns timestamps with broker disk clock, protecting predictable `retention.ms` cleanup and offset-by-time seeks",
+                "Loses original producer generation time and creates extra batch re-compression/CPU work on brokers receiving producer batches."
+              ]
+            ]
+          }
+        },
+        {
+          "heading": "5. Inspecting Live Record Fields via Kafka CLI",
+          "md": "Never guess what landed inside a partition—print `Partition`, `Offset`, `Timestamp`, `Headers`, `Key`, and `Value` directly with `kafka-console-producer.bat` and `kafka-console-consumer.bat`:\n\n```powershell\n# Produce a record containing Headers, Key, and Value (tab/colon delimited)\n# Double quotes make `t a real tab; headers.delimiter and key.separator default to a tab\necho \"trace-id:req-987,source:checkout`tORDER-101`t{`\"status`\":`\"PAID`\"}\" |\n  kafka-console-producer.bat --bootstrap-server localhost:9092 --topic orders.lifecycle `\n    --property parse.headers=true --property parse.key=true\n\n# Consume and print EVERY envelope field + broker-assigned coordinates\nkafka-console-consumer.bat --bootstrap-server localhost:9092 --topic orders.lifecycle --from-beginning `\n  --property print.partition=true --property print.offset=true `\n  --property print.timestamp=true --property print.headers=true `\n  --property print.key=true --property print.value=true\n```"
+        },
+        {
+          "heading": "6. Common Misconceptions",
+          "table": {
+            "head": [
+              "Myth",
+              "Reality in Apache Kafka 4.x"
+            ],
+            "rows": [
+              [
+                "\"Brokers parse record JSON values and read Headers before storing messages.\"",
+                "**False.** Brokers treat `Key`, `Value`, and `Header` values as raw opaque `byte[]`—only framing, CRC32C, `Offset`, and `LogAppendTime` (if enabled) happen on the broker."
+              ],
+              [
+                "\"`ProducerRecord` carries the Kafka `Offset` before `send()` finishes.\"",
+                "**False.** Offsets belong strictly to the partition log and are assigned only by the **Partition Leader Broker** at append time."
+              ],
+              [
+                "\"Kafka deletes expired segments based on when the consumer read the message.\"",
+                "**False.** Time retention (`retention.ms`) compares against the segment's largest record **Timestamp** (`CreateTime` or `LogAppendTime`), completely independent of consumer reads."
+              ],
+              [
+                "\"Schema Registry schema IDs are stored in Kafka Headers automatically.\"",
+                "**False.** Confluent wire framing prepends `0x00 + 4-byte schemaId` inside the `Value` (or `Key`) payload itself—not inside Kafka `Headers` unless explicitly wired by middleware."
+              ]
+            ]
+          }
+        },
+        {
+          "heading": "7. Concept Check & Quick Revision Summary",
+          "md": "**Q1: Why are Kafka `Headers` useful if `Value` already holds JSON or Avro?**\n`Headers` carry envelope metadata (`traceparent`, routing flags, DLQ diagnostics) outside the serialized payload so proxies, consumers, and error handlers inspect them **without deserializing `Value`** or breaking downstream domain schemas.\n\n**Q2: When does `CreateTime` cause surprising data loss with `retention.ms`?**\nIf a producer replays historical events carrying 14-day-old `CreateTime` timestamps into a topic with a 7-day `retention.ms`, Kafka sees the segment's max timestamp is already older than 7 days and deletes the segment on its next cleanup pass—even though the records were just produced (`LogAppendTime` prevents that when ingestion-time retention is required).\n\n### Quick Revision Summary\n- **`ProducerRecord` fields:** `Topic`, nullable `Key` (routing/compaction), nullable `Value` (`null` = tombstone), `Headers` (`k: byte[]`), `Timestamp`, optional `Partition`.\n- **Broker-assigned:** Immutable per-partition `Offset`, confirmed `Partition`, optional `LogAppendTime`, plus High Watermark commit after ISR replication.\n- **6-hop flow:** `Producer.send()` -> `Serializer` & `Interceptors` -> `Partitioner` -> `RecordAccumulator` (`RecordBatch`) -> Leader `.log` & ISR `HW` -> `Consumer.poll()` & commit `Consumer Offset`."
+        }
+      ],
+      "practice_links": [
+        {
+          "scenario_id": "v3-sc-record-journey",
+          "label": "Scenario 1: Missing headers, skewed clocks & broken offsets (Record lifecycle incident)"
+        }
+      ]
+    },
+    {
+      "id": "topics-and-partitions",
+      "title": "Topics, Partitions, and Partition Sizing",
+      "summary": "Understand how topics and partitions work on disk, how routing and consumer scaling emerge from partitions, and how to size partition counts using real architectural tradeoffs.",
+      "sources": "§3, §5, §7, §10, §12, §13, §20 · Apache Kafka 4.3 Topics, Partitions & Sizing",
+      "blocks": [
+        {
+          "heading": "1. Topics as Event Streams & Contracts",
+          "md": "A **topic** is the named logical boundary that separates unrelated event streams—such as `orders.order.lifecycle`, `payments.payment.authorized`, or `iot.sensor.readings`.\n\nCo-locating events into one topic vs splitting them depends on three rules:\n\n- **Ordering need:** Events that must stay ordered relative to each other (an order's `CREATED`, `PAID`, `SHIPPED`) belong in the same topic under the same partition key.\n- **Shared retention & cleanup policy:** A 7-day clickstream (`delete`) and an indefinite user-profile changelog (`compact`) cannot share one topic cleanly.\n- **Clear team ownership:** Assign one producing owner team per topic so schemas, retention SLAs, and compatibility rules change safely.\n\n### Enforced Naming Rules & Practical Conventions\n- **Allowed characters & limit (`Topic.java`):** Up to **249 characters** using ASCII letters, digits, `.`, `_`, and `-` (the `249` limit exists because broker directories are named `<topic>-<partition>`). Names starting with `__` are reserved for Kafka internals (`__consumer_offsets`, `__transaction_state`, `__cluster_metadata`).\n- **Metric collision trap:** JMX metrics normalize `.` and `_` identically, so `orders.eu` and `orders_eu` collide in monitoring metrics—and Kafka rejects colliding topic creation. Pick **one separator** org-wide and never mix periods and underscores.\n- **Disabled auto-creation in shared clusters:** Although `auto.create.topics.enable` defaults to `true`, relying on it creates accidental 1-partition, RF=1 topics from client typos. Create topics explicitly with deliberate partition and durability settings."
+        },
+        {
+          "heading": "2. Inside a Partition: Storage, Offsets & Routing",
+          "md": "If a topic is the logical stream name, a **partition** is the physical ordered log that makes Kafka work. A beginner mistake is thinking **partitions equal storage splitting only**. In reality, a Kafka partition is simultaneously the fundamental unit of **four core properties**:\n\n- **Ordering:** Kafka guarantees strict append order **only within a single partition** (no global order across partitions).\n- **Parallelism:** Brokers serve and replicate individual partitions concurrently, and consumer groups parallelize work at partition granularity.\n- **Storage:** On each broker's `log.dirs`, each partition lives in its own `<topic>-<partition>` folder containing rolling immutable **`.log` segment files** (default `segment.bytes = 1 GiB`, `segment.ms = 7 days`) plus sparse **`.index`** and **`.timeindex`** lookup files.\n- **Replication:** Every partition has one Leader and followers replicated across brokers in an In-Sync Replica set (ISR).\n\n### How Records Enter Partitions\n1. **Keyed records:** The producer computes `hash(key) % partition_count`. Equal keys always land in the same partition in append order (while partition count remains fixed).\n2. **Keyless records (`key = null`):** The producer uses sticky batching, filling one partition's batch (`batch.size`) before moving on so load spreads evenly across partitions without sacrificing batch compression.\n\n![Topic, Partition Logs, Segments & Per-Partition Routing: a keyed record hashes deterministically to Partition 0 while each partition stores rolling .log and .index segments on disk](/assets/content/packs/kafka/topic-partition-segments.svg)"
+        },
+        {
+          "heading": "3. How Partitions Scale Consumers (The Golden Rule)",
+          "md": "Inside a single consumer group (`group.id`), Kafka assigns each partition to **at most one active consumer instance** at any moment. That creates Kafka's **first concurrency ceiling**:\n\n> **Maximum active consumers in a consumer group `<=` number of partitions**\n\nIf a topic has **3 partitions**, at most **3 consumers** in one group can read concurrently—starting a **4th consumer** leaves it **idle** with zero partitions assigned. *(Kafka 4.2+ Share Groups relax this limit only for workloads that give up per-partition ordering.)*\n\n![First principle: a partition is the unit of parallelism, ordering, storage and replication; Golden Rule: with 3 partitions and 4 consumers in one group, 3 consume actively while Consumer 4 stays idle](/assets/content/packs/kafka/partition-unit-and-parallelism.svg)"
+        },
+        {
+          "heading": "4. Why Partition Count Is an Architectural Tradeoff",
+          "md": "Engineers frequently claim **\"More partitions = better scalability.\"** That half-truth causes production outages. Every partition adds parallel throughput capacity **and** real operational cost on brokers and clients.\n\n- **Under-partitioning (`too few`):** Bottlenecks ingestion bandwidth across brokers, starves consumer pools below their needed worker count, and forces disruptive partition expansions later.\n- **Over-partitioning (`too many`):** Multiplies open file descriptors across every replica, inflates memory/socket buffers, increases follower replication and KRaft metadata load, slows broker failover leader elections, and lengthens consumer rebalance coordination (`50,000+` partitions cause serious operational strain; older Kafka sizing guidance often kept clusters near `~2,000` partitions per broker, and while modern hardware and KRaft handle more, creating `100,000` tiny partitions remains a classic anti-pattern).",
+          "table": {
+            "head": [
+              "Partition Direction",
+              "Architectural Effect"
+            ],
+            "rows": [
+              [
+                "More partitions",
+                "Higher aggregate write & read throughput across brokers"
+              ],
+              [
+                "More partitions",
+                "Higher consumer-group worker parallelism (`<= partitions`)"
+              ],
+              [
+                "More partitions",
+                "Higher open file handles, page/socket buffers, and KRaft metadata load"
+              ],
+              [
+                "More partitions",
+                "Longer leader election & rebalance coordination work at extreme counts"
+              ],
+              [
+                "More partitions",
+                "Narrower per-partition ordering scope across keys"
+              ],
+              [
+                "Fewer partitions",
+                "Simpler operations and lighter broker resource footprint"
+              ],
+              [
+                "Fewer partitions",
+                "Lower throughput ceiling and strict consumer scaling limit"
+              ]
+            ]
+          }
+        },
+        {
+          "heading": "5. Six Sizing Factors & The 4-Step Worked Method",
+          "md": "### The Six Sizing Factors\n1. **Throughput:** Peak topic MB/s divided by how many MB/s a **single partition** sustains under your actual record size, batching, compression, and `RF=3` replication (`acks=all`).\n2. **Consumer Parallelism:** If downstream processing requires `1 CPU core` per stream and you need `20` concurrent workers to avoid lag, you need at least `20` partitions.\n3. **Ordering Constraints:** Strict key-level ordering keeps all events for an `OrderId` or `AccountId` in a single partition lane. Tightening ordering restricts concurrency on busy entities—**ordering inherently trades off scalability**.\n4. **Future Growth & Expansion Hazard:** Starting with `2 partitions` forever backfires because **Kafka cannot shrink partition counts**, and expanding partitions later alters `hash(key) % N`. Existing records remain in old partitions while new records for the same key route elsewhere, breaking key-level order during catch-up.\n5. **Broker Capacity:** Every partition allocates per-replica segments, buffers, replication threads, and leader election slots.\n6. **Rebalancing Overhead:** Very high partition counts increase coordination work during restarts and failovers (even with Kafka 4.0+ incremental `group.protocol=consumer`).\n\n![Expanding a keyed topic from 2 partitions to 4 partitions changes hash(key) % N: old events for ORDER-101 stay in Partition 0 while new events write to Partition 2, breaking per-key ordering](/assets/content/packs/kafka/partition-growth-key-remap.svg)\n\n### Worked 4-Step Sizing Calculation\nSuppose a payment pipeline averages heavy load with a peak of **`50,000 messages/sec`**, averaging **`2 KB` per record** (`~100 MB/sec` peak):\n\n- **Step 1 — Estimate Peak Traffic:** `50,000 msg/s × 2 KB = ~100 MB/sec`.\n- **Step 2 — Benchmark Single-Partition Capacity:** Production-like benchmark shows `1` partition handles **`10 MB/sec`** → throughput requires `100 / 10 = 10 partitions`.\n- **Step 3 — Check Consumer Parallelism:** Suppose the analytics consumer needs **`20` parallel instances** (`1` worker per partition) → `max(10, 20) = 20 partitions`.\n- **Step 4 — Add Growth Headroom & Validate Cluster:** Provision **`2×` future capacity** upfront (`40 partitions`) so key hashing stays undisturbed as volume doubles, then verify total partitions per broker fit comfortably inside your cluster budget.\n\n![Choosing a partition count: too few caps consumer parallelism and broker spread and is costly to grow later; too many adds files, leader elections, replication and metadata; size it from throughput and consumer parallelism, take the larger, add headroom, then check the cluster can carry it](/assets/content/packs/kafka/kafka-partition-count.svg)\n\n**Starting heuristics vs official docs:** Common rough starting points cited in industry practice are `3–12 partitions` (small topics), `12–100` (medium), and `hundreds+` (high-throughput streaming), **yet official Apache Kafka docs prescribe no fixed ranges**—always treat these strictly as initial points to validate with your own single-partition benchmark."
+        },
+        {
+          "heading": "6. Why Partition Count Cannot Solve Hot Keys",
+          "md": "Even a perfectly sized **100-partition** topic cannot rescue skewed keys.\n\nSuppose **`Customer A` generates 90% of all events**, and you key messages by `CustomerId` to keep customer history ordered. Regardless of whether the topic has `4` or `100` partitions, `hash(\"Customer A\") % N` routes **every single event for `Customer A` to the exact same partition** (`hot partition problem`). One broker partition and one consumer saturate while the other 99 stay nearly idle.\n\n![A hot key: with key CUST_A, 90% of traffic lands on one partition; bucketing the key as CUST_A_0 to CUST_A_3 spreads it over four partitions, keeping order only within each bucket](/assets/content/packs/kafka/kafka-hot-key-bucketing.svg)\n\nSolving skewed traffic goes beyond partition counts—it requires changing how keys, topics, or consumers trade strict ordering for parallelism (covered in full in the next chapter, **Hot Partitioning: Ordering vs Scalability Tradeoffs**)."
+        },
+        {
+          "heading": "7. Practical CLI, Misconceptions & Interview Playbook",
+          "md": "Create topics with deliberate settings and inspect partition distribution on your cluster:\n\n```powershell\n# Create topic explicitly sized (no auto-creation defaults)\nkafka-topics.bat --bootstrap-server localhost:9092 --create --topic orders.lifecycle --partitions 6 --replication-factor 1\n\n# Inspect partition leaders, replicas, and ISR\nkafka-topics.bat --bootstrap-server localhost:9092 --describe --topic orders.lifecycle\n\n# Verify how records spread across partitions (spot skew early)\nkafka-get-offsets.bat --bootstrap-server localhost:9092 --topic orders.lifecycle\n```\n\n### Common Misconceptions",
+          "table": {
+            "head": [
+              "Myth",
+              "Reality in Apache Kafka 4.x"
+            ],
+            "rows": [
+              [
+                "\"Partitions only split storage across disks.\"",
+                "**False.** Partitions are Kafka's fundamental unit of ordering, consumer concurrency, replication, and broker throughput."
+              ],
+              [
+                "\"More partitions always improve scalability cleanly.\"",
+                "**False.** Over-partitioning bloats broker file handles/buffers/KRaft metadata, lengthens leader elections, and slows rebalances."
+              ],
+              [
+                "\"Expanding partitions from 10 to 40 solves a hot-key partition.\"",
+                "**False.** All records for that hot key still hash to **one** partition—plus expanding remaps keys and disrupts per-key order."
+              ],
+              [
+                "\"Small/Medium/Large heuristics replace capacity benchmarking.\"",
+                "**False.** Official Kafka docs offer no universal table—benchmark single-partition MB/s and p99 latency on realistic hardware."
+              ]
+            ]
+          }
+        },
+        {
+          "heading": "TPM & System Design Interview Answer",
+          "md": "A weak candidate stops at *\"More partitions = more scalability.\"* An architecture-grade answer covers all **7 dimensions** concisely:\n1. **Throughput math** (`Peak MB/s ÷ benchmarked single-partition MB/s`).\n2. **Consumer parallelism** (`max active consumers <= partitions`).\n3. **Ordering scope** (per-partition guarantee trades off parallelism per entity).\n4. **Growth headroom** (`~2×` upfront because shrinking is impossible and expanding remaps keys).\n5. **Broker resource overhead** (segment files, memory, ISR replication, failover election cost).\n6. **Rebalancing cost** (coordination footprint on massive clusters).\n7. **Hot-partition mitigation** (finer keys, deterministic salting, or tenant isolation when traffic skews).\n\n### Quick Revision Summary\n- **Partition = unit of:** Parallelism, Ordering, Storage Segments (`.log`/`.index`), and Replication (`Leader + ISR`).\n- **Sizing formula:** `Partitions = max(Peak_MBps / Single_Part_MBps, Peak_Consumers) × Growth_Buffer`.\n- **Hard constraints:** Never shrinkable; growing remaps `hash(key) % N`; hot keys still overload 1 partition."
+        }
+      ],
+      "practice_links": [
+        {
+          "scenario_id": "v3-sc-partition-remap",
+          "label": "Scenario 2: Delivered before it shipped (2 -> 4 partitions mid-flight)"
+        }
+      ]
+    },
+    {
+      "id": "hot-partitions-and-ordering",
+      "title": "Hot Partitioning: Ordering vs Scalability Tradeoffs",
+      "summary": "Understand why skewed traffic breaks naive partition scaling, compare strict vs relaxed ordering tradeoffs, and choose the right production mitigation strategy.",
+      "sources": "§1, §7, §10, §12, §13 · Kafka Hot Keys, Skew & Production Architectures",
+      "blocks": [
+        {
+          "heading": "1. The Decision Map: Ordering vs Scalability Tradeoff",
+          "md": "**Core principle:** Kafka partitions are fundamental concurrency units, so **skewed traffic (hot keys)** creates a fundamental tension between **strict causal ordering** and **horizontal scalability**.\n\n![Kafka Hot Partitioning: The Ordering vs Scalability Tradeoff — decision matrix comparing strict vs relaxed ordering and six production mitigation paths](/assets/content/packs/kafka/kafka-hot-partitioning-tradeoff.jpg)\n\n*Tip: Click the infographic above to enlarge and read every branch in detail.*\n\n- **Strict Ordering (Lower Parallelism):** All events for one key funnel to one partition and one consumer thread. **Perfect ordering does not scale infinitely.**\n- **Relaxed Ordering (Higher Parallelism):** Events spread across multiple partitions and consumers, raising aggregate throughput at the cost of global per-key sequence.\n- **Critical Reality:** **Partitions alone cannot solve hot keys.** Increasing partitions from `4` to `100` does nothing when one `CustomerId` generates `90%` of events—it only leaves more empty partitions alongside the overloaded one.\n- **Production Insight:** Hot partitioning is primarily a **business-domain and key-design problem**, not a Kafka configuration toggle."
+        },
+        {
+          "heading": "2. Strict Ordering vs Relaxed Ordering Tradeoff Matrix",
+          "md": "Before choosing a mitigation pattern, measure which failure symptoms change when relaxing strict single-key ordering:",
+          "table": {
+            "head": [
+              "Operational Factor",
+              "Strict Ordering (1 Key -> 1 Lane)",
+              "Relaxed Ordering (Salted / Spread)"
+            ],
+            "rows": [
+              [
+                "**Consumer Lag**",
+                "Rises sharply on the single hot partition",
+                "Low & balanced across consumer group members"
+              ],
+              [
+                "**Throughput Utilization**",
+                "Uneven: one worker saturated, siblings mostly idle",
+                "Even parallel throughput across partitions & brokers"
+              ],
+              [
+                "**Broker Resource Pressure**",
+                "Hot leader disk I/O & network spike on one broker",
+                "Balanced disk append & network load across cluster"
+              ],
+              [
+                "**Slow Downstream Handling**",
+                "One slow partition blocks all traffic behind it",
+                "Contention isolated to smaller subsets or unblocked"
+              ],
+              [
+                "**Rebalance Sensitivity**",
+                "Moving that single hot partition hits huge catch-up lag",
+                "Smaller per-partition lag makes rebalances recover faster"
+              ]
+            ]
+          }
+        },
+        {
+          "heading": "3. Partitioning & Producer-Side Mitigations",
+          "md": "### 3.1 Key Bucketing / Salting (`CustomerId + Bucket 0..N`)\nAppend a deterministic shard suffix (`CUST_A_0`, `CUST_A_1`, `CUST_A_2`, `CUST_A_3`) hashed from a sub-attribute (like `OrderId` or `SessionId`) while normal keys (`Customers B..Z`) route as usual.\n- **Upside:** Most common production fix; spreads hot keys evenly across `k` partitions.\n- **Tradeoff:** **Partial loss of ordering**—strict sequence holds **inside each bucket only** (great for downstream scaling and analytics; unsafe where total serial balance updates across all of `Customer A` cannot diverge).\n\n### 3.2 Hierarchical / Tenant-Isolated Topics\nRoute dominant or noisy enterprise tenants to dedicated topics instead of mixing them with shared traffic:\n- Separate `customer-A-topic` vs `others-topic`, or tiered `premium-orders-topic` vs `regular-orders-topic`.\n- **Upside:** Common in multi-tenant SaaS; prevents one tenant's surge from delaying SLA traffic for every smaller customer.\n\n### 3.3 Relax Ordering Requirements (`Random / Sticky Partitioning`)\nWhere strict order is unnecessary (clicks, telemetry, sensor batches, approximate metrics), drop the skewed key or enable `partitioner.ignore.keys=true` so the `90% Customer A` stream distributes evenly via sticky batching."
+        },
+        {
+          "heading": "4. Consumer, Domain-Modeling & Operational Mitigations",
+          "md": "When you cannot abandon entity consistency cleanly, shift complexity into the **domain model** or **consumer tier**:\n\n### 4.1 Sharded Entity Redesign (`OrderId` instead of `CustomerId`)\nAsk whether the business truly needs every event for `Customer A` globally ordered—or only each individual **`OrderId`** / **`SessionId`**. Switching to the narrowest true business entity solves skew cleanly without breaking correctness.\n\n### 4.2 Stateful Consumer Reordering (Advanced)\nSpread events across partitions with a sequence tag (`101 -> 102 -> 103`), then buffer and re-sequence per entity inside a stateful consumer or RocksDB store before applying downstream updates.\n- **Tradeoff:** Real engineering complexity (watermark buffers, timeout expiry on missing gaps, duplicate suppression).\n\n### 4.3 Dedicated Hot-Partition Consumers (Operational Containment)\nIsolate high-volume partitions onto stronger CPU/memory pods, a dedicated consumer group, or isolated brokers.\n- **Explicit caveat:** **Operational containment, not a structural fix.** One partition still hits a single-consumer ceiling.\n\n### 4.4 Async Aggregation & Hybrid Architecture\nDecouple non-critical high-rate workflows (analytics counters, audit rollups) onto async aggregated pipelines while reserving strict partitioned topics solely for critical financial state transitions."
+        },
+        {
+          "heading": "5. Big Tech Practices, Detection & Interview Checklist",
+          "md": "Production teams combine multiple levers across **Produce → Store in Partitions → Consume via Groups → Commit Offsets**:\n\n- **Smart Partitioners & Traffic Isolation:** Bucket high-volume keys selectively while keeping normal keys un-bucketed; isolate giant tenants onto dedicated tiers.\n- **Hybrid Ordering Strategies:** Separate strictly ordered transactional events from relaxed/batched observability streams.\n- **Continuous Skew Monitoring:** Watch per-partition end offsets (`kafka-get-offsets.bat`) and single-partition lag (`kafka-consumer-groups.bat --describe`) rather than averaged cluster CPU.\n\n```powershell\n# Spot hot-partition skew quickly via per-partition lag vs uniform group totals\nkafka-consumer-groups.bat --bootstrap-server localhost:9092 --describe --group billing\nkafka-get-offsets.bat --bootstrap-server localhost:9092 --topic orders.lifecycle\n```\n\n### System Design Interview Checklist & Takeaway\nPair Chapter 6's sizing fundamentals (`1. Throughput`, `2. Parallelism`, `3. Ordering`, `4. Growth`, `5. Broker Overhead`, `6. Rebalancing`) with `7. Hot-Key Mitigation`: show how you preserve strict order only where the business requires it and combine **bucketing**, **tenant isolation**, **entity sharding**, or **hybrid pipelines** cleanly.\n\n> **Key Takeaway:** *Hot partitioning is a business-domain problem. Solve it with the right combination of key design, bucketing, relaxed ordering, isolation, and operational containment.*"
+        }
+      ],
+      "practice_links": [
+        {
+          "scenario_id": "v3-sc-sizing-hotkey",
+          "label": "Scenario 3: Fifty consumers, zero speedup (100 MB/s & 90% hot tenant)"
+        }
+      ]
+    },
+    {
+      "id": "delivery",
+      "title": "Delivery semantics and transactions",
+      "summary": "Advanced Technical Study Guide (Kafka 4.x context): how at-most-once, at-least-once, and exactly-once guarantees work across producer, broker, and consumer—and where Kafka's transactional boundary stops.",
+      "sources": "§1, §2, §5, §11, §14, §15, §20, §21 · Apache Kafka 4.x Delivery Semantics & KIP-890",
+      "blocks": [
+        {
+          "heading": "Roadmap alignment",
+          "md": "**Roadmap topics covered in this chapter:**\n\n- **Topic 12 — Delivery Semantics** (Full)\n  - *Relevant sections:* 2. Three delivery guarantees; 3. Two halves of delivery semantics; 13. Choosing the right delivery semantic; 11. Exactly-once and external systems\n  - *Learning evidence:* For a payment, a click and a stock-level update, choose a delivery semantic, say what configuration delivers it, and defend it.\n- **Topic 15 — Transactions & EOS** (Full)\n  - *Relevant sections:* 6. Kafka transactions; 8. Exactly-once processing: Kafka-to-Kafka; 9. Isolation levels and Last Stable Offset; 14. Hands-on lab: Test Kafka transactions\n  - *Learning evidence:* Describe a transactional consume-process-produce pipeline: which settings, which calls, and what happens on abort."
+        },
+        {
+          "heading": "1. Learning objectives",
+          "md": "*Advanced Technical Study Guide · Version 2 · Kafka 4.x Context*\n\nBy the end of this chapter, you should be able to:\n\n- Explain **at-most-once**, **at-least-once**, and **exactly-once** semantics.\n- Understand why delivery guarantees involve **both** producer and consumer.\n- Explain producer acknowledgments, retries, and network failure ambiguity.\n- Understand Producer ID (PID), sequence numbers, and idempotence.\n- Explain Kafka transactions and transactional IDs.\n- Understand transaction coordinators, producer epochs, and fencing (including Kafka 4.0 KIP-890).\n- Explain consumer offset commit ordering and crash scenarios.\n- Understand `read_uncommitted`, `read_committed`, and Last Stable Offset (LSO).\n- Implement transactional read-process-write workflows.\n- Explain why exactly-once guarantees stop at Kafka's boundary.\n- Design reliable Kafka-to-database and Kafka-to-Kafka pipelines.\n- Troubleshoot transaction failures and consumer reprocessing."
+        },
+        {
+          "heading": "2. The fundamental concept: Three delivery guarantees",
+          "md": "Kafka provides three fundamental message delivery semantics:\n\n- **At most once** – Messages may be lost but are never redelivered.\n- **At least once** – Messages are never lost but may be redelivered.\n- **Exactly once** – Each message is processed once and only once.\n\n### 2.1 At-most-once\nThe system prioritizes avoiding duplicate processing over avoiding data loss.\n\n- **Example:** A temperature sensor sends 100 readings. The producer does not retry failed sends, or the consumer commits its offset before processing. If a failure occurs, some readings might never be processed.\n- **Typical applications:** High-volume telemetry, approximate analytics, non-critical metrics, applications where occasional data loss is acceptable.\n\n### 2.2 At-least-once\nThe system prioritizes avoiding message loss, accepting that duplicates may occur.\n\n- **Example:** A payment event is consumed and processed, but the consumer crashes before committing its offset. When the consumer restarts, Kafka delivers the same event again.\n- **Typical applications:** Payment event ingestion, order processing, inventory updates, financial event pipelines (with duplicate protection).\n\n### 2.3 Exactly-once\nThe system ensures that processing output and corresponding input progress are committed atomically within a supported transactional boundary.\n\n- **Example:** An order event is consumed, transformed, and published to another Kafka topic. The output record and consumed offset are committed in the same Kafka transaction. Either both become committed or neither does.\n- **Typical applications:** Kafka-to-Kafka transformations, financial event aggregation, streaming analytics, stateful Kafka Streams applications.\n\n**Important distinction:** Exactly-once is **not** a universal property of a message traveling through every external system.",
+          "table": {
+            "head": [
+              "Guarantee",
+              "Definition"
+            ],
+            "rows": [
+              [
+                "At most once",
+                "Messages may be lost but are never redelivered."
+              ],
+              [
+                "At least once",
+                "Messages are never lost but may be redelivered."
+              ],
+              [
+                "Exactly once",
+                "Each message is processed once and only once."
+              ]
+            ]
+          }
+        },
+        {
+          "heading": "3. Two halves of delivery semantics",
+          "md": "This is the most important mental model in this chapter. Delivery semantics consist of **two separate problems**:\n\n- **Producer — Publishing durability:** Did the message successfully enter the Kafka log? (`acks` · `retries` · idempotence · transactions · ISR)\n- **Consumer — Processing guarantee:** Was the message's business effect applied and its offset recorded correctly? (`poll` · process · commit · idempotency · transactions)\n\n### End-to-end delivery semantics\nEnd-to-end behavior is the combined result of both sides:\n- A producer can successfully publish a message while the consumer loses it through incorrect offset management.\n- Likewise, a consumer can process a message correctly even though the producer has published it more than once.\n\n**Remember:** Publishing a message once is not the same as processing its business effect once."
+        },
+        {
+          "heading": "4. Producer-side semantics: How Kafka handles publishing",
+          "md": "### 4.1 The network failure ambiguity\nConsider this sequence:\n1. Producer sends an order event.\n2. Kafka leader receives the event and writes it to its log.\n3. Required replicas acknowledge the write.\n4. Kafka sends an acknowledgment to the producer.\n5. The network connection fails **before** the producer receives the acknowledgment.\n\nDid Kafka commit the message, or did the message fail before commitment? The producer cannot determine this from the network error alone. This is **network failure ambiguity** (like inserting a row into a database with an auto-generated key and losing the response).\n\n### 4.2 What happens when the producer retries?\nBefore Kafka 0.11.0.0, the producer did not have the modern idempotent producer mechanism, so retrying an uncertain request could create duplicates (giving at-least-once publishing behavior).",
+          "table": {
+            "head": [
+              "Original request",
+              "Retry",
+              "Result"
+            ],
+            "rows": [
+              [
+                "Failed before writing",
+                "Successful",
+                "One record"
+              ],
+              [
+                "Successfully written, acknowledgment lost",
+                "Successful",
+                "Potential duplicate (without idempotence)"
+              ],
+              [
+                "Successfully written, no retry",
+                "No retry",
+                "One record, but producer remains uncertain"
+              ]
+            ]
+          }
+        },
+        {
+          "heading": "4.3 Producer acknowledgments (acks)",
+          "md": "The `acks` configuration determines how much acknowledgment the producer waits for.\n\n**Important:** `acks=all` means acknowledgment from the current **In-Sync Replicas (ISR)**, not necessarily every configured replica. The broker's `min.insync.replicas` setting controls the minimum ISR size required for a successful write with `acks=all`.\n\nFor example, with `replication.factor=3`, `min.insync.replicas=2`, and `acks=all`, the write requires at least two in-sync replicas to acknowledge it. If ISR falls below two, the write fails rather than silently weakening durability.",
+          "table": {
+            "head": [
+              "Setting",
+              "Behavior",
+              "Trade-off"
+            ],
+            "rows": [
+              [
+                "acks=0",
+                "Does not wait for broker acknowledgment",
+                "Lowest latency; cannot confirm successful persistence"
+              ],
+              [
+                "acks=1",
+                "Waits for leader acknowledgment",
+                "Leader failure before replication can lose data"
+              ],
+              [
+                "acks=all (or -1)",
+                "Waits for all current ISR replicas",
+                "Stronger durability, potentially higher latency"
+              ]
+            ]
+          }
+        },
+        {
+          "heading": "4.4 What does committed mean?",
+          "md": "Kafka considers a record **committed** when all replicas currently in the ISR for that partition have applied it to their logs.\n\nOnce committed, the record is protected against loss as long as at least one broker holding that partition replica remains alive. All replicas maintain the same logical log offsets.\n\nA committed record is therefore different from merely a record sent by a producer or received by a leader."
+        },
+        {
+          "heading": "5. Idempotent producer",
+          "md": "*Enabled by default in modern Kafka producer clients unless conflicting settings disable it.*\n\nIdempotence solves the **retry-duplicate** problem. The broker assigns the producer a unique **Producer ID (PID)**, and the producer sends a **sequence number** with each message batch so the broker can identify duplicate batches.\n\n### How it works\n1. Producer obtains a PID.\n2. Producer sends a message batch with a sequence number.\n3. Broker records the batch and sequence information.\n4. The acknowledgment is lost.\n5. Producer retries the same batch.\n6. Broker recognizes the duplicate sequence and avoids appending it again.\n\n### Important configurations\n```properties\nenable.idempotence=true\nacks=all\nretries=2147483647\nmax.in.flight.requests.per.connection=5\n```\n\nCompatible constraints: `acks=all`, `retries > 0`, and `max.in.flight.requests.per.connection <= 5`.\n\n### What idempotence does NOT guarantee\n- It does **not** prevent two independent application requests from producing the same logical business event.\n- It does **not** deduplicate messages from different producers.\n- It does **not** make database writes exactly-once.\n- It does **not** replace application-level idempotency keys.\n- Its ordinary deduplication scope is the producer session, not arbitrary application restarts. For continuity across producer sessions, use transactions with a stable `transactional.id`."
+        },
+        {
+          "heading": "6. Kafka transactions",
+          "md": "Transactions extend idempotent publishing to **atomic writes across multiple Kafka partitions and consumer offsets**. Without transactions, a producer might write to one partition and fail before writing to another. With transactions, all participating writes commit atomically or abort.\n\n### 6.1 Transactional producer lifecycle\n1. Configure a stable `transactional.id`.\n2. Call `initTransactions()`.\n3. Call `beginTransaction()`.\n4. Send records to one or multiple topic partitions.\n5. Optionally add consumed offsets using `sendOffsetsToTransaction()`.\n6. Call `commitTransaction()` or `abortTransaction()`.\n\n### 6.2 Transactional ID\n```properties\ntransactional.id=order-processor-1\n```\nThe `transactional.id` identifies a logical producer across restarts. When a new producer initializes with the same transactional ID, Kafka coordinates the previous producer's state and **fences off** the older producer.\n\n### 6.3 Producer fencing and epochs\nKafka uses **producer epochs** to distinguish valid producer generations:\n1. Producer A starts with a transactional ID and becomes unresponsive.\n2. Producer B starts with the same transactional ID.\n3. Kafka advances the producer epoch.\n4. Producer A attempts to write again — the broker rejects it because its epoch is stale (**producer fencing**).\n\nKafka 4.0 introduced stronger server-side transaction defenses through **KIP-890**, advancing the producer epoch on each transaction to protect against late or duplicate transactional writes.\n\n### 6.4 Transaction markers\nKafka writes commit or abort markers to participating partitions so `read_committed` consumers can distinguish committed transactional records from aborted ones."
+        },
+        {
+          "heading": "7. Consumer-side semantics: Offset management",
+          "md": "The order in which a consumer processes a message and commits its offset determines the consumer's delivery semantics.\n\n### 7.1 At-most-once consumer\n`Read message → Commit offset → Process message`\n\nIf the consumer crashes after committing but before processing, the next consumer begins from the committed offset and skips the unprocessed record (**message loss**).\n\n### 7.2 At-least-once consumer\n`Read message → Process message → Commit offset`\n\nIf the consumer crashes after processing but before committing, the new consumer reads and processes the message again (**duplicate processing**).\n\n### 7.3 Consumer behavior comparison",
+          "table": {
+            "head": [
+              "Processing order",
+              "Failure window",
+              "Guarantee"
+            ],
+            "rows": [
+              [
+                "Commit -> Process",
+                "Crash after commit",
+                "At-most-once"
+              ],
+              [
+                "Process -> Commit",
+                "Crash after processing",
+                "At-least-once"
+              ],
+              [
+                "Output + Offset in one transaction",
+                "Transaction abort or commit",
+                "Exactly-once within the transactional boundary"
+              ]
+            ]
+          }
+        },
+        {
+          "heading": "7.4 Why idempotent business processing matters",
+          "md": "Setting an absolute stock level is naturally idempotent:\n\n```json\n{ \"event_id\": \"EVT-1001\", \"product_id\": \"P-101\", \"stock\": 50 }\n```\n\nApplying a relative delta is **not** idempotent (reapplying reduces stock by 10 instead of 5):\n\n```json\n{ \"event_id\": \"EVT-1002\", \"product_id\": \"P-101\", \"stock_change\": -5 }\n```\n\nFor non-idempotent operations, use event IDs, unique constraints, deduplication tables, conditional updates, or transactional processing."
+        },
+        {
+          "heading": "8. Exactly-once processing: Kafka-to-Kafka",
+          "md": "Kafka achieves exactly-once processing when the **output records** and the **consumed offsets** are committed in the same transaction (e.g., reading from `orders` in group `order-processors` and writing to `processed-orders`). If the transaction commits, both become committed; if it aborts, neither becomes visible as committed output nor advances the committed input position.\n\n### 8.1 Read-process-write conceptual Java pattern\n```java\nconsumerConfig.put(\"enable.auto.commit\", false);\nconsumerConfig.put(\"isolation.level\", \"read_committed\");\nproducerConfig.put(\"transactional.id\", \"order-processor-1\");\n\nproducer.initTransactions();\n\nwhile (running) {\n    ConsumerRecords<String, Order> records = consumer.poll(Duration.ofMillis(500));\n    producer.beginTransaction();\n    try {\n        for (ConsumerRecord<String, Order> record : records) {\n            ProcessedOrder result = process(record.value());\n            producer.send(new ProducerRecord<>(\n                \"processed-orders\", record.key(), result\n            ));\n        }\n        Map<TopicPartition, OffsetAndMetadata> offsets = calculateNextOffsets(records);\n        producer.sendOffsetsToTransaction(offsets, consumer.groupMetadata());\n        producer.commitTransaction();\n    } catch (Exception e) {\n        producer.abortTransaction();\n        throw e;\n    }\n}\n```\n\n*Note: Production code must classify Kafka exceptions correctly, handle rebalances, and seek back to committed offsets after an abort.*\n\n### Key implementation rules\n- **8.2 `sendOffsetsToTransaction()`:** Places the consumer's progress inside the same transaction as the output messages so output and offset cannot diverge inside Kafka.\n- **8.3 `enable.auto.commit=false`:** Disables background commits that could advance offsets independently of the transaction.\n- **8.4 One producer per consumer instance:** Recommended by Kafka docs for straightforward rebalance and transaction coordination."
+        },
+        {
+          "heading": "9. Isolation levels and Last Stable Offset (LSO)",
+          "md": "The default consumer `isolation.level` is `read_uncommitted`.\n\n### 9.1 Understanding Last Stable Offset (LSO)\nThe **LSO** is the boundary up to which a `read_committed` consumer can safely read.\n\nSuppose a partition contains:\n- Offset `100`: Transaction A — committed\n- Offset `101`: Transaction B — **open**\n- Offset `102`: Transaction C — committed\n- Offset `103`: Non-transactional record\n\nEven though offsets `102` and `103` have been written, a `read_committed` consumer **cannot advance beyond offset `101`**. It waits for Transaction B to commit or abort. This is why transactions must be kept short.\n\n### 9.2 What happens after transaction abort?\nThe transaction's output records are marked aborted and the consumer's committed offset stays at its previous value. **However, Kafka does not automatically rewind the consumer's in-memory position**—the application must refetch committed offsets or seek to them before reprocessing.",
+          "table": {
+            "head": [
+              "Isolation level",
+              "Behavior"
+            ],
+            "rows": [
+              [
+                "read_uncommitted (default)",
+                "Reads transactional and non-transactional records, including aborted transactional records"
+              ],
+              [
+                "read_committed",
+                "Reads only committed transactional records, plus non-transactional records"
+              ]
+            ]
+          }
+        },
+        {
+          "heading": "10. Transaction timeout and internal transaction state",
+          "md": "If a transaction remains open beyond `transaction.timeout.ms`, the transaction coordinator can abort it.\n\n### Internal topic: `__transaction_state`\nKafka stores transaction metadata in `__transaction_state`. Typical production defaults expect a three-broker cluster:\n- `transaction.state.log.replication.factor=3`\n- `transaction.state.log.min.isr=2`\n\nFor a single-broker local development cluster, set replication factor and min ISR to `1` so transactions can initialize.",
+          "table": {
+            "head": [
+              "Setting",
+              "Meaning",
+              "Typical default"
+            ],
+            "rows": [
+              [
+                "transaction.timeout.ms",
+                "Producer's transaction timeout",
+                "60000 (60 seconds)"
+              ],
+              [
+                "transaction.max.timeout.ms",
+                "Broker's maximum permitted transaction timeout",
+                "900000 (15 minutes)"
+              ]
+            ]
+          }
+        },
+        {
+          "heading": "11. Exactly-once and external systems",
+          "md": "**Critical architecture limitation:** Kafka transactions do **not** automatically make external side effects exactly-once.\n\n`Read payment event -> Call external payment API (succeeds) -> Kafka transaction aborts -> Consumer re-reads event -> Payment API called again`\n\nKafka cannot roll back an already completed external API request.\n\n### 11.1 Three practical solutions\n**Approach A — Idempotency key:** Send a stable event ID to the external system so repeat calls return the original result instead of executing twice:\n```json\n{ \"idempotency_key\": \"PAY-10001\", \"amount\": 5000, \"currency\": \"INR\" }\n```\n\n**Approach B — Database transaction:** Store the business output and the consumed Kafka offset in the same database transaction:\n```sql\nBEGIN;\nINSERT INTO processed_events(event_id, result) VALUES ('EVT-1001', 'SUCCESS');\nUPDATE kafka_offsets SET committed_offset = 105 WHERE consumer_group = 'payment-service';\nCOMMIT;\n```\n*(Simplified illustration: production code must use unique event constraints and partition-specific offset tracking.)*\n\n**Approach C — Outbox pattern:** Write business changes and an outbox event in the same database transaction, and let a separate publisher send outbox events to Kafka.\n\n### 11.2 Kafka Connect and HDFS\nDepending on the connector, Kafka Connect can store offset information alongside external output (e.g., HDFS). The broader principle: **the system storing the output must cooperate in storing or coordinating the corresponding processing progress.**"
+        },
+        {
+          "heading": "12. Error handling in transactional consumers",
+          "md": "Do not blindly retry every exception. An application that retries a fatal fencing or configuration error indefinitely creates a permanent failure loop.\n\n### Recovery after abort\n1. Abort the current transaction.\n2. Ensure uncommitted output is not treated as committed.\n3. Re-fetch committed consumer offsets or recreate the consumer.\n4. Restore the consumer's position.\n5. Start a new transaction and reprocess the records.\n\nFor simpler implementations, closing and recreating the producer and consumer is often easier to reason about than manually managing every recovery edge case.",
+          "table": {
+            "head": [
+              "Error category",
+              "Expected action"
+            ],
+            "rows": [
+              [
+                "Retriable error",
+                "Kafka client retries internally where supported"
+              ],
+              [
+                "Abortable exception",
+                "Abort transaction and reprocess input"
+              ],
+              [
+                "Application-recoverable exception",
+                "Reinitialize/restart the producer according to recovery procedure"
+              ],
+              [
+                "Fatal exception",
+                "Stop processing and investigate"
+              ]
+            ]
+          }
+        },
+        {
+          "heading": "13. Choosing the right delivery semantic",
+          "md": "Match the semantic to the business consequence of loss versus duplication:",
+          "table": {
+            "head": [
+              "Business scenario",
+              "Recommended approach",
+              "Reason"
+            ],
+            "rows": [
+              [
+                "Payment instruction",
+                "At-least-once + idempotency key",
+                "Never lose a payment request; prevent duplicate execution"
+              ],
+              [
+                "Page-click analytics",
+                "At-least-once or at-most-once",
+                "Depends on acceptable loss and duplication"
+              ],
+              [
+                "Stock absolute value update",
+                "At-least-once + idempotent upsert",
+                "Reapplying the same value is harmless"
+              ],
+              [
+                "Stock decrement event",
+                "At-least-once + deduplication",
+                "Repeated deltas change the result"
+              ],
+              [
+                "Kafka-to-Kafka enrichment",
+                "Exactly-once transaction",
+                "Input offset and output can be atomic"
+              ],
+              [
+                "Kafka-to-database",
+                "At-least-once + DB idempotency or coordinated offset transaction",
+                "Kafka cannot atomically commit arbitrary database operations"
+              ]
+            ]
+          }
+        },
+        {
+          "heading": "14. Hands-on lab: Test Kafka transactions",
+          "md": "Your local single-broker Kafka environment can demonstrate transaction visibility, provided `__transaction_state` is configured with replication factor `1`.\n\n**Step 1: Create the topic**\n```powershell\nkafka-topics.bat --bootstrap-server localhost:9092 `\n  --create --topic tx-ch8 --partitions 3 --replication-factor 1\n```\n\n**Step 2: Produce transactional records**\n```powershell\nkafka-producer-perf-test.bat `\n  --bootstrap-server localhost:9092 `\n  --topic tx-ch8 --num-records 20000 --record-size 100 --throughput 200 `\n  --transactional-id perf-tx --transaction-duration-ms 5000\n```\n\n**Step 3: Start two consumers**\n```powershell\n# Terminal 1 (sees uncommitted records immediately)\nkafka-console-consumer.bat --bootstrap-server localhost:9092 --topic tx-ch8 --command-property isolation.level=read_uncommitted\n\n# Terminal 2 (waits for commit; skips aborted transactions)\nkafka-console-consumer.bat --bootstrap-server localhost:9092 --topic tx-ch8 --command-property isolation.level=read_committed\n```\n\n**Step 4: Inspect transactions**\n```powershell\nkafka-transactions.bat --bootstrap-server localhost:9092 list\nkafka-transactions.bat --bootstrap-server localhost:9092 describe --transactional-id perf-tx\n```\n*Use `find-hanging` and `abort` only after understanding the transaction state and the consequences of aborting an active transaction.*"
+        },
+        {
+          "heading": "15. Production configuration checklist",
+          "md": "Use these starting points alongside cluster topology, latency, replication health, and monitoring requirements:",
+          "table": {
+            "head": [
+              "Configuration",
+              "Recommended starting point"
+            ],
+            "rows": [
+              [
+                "Producer enable.idempotence",
+                "true"
+              ],
+              [
+                "Producer acks",
+                "all"
+              ],
+              [
+                "Producer retries",
+                "Greater than zero"
+              ],
+              [
+                "Producer transactional.id",
+                "Stable and unique per logical producer instance"
+              ],
+              [
+                "Consumer enable.auto.commit",
+                "false"
+              ],
+              [
+                "Consumer isolation.level",
+                "read_committed for transactional processing"
+              ],
+              [
+                "Transaction duration",
+                "Keep short"
+              ],
+              [
+                "Broker min.insync.replicas",
+                "At least 2 in a typical RF=3 production setup"
+              ],
+              [
+                "Transaction-state replication",
+                "RF=3 in a typical production setup"
+              ]
+            ]
+          }
+        },
+        {
+          "heading": "16. Common misconceptions",
+          "md": "Key guarantees vs. frequent misunderstandings:",
+          "table": {
+            "head": [
+              "Misconception",
+              "Correct understanding"
+            ],
+            "rows": [
+              [
+                "acks=all means exactly-once",
+                "It improves publishing durability"
+              ],
+              [
+                "Idempotence prevents all duplicates",
+                "It prevents producer retry duplicates within its supported scope"
+              ],
+              [
+                "Kafka transactions make database calls exactly-once",
+                "External systems need their own coordination"
+              ],
+              [
+                "Auto-commit is safe for every consumer",
+                "It can advance offsets independently of processing"
+              ],
+              [
+                "read_committed reads only transactional records",
+                "It also reads non-transactional records"
+              ],
+              [
+                "Aborted transactions disappear from the log",
+                "Records remain physically present on disk, filtered for read_committed"
+              ],
+              [
+                "Kafka automatically rewinds after abort",
+                "The application must restore its consumer position"
+              ],
+              [
+                "More retries always improve reliability",
+                "Can add delay and cause duplicates without idempotence"
+              ],
+              [
+                "One transaction can stay open indefinitely",
+                "Transaction timeouts and LSO stalling apply"
+              ]
+            ]
+          }
+        },
+        {
+          "heading": "17. System design: End-to-end order processing example",
+          "md": "Consider a microservices pipeline:\n1. **Order Service** publishes `OrderCreated` using an idempotent producer and `acks=all`.\n2. **Payment Service** consumes `OrderCreated`, calls the payment provider with `payment_id` as an **idempotency key**, records the payment result in its DB with a unique event ID, and publishes `PaymentCompleted`.\n3. **Inventory Service** consumes `PaymentCompleted` and applies a deduplicated stock update.\n4. **Order Service** consumes the status event and updates the order lifecycle.\n\nAn interview-ready design explicitly defines: business event IDs, producer durability settings, consumer offset management, database transaction boundaries, external API idempotency, duplicate detection, dead-letter/retry policies, rebalance recovery, and lag/abort observability.\n\n**Core principle:** Use Kafka transactions for Kafka-to-Kafka atomicity and application/database idempotency for external effects."
+        },
+        {
+          "heading": "18. Interview preparation",
+          "md": "- **Q1. What are Kafka's three delivery guarantees?** **At most once** (messages may be lost but are never redelivered), **At least once** (messages are never lost but may be redelivered), and **Exactly once** (each message is processed once and only once).\n- **Q2. What is Kafka's default delivery guarantee?** At-least-once in the conventional producer-retry and process-then-commit model (modern producers also enable idempotence by default to reduce retry duplicates).\n- **Q3. How does idempotence work?** Kafka assigns a Producer ID (PID) and checks per-batch sequence numbers to deduplicate retries.\n- **Q4. Difference between idempotence and transactions?** Idempotence prevents producer retry duplicates on single-partition writes; transactions atomically commit writes across multiple partitions and consumer offsets.\n- **Q5. Why do we need `read_committed`?** To prevent consumers from exposing records from aborted or unfinished transactions.\n- **Q6. What is the Last Stable Offset (LSO)?** The boundary preventing a `read_committed` consumer from reading past the earliest open transaction in a partition.\n- **Q7. Why doesn't Kafka guarantee exactly-once for a database?** Kafka cannot atomically commit an external DB operation and a Kafka offset without DB cooperation or an outbox/idempotency design.\n- **Q8. Consumer crashes after processing but before committing offset?** The event is redelivered and processed again.\n- **Q9. What is producer fencing?** Rejecting writes from an older producer instance carrying a stale epoch once a newer instance initializes the same `transactional.id`.\n- **Q10. Simplest way to implement EOS stream processing?** Kafka Streams with `processing.guarantee=exactly_once_v2`."
+        },
+        {
+          "heading": "19. Final mental model",
+          "md": "### Five rules to remember\n1. Producer acknowledgments determine how much publishing durability you request.\n2. Retries without idempotence can introduce duplicate records.\n3. Consumer offset commit ordering determines whether messages can be lost or repeated.\n4. Transactions atomically coordinate Kafka output and consumed offsets.\n5. External systems must cooperate to provide exactly-once business effects.\n\n**Formula:** `Exactly Once (within Kafka) = Atomic Output + Atomic Offset`"
+        },
+        {
+          "heading": "20. Practical exercises and mastery checkpoints",
+          "md": "Complete these 11 checkpoints before moving to the next Kafka chapter:\n\n- Explain why a producer network timeout does not prove a message was not committed.\n- Demonstrate duplicate records with retries and idempotence disabled.\n- Enable idempotence and demonstrate retry deduplication.\n- Compare `acks=0`, `acks=1`, and `acks=all`.\n- Demonstrate consumer commit-before-process and process-before-commit failure scenarios.\n- Implement a transactional producer with a stable `transactional.id`.\n- Read transactional records using both `read_uncommitted` and `read_committed`.\n- Demonstrate an open transaction holding back the Last Stable Offset (LSO).\n- Implement `sendOffsetsToTransaction()` for Kafka-to-Kafka processing.\n- Demonstrate external database idempotency using an event ID.\n- Explain producer fencing and recovery after an abort."
+        },
+        {
+          "heading": "21. Official reference material",
+          "md": "- [Kafka 4.3 — Message Delivery Semantics](https://kafka.apache.org/43/design/design/)\n- [Kafka 4.3 — Producer Configuration](https://kafka.apache.org/43/configuration/producer-configs/)\n- [Kafka 4.3 — Transaction Protocol and KIP-890](https://kafka.apache.org/43/operations/transaction-protocol/)\n- [Kafka 4.3 — Protocol Documentation](https://kafka.apache.org/43/design/protocol/)\n\n**Version milestone note:** Kafka 0.11.0.0 introduced idempotent producers and transactions; Kafka 4.0 strengthened transactional protocol defenses via **KIP-890** (advancing producer epoch per transaction)."
+        },
+        {
+          "heading": "Quick revision summary",
+          "md": "- **At most once:** `Read -> Commit -> Process` — Messages may be lost but are never redelivered.\n- **At least once:** `Read -> Process -> Commit` — Messages are never lost but may be redelivered.\n- **Exactly once (Kafka-to-Kafka):** `Read -> Process -> Write Output + sendOffsetsToTransaction -> commitTransaction` (or `processing.guarantee=exactly_once_v2` in Kafka Streams) — Each message is processed once and only once within the transactional boundary.\n- **External systems:** Require idempotency keys, DB upserts/unique constraints, shared DB offset commits, or the transactional outbox pattern.\n- **Next hands-on step:** Implement the transactional read-process-write flow in Java with Spring Boot and test consumer crashes, transaction aborts, and offset seek recovery."
+        }
+      ]
+    }
+  ],
+  "scenario_levels": [
+    {
+      "name": "Phase 2 · Records, Topics & Partitions",
+      "about": "Planned scenarios for the record, topic and partition chapters.",
+      "scenarios": [
+        {
+          "id": "v3-sc-record-journey",
+          "number": 1,
+          "title": "Missing headers, skewed clocks & broken offsets (Record lifecycle incident)",
+          "outcome": "An audit pipeline complained that replayed 10-day-old events vanished overnight under 7-day retention, poison-pill messages crashed trace logging before reading trace IDs, and developers tried reading Offset before Producer.send().",
+          "sources": "§1, §2, §3, §8, §9",
+          "chapter": "kafka-record-structure"
+        },
+        {
+          "id": "v3-sc-partition-remap",
+          "number": 2,
+          "title": "Delivered before it shipped (2 -> 4 partitions mid-flight)",
+          "outcome": "An orders topic started with 2 partitions. During peak growth an engineer altered it to 4 partitions; keys remapped mid-flight and consumers processed ORDER-101 DELIVERED before PAID.",
+          "sources": "§3, §5, §7, §10, §12, §13, §20",
+          "chapter": "topics-and-partitions"
+        },
+        {
+          "id": "v3-sc-sizing-hotkey",
+          "number": 3,
+          "title": "Fifty consumers, zero speedup (100 MB/s & 90% hot tenant)",
+          "outcome": "An analytics team scaled their consumer group to 20 workers on a 4-partition topic, saw 16 idle workers, expanded partitions, and still watched Partition 7 drown because Customer A generates 90% of traffic.",
+          "sources": "§1, §7, §10, §12, §13",
+          "chapter": "hot-partitions-and-ordering"
+        }
+      ]
+    }
+  ],
+  "diagnostic_questions": [
+    {
+      "id": "kafka-vs-queue",
+      "topic": "Kafka versus a message queue",
+      "question": "How is Kafka different from a traditional message queue, and when would you not use it?",
+      "points": [
+        "Kafka keeps events in a retained, append-only log; reading does not delete them.",
+        "Each consumer group keeps its own offsets, so many applications read the same topic independently and can replay.",
+        "Inside one group, partitions are shared out among consumers for parallel work.",
+        "Ordering is per partition, not across a whole topic.",
+        "Not the right tool for synchronous request-response, or a small queue needing per-message routing and acknowledgement."
+      ],
+      "keywords": [
+        "kafka",
+        "event stream",
+        "streaming",
+        "message queue",
+        "pub/sub",
+        "publish-subscribe",
+        "event-driven",
+        "messaging"
+      ],
+      "chapter": "kafka-introduction"
+    },
+    {
+      "id": "kafka-ordering-keys",
+      "topic": "Ordering and partition keys",
+      "question": "A topic has 12 partitions. How do you keep each order's events in sequence, and what happens if one customer sends most of the traffic?",
+      "points": [
+        "Records with the same key go to the same partition, where order is preserved.",
+        "Key by the smallest entity that must be ordered, such as the order id.",
+        "A dominant key makes one hot partition; adding partitions does not split one key.",
+        "Remedies: bucket the key, relax ordering where allowed, isolate the tenant, or aggregate, each giving something up.",
+        "Adding partitions later remaps keys and briefly breaks per-key order."
+      ],
+      "keywords": [
+        "partition",
+        "ordering",
+        "partition key",
+        "hot partition",
+        "skew",
+        "throughput",
+        "scalab",
+        "scaling"
+      ],
+      "chapter": "hot-partitions-and-ordering"
+    }
+  ]
+}

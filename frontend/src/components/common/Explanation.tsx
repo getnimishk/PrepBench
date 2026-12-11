@@ -16,18 +16,22 @@ import { MONO_STACK, NARROW_QUERY } from '../../theme/tokens';
  * paragraph review exists to deliver.
  *
  * This handles the four constructs the bank actually contains, plus https links
- * (the study guides cite their sources), and nothing else. It builds React elements rather than HTML, so a question imported
+ * (the study guides cite their sources), and nothing else. A study-guide chapter
+ * (`guide`) also gets `### ` subheadings, `> ` quotes and *italic*, which the
+ * Kafka guide's v3 is written with; the bank never sees them. It builds React elements rather than HTML, so a question imported
  * from somewhere untrusted cannot inject markup; and it is fifteen lines
  * rather than a dependency, because the alternative is shipping a general
  * Markdown engine to render bold text.
  */
 
 const INLINE = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https:\/\/[^)\s]+\))/g;
+/** As INLINE, plus *italic*: one asterisk each side, hugging the text, never part of `**`. */
+const INLINE_GUIDE = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https:\/\/[^)\s]+\)|(?<![*\w])\*[^*\s](?:[^*]*[^*\s])?\*(?![*\w]))/g;
 const LINK = /^\[([^\]]+)\]\((https:\/\/[^)\s]+)\)$/;
 
-/** Bold and code spans, and https links, within a line. */
-const inline = (text: string): React.ReactNode[] =>
-  text.split(INLINE).filter(Boolean).map((part, i) => {
+/** Bold and code spans, and https links, within a line (and *italic* in a guide). */
+const inline = (text: string, guide = false): React.ReactNode[] =>
+  text.split(guide ? INLINE_GUIDE : INLINE).filter(Boolean).map((part, i) => {
     const link = part.match(LINK);
     if (link) {
       // Only https targets are matched, so a guide can cite its sources but never smuggle in
@@ -40,6 +44,10 @@ const inline = (text: string): React.ReactNode[] =>
     }
     if (part.startsWith('**') && part.endsWith('**')) {
       return <strong key={i}>{part.slice(2, -2)}</strong>;
+    }
+    if (guide && part.length > 2 && part.startsWith('*') && part.endsWith('*')) {
+      // Code and bold inside an italic phrase still draw (one level: no italic within italic).
+      return <em key={i}>{inline(part.slice(1, -1))}</em>;
     }
     if (part.startsWith('`') && part.endsWith('`')) {
       return (
@@ -55,10 +63,15 @@ const inline = (text: string): React.ReactNode[] =>
     return <React.Fragment key={i}>{part}</React.Fragment>;
   });
 
-export const Explanation: React.FC<{ text: string; variant?: 'body1' | 'body2' }> = ({
-  text,
-  variant = 'body2',
-}) => {
+/** One line of inline Markdown (a guide's table cell): bold, code, https links and *italic*. */
+export const InlineMarkdown: React.FC<{ text: string }> = ({ text }) => <>{inline(text, true)}</>;
+
+export const Explanation: React.FC<{
+  text: string;
+  variant?: 'body1' | 'body2';
+  /** A study-guide chapter block: also draw `### ` as an h3 (the block's own heading is an h2), `> ` quotes and *italic*. */
+  guide?: boolean;
+}> = ({ text, variant = 'body2', guide = false }) => {
   const lines = text.split('\n');
   // A fenced block (three backticks) is kept as one code example; everything else is read line by line.
   const items: ({ code: string[] } | { raw: string })[] = [];
@@ -139,6 +152,30 @@ export const Explanation: React.FC<{ text: string; variant?: 'body1' | 'body2' }
           );
         }
 
+        if (guide) {
+          const subheading = line.match(/^###\s+(.*)$/);
+          if (subheading) {
+            return (
+              <Typography
+                key={i}
+                variant="h6"
+                component="h3"
+                sx={{ mt: 1.5, mb: 0.5, fontWeight: 700, fontSize: (t) => t.typography.pxToRem(15.5) }}
+              >
+                {inline(subheading[1], true)}
+              </Typography>
+            );
+          }
+          const quote = line.match(/^>\s?(.*)$/);
+          if (quote) {
+            return (
+              <Box key={i} component="blockquote" sx={{ m: 0, my: 1, pl: 1.5, borderLeft: 3, borderColor: 'pb.accent' }}>
+                <Typography variant={variant} sx={{ lineHeight: 1.7 }}>{inline(quote[1], true)}</Typography>
+              </Box>
+            );
+          }
+        }
+
         const bullet = line.match(/^\s*[-*]\s+(.*)$/);
         const numbered = line.match(/^\s*(\d+)\.\s+(.*)$/);
 
@@ -162,7 +199,7 @@ export const Explanation: React.FC<{ text: string; variant?: 'body1' | 'body2' }
                 {numbered ? `${numbered[1]}.` : '•'}
               </Typography>
               <Typography variant={variant} sx={{ lineHeight: 1.65 }}>
-                {inline(numbered ? numbered[2] : bullet![1])}
+                {inline(numbered ? numbered[2] : bullet![1], guide)}
               </Typography>
             </Box>
           );
@@ -170,7 +207,7 @@ export const Explanation: React.FC<{ text: string; variant?: 'body1' | 'body2' }
 
         return (
           <Typography key={i} variant={variant} sx={{ lineHeight: 1.7 }}>
-            {inline(line)}
+            {inline(line, guide)}
           </Typography>
         );
       })}

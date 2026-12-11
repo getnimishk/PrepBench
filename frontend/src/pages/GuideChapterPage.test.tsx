@@ -150,6 +150,26 @@ describe('GuideChapterPage: roadmap alignment tab', () => {
     expect(await screen.findByText('Some text.')).toBeInTheDocument();
     expect(screen.queryByRole('tab')).not.toBeInTheDocument();
   });
+
+  it("draws a block's subheadings, and bold and code in its table cells", async () => {
+    api.getContentPack.mockResolvedValue({
+      ...PACK,
+      chapters: [{
+        ...PACK.chapters[0],
+        blocks: [{
+          heading: 'Myths', md: '### Why it matters',
+          table: { head: ['Myth', '`Reality`'], rows: [['Reads delete', '**False.** Offsets live in `__consumer_offsets`.']] },
+        }],
+      }, PACK.chapters[1]],
+    });
+    renderPage('/learn/guides/adf/what-it-is');
+    expect(await screen.findByRole('heading', { level: 3, name: 'Why it matters' })).toBeInTheDocument();
+    const table = screen.getByRole('table');
+    expect(within(table).getByText('False.').tagName).toBe('STRONG');
+    expect(within(table).getByText('__consumer_offsets').tagName).toBe('CODE');
+    expect(within(table).getByText('Reality').tagName).toBe('CODE');
+    expect(table.textContent).not.toContain('**');
+  });
 });
 
 describe('GuideChapterPage: practising a chapter', () => {
