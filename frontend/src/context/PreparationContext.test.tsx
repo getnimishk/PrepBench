@@ -506,7 +506,7 @@ describe('The header and the address, resolved together (navigation design §5.1
     expect(text('state')).toBe('ok');
   });
 
-  it('says nothing is unknown while the list is still loading', async () => {
+  it('names no preparation and nothing as unknown while the list is still loading', async () => {
     let release: (list: unknown[]) => void = () => {};
     mockGetSubjects.mockReturnValue(new Promise((resolve) => { release = resolve; }));
     mockGetDomains.mockResolvedValue([D2, D3]);
@@ -516,8 +516,8 @@ describe('The header and the address, resolved together (navigation design §5.1
         <PreparationProvider><NavProbe /></PreparationProvider>
       </MemoryRouter>,
     );
-    expect(text('state')).toBe('ok');
-    expect(text('selected-id')).toBe('7');
+    expect(text('state')).toBe('resolving');
+    expect(text('selected-id')).toBe('null');
     expect(localStorage.getItem(KEY)).toBe('d:2');
 
     await act(async () => { release([]); });

@@ -20,9 +20,10 @@ import type { LearningDomain, Subject } from '../types/subject';
  * Pure, so every rule is a test; the provider calls it.
  */
 
-/** none: no active preparation, and nothing wrong. elsewhere: the address names a
+/** resolving: the lists aren't read yet, so nothing is named -- no preparation, and nothing
+ *  as unknown. none: no active preparation, and nothing wrong. elsewhere: the address names a
  *  preparation outside the header. unknown: the address names one that doesn't exist. */
-export type PrepState = 'none' | 'ok' | 'unknown' | 'elsewhere';
+export type PrepState = 'resolving' | 'none' | 'ok' | 'unknown' | 'elsewhere';
 
 export interface ResolveInput {
   /** The stored header (`prepbench.selectedContext`). */
@@ -33,8 +34,10 @@ export interface ResolveInput {
   preparations: Subject[];
   /** Live Domains; null when they could not be read. */
   domains: LearningDomain[] | null;
-  /** The provider's first load has finished. */
+  /** The provider's first successful read has finished (a later refresh keeps it true). */
   loaded: boolean;
+  /** The address's `?subject=` is a slug no live preparation has. */
+  unmatchedSubject: boolean;
 }
 
 export interface Resolution {
@@ -80,14 +83,18 @@ function resolveHeader(stored: ContextRef | null, input: ResolveInput): ContextR
 export function resolvePreparation(input: ResolveInput): Resolution {
   const { stored, prepParam } = input;
 
-  // Nothing to check against yet: take what is stored and what the address says, and
-  // never call anything unknown, or a link would flash "no longer exists" while loading.
+  // Nothing to check against yet: name nothing. Never another preparation's profile from a
+  // bare id, and never "unknown", or a link would flash "no longer exists" while loading.
   if (!input.loaded) {
-    const activeId = prepParam ?? (stored?.kind === 'track' ? stored.id : null);
-    return { header: stored, activeId, prepState: activeId !== null ? 'ok' : 'none', elsewhere: null };
+    return { header: stored, activeId: null, prepState: 'resolving', elsewhere: null };
   }
 
   const header = resolveHeader(stored, input);
+
+  // An old link naming a preparation by a slug nothing has: said, never guessed.
+  if (input.unmatchedSubject && prepParam === null) {
+    return { header, activeId: null, prepState: 'unknown', elsewhere: null };
+  }
 
   if (prepParam !== null) {
     const prep = input.preparations.find((p) => p.id === prepParam);

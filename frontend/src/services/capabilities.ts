@@ -42,6 +42,17 @@ export const UNASSIGNED_CAPABILITIES: SubjectCapabilityProfile = Object.freeze({
 });
 
 /**
+ * While the address is still being checked (navigation design, Phase 1): nothing at all,
+ * Workspace and Evidence included, so no screen offers anything until the active preparation
+ * is known. Never a profile read from a bare id.
+ */
+export const RESOLVING_CAPABILITIES: SubjectCapabilityProfile = Object.freeze({
+  ...UNASSIGNED_CAPABILITIES,
+  workspace: false,
+  evidence: false,
+});
+
+/**
  * Authoritative capability truth table for the 6 core PrepBench subjects.
  * Derived strictly from authentic repository data (exam_simulator.db, scenarioAttempts, lakehouse, etc.):
  *

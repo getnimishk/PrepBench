@@ -22,7 +22,8 @@ const t = (id: number): ContextRef => ({ kind: 'track', id });
 const d = (id: number): ContextRef => ({ kind: 'domain', id });
 
 const resolve = (over: Partial<ResolveInput>): Resolution => resolvePreparation({
-  stored: null, prepParam: null, preparations: [A, P, K, S], domains: [D2, D3], loaded: true, ...over,
+  stored: null, prepParam: null, preparations: [A, P, K, S], domains: [D2, D3], loaded: true,
+  unmatchedSubject: false, ...over,
 });
 const result = (header: ContextRef | null, activeId: number | null, prepState: Resolution['prepState'],
   elsewhere: Resolution['elsewhere'] = null): Resolution => ({ header, activeId, prepState, elsewhere });
@@ -70,15 +71,19 @@ describe('resolvePreparation: the header first, then the address against it (spe
   it('keeps the stored Domain and resolves its preparation while the Domains cannot be read', () => {
     expect(resolve({ stored: d(2), prepParam: 7, domains: null })).toEqual(result(d(2), 7, 'ok'));
   });
-  it('takes the address as given while loading, with nothing to check it against', () => {
-    expect(resolve({ stored: d(2), prepParam: 7, loaded: false, preparations: [], domains: [] }))
-      .toEqual(result(d(2), 7, 'ok'));
+  it('while the lists load, names no preparation and nothing as unknown', () => {
+    expect(resolve({ stored: t(5), prepParam: 7, preparations: [], domains: null, loaded: false }))
+      .toEqual(result(t(5), null, 'resolving'));
+    expect(resolve({ stored: d(2), prepParam: 999, loaded: false })).toEqual(result(d(2), null, 'resolving'));
   });
-  it('keeps a stored standalone preparation active while loading', () => {
-    expect(resolve({ stored: t(5), loaded: false, preparations: [], domains: [] })).toEqual(result(t(5), 5, 'ok'));
+  it('a slug no preparation has is unknown once loaded', () => {
+    const r = resolve({ stored: d(2), unmatchedSubject: true });
+    expect(r.prepState).toBe('unknown');
+    expect(r.activeId).toBeNull();
+    expect(r.header).toEqual(d(2));
   });
-  it('has no preparation in a stored Domain while loading', () => {
-    expect(resolve({ stored: d(2), loaded: false })).toEqual(result(d(2), null, 'none'));
+  it('a slug no preparation has is still resolving while the lists load', () => {
+    expect(resolve({ stored: d(2), unmatchedSubject: true, loaded: false }).prepState).toBe('resolving');
   });
   it('treats a preparation whose Domain is not live as standalone', () => {
     expect(resolve({ stored: t(7), domains: [D3] })).toEqual(result(t(7), 7, 'ok'));
