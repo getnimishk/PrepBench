@@ -25,6 +25,7 @@ import { LoadingState } from '../components/common/States';
 import {
   Actions, Detail, Eyebrow, Grid, Note, PageHead, Panel, Pill, Section, type Tone,
 } from '../components/ui/primitives';
+import { usePrepLink } from '../context/usePrepLink';
 
 /**
  * One design review: two defensible architectures for one requirement, or the
@@ -49,6 +50,7 @@ const VERDICTS: Record<string, { label: string; short: string; tone: Tone }> = {
 };
 
 export const DesignReviewPage: React.FC = () => {
+  const prepLink = usePrepLink();
   const { reviewId } = useParams<{ reviewId: string }>();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -159,9 +161,9 @@ export const DesignReviewPage: React.FC = () => {
       const fresh = others.find((r) => !r.attempted);
       const after = others.find((r) => r.id > id) ?? others[0];
       const target = fresh ?? after;
-      navigate(target ? `/design-reviews/${target.id}` : '/design-reviews');
+      navigate(prepLink(target ? `/design-reviews/${target.id}` : '/design-reviews'));
     } catch {
-      navigate('/design-reviews');
+      navigate(prepLink('/design-reviews'));
     } finally {
       setFindingNext(false);
     }
@@ -222,7 +224,7 @@ export const DesignReviewPage: React.FC = () => {
         <PageHead
           eyebrow={`Design Review · ${context}`}
           title={review.title}
-          actions={<Button variant="outlined" onClick={() => navigate('/design-reviews')}>← All reviews</Button>}
+          actions={<Button variant="outlined" onClick={() => navigate(prepLink('/design-reviews'))}>← All reviews</Button>}
         />
 
         <Panel component="section" aria-label="The brief" sx={{ borderLeft: '4px solid', borderLeftColor: 'primary.main' }}>
@@ -287,7 +289,7 @@ export const DesignReviewPage: React.FC = () => {
             />
             {submitError && <Alert severity="error" sx={{ mt: '12px' }}>{submitError}</Alert>}
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', mt: '16px', flexWrap: 'wrap' }}>
-              <Button variant="outlined" onClick={() => navigate('/design-reviews')}>Cancel</Button>
+              <Button variant="outlined" onClick={() => navigate(prepLink('/design-reviews'))}>Cancel</Button>
               <Button variant="contained" onClick={handleSubmit} disabled={!canSubmit}>
                 {submitting ? 'Saving…' : 'Commit decision & reveal the deciding axis →'}
               </Button>
@@ -311,7 +313,7 @@ export const DesignReviewPage: React.FC = () => {
         sub={review.title}
         actions={(
           <>
-            <Button variant="outlined" onClick={() => navigate('/design-reviews')}>← All reviews</Button>
+            <Button variant="outlined" onClick={() => navigate(prepLink('/design-reviews'))}>← All reviews</Button>
             <Button variant="outlined" onClick={retry}>Change decision</Button>
             <Button variant="contained" color="ink" disabled={findingNext} onClick={nextReview}>
               {findingNext ? 'Finding one…' : 'Next review →'}
@@ -355,7 +357,7 @@ export const DesignReviewPage: React.FC = () => {
             No AI provider could judge your reasoning, so there is no verdict — the reveal below is the same
             either way. Set one up, then grade it again.
             <Actions sx={{ mt: '10px' }}>
-              <Button component={RouterLink} to="/settings/ai" variant="outlined" size="small">AI settings</Button>
+              <Button component={RouterLink} to={prepLink('/settings/ai')} variant="outlined" size="small">AI settings</Button>
               <Button variant="contained" color="ink" size="small" disabled={regrading} onClick={regrade}>
                 {regrading ? 'Grading…' : 'Grade again'}
               </Button>

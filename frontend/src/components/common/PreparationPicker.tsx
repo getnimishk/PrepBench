@@ -12,6 +12,7 @@ import { usePreparation } from '../../context/PreparationContext';
 import { headerEntries } from '../../context/resolvePreparation';
 import type { Subject } from '../../types/subject';
 import { NARROW_QUERY } from '../../theme/tokens';
+import { usePrepLink } from '../../context/usePrepLink';
 
 /**
  * Which preparation you are in, and the way to change it.
@@ -56,6 +57,7 @@ function summarise(prep: Subject): string {
 }
 
 export const PreparationPicker: React.FC = () => {
+  const prepLink = usePrepLink();
   const { preparations, domains, active, context, selectContext, loading, error, refresh } = usePreparation();
   // Not "No preparation": with the list unread, that is a claim about data the
   // picker does not have.
@@ -231,7 +233,7 @@ export const PreparationPicker: React.FC = () => {
         <MenuItem
           onClick={() => {
             close();
-            navigate('/preparations/new');
+            navigate(prepLink('/preparations/new'));
           }}
           sx={{ color: 'primary.main', fontWeight: 700, gap: 1 }}
         >
@@ -241,7 +243,7 @@ export const PreparationPicker: React.FC = () => {
         <MenuItem
           onClick={() => {
             close();
-            navigate('/preparations');
+            navigate(prepLink('/preparations'));
           }}
           sx={{ gap: 1 }}
         >
@@ -250,7 +252,7 @@ export const PreparationPicker: React.FC = () => {
         <MenuItem
           onClick={() => {
             close();
-            navigate('/domains');
+            navigate(prepLink('/domains'));
           }}
           sx={{ gap: 1 }}
         >

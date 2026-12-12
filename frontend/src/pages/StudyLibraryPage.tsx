@@ -329,7 +329,7 @@ const RelevantGuideSection: React.FC<{
           {preparation.learning_domain_id
             ? `${preparation.name} reads its guides through its Domain, which pins none yet. Pin one on the `
             : `${preparation.name} has no guide. A certification reads guides through its Domain: put it in one on the `}
-          <Link component={RouterLink} to="/domains">Domains</Link>
+          <Link component={RouterLink} to={prepLink('/domains')}>Domains</Link>
           {' screen.'}
         </Note>
       </Section>

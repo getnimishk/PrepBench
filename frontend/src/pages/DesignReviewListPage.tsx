@@ -18,6 +18,7 @@ import { loadFailed } from '../services/apiError';
 import { capitalise, domainLabel } from '../services/designReviewText';
 import { EmptyState, LoadingState } from '../components/common/States';
 import { Actions, Detail, Grid, PageHead, Panel, Pill, Section } from '../components/ui/primitives';
+import { usePrepLink } from '../context/usePrepLink';
 
 /**
  * Design Reviews: every review as a card -- its domain, its difficulty, and the
@@ -30,6 +31,7 @@ import { Actions, Detail, Grid, PageHead, Panel, Pill, Section } from '../compon
 const DIFFICULTIES: QuestionDifficulty[] = ['easy', 'medium', 'hard'];
 
 export const DesignReviewListPage: React.FC = () => {
+  const prepLink = usePrepLink();
   const [reviews, setReviews] = useState<DesignReviewSummary[]>([]);
   const [domains, setDomains] = useState<string[]>([]);
   const [axes, setAxes] = useState<string[]>([]);
@@ -151,7 +153,7 @@ export const DesignReviewListPage: React.FC = () => {
                 <Typography variant="h5" component="h2" sx={{ mt: '9px' }}>
                   <Box
                     component={RouterLink}
-                    to={`/design-reviews/${review.id}`}
+                    to={prepLink(`/design-reviews/${review.id}`)}
                     sx={{ color: 'inherit', textDecoration: 'none', '&:hover': { textDecoration: 'underline' } }}
                   >
                     {review.title}
@@ -167,17 +169,17 @@ export const DesignReviewListPage: React.FC = () => {
                 <Actions sx={{ mt: '10px' }}>
                   {review.attempted ? (
                     <>
-                      <Button component={RouterLink} to={`/design-reviews/${review.id}?again=1`} variant="outlined">
+                      <Button component={RouterLink} to={prepLink(`/design-reviews/${review.id}?again=1`)} variant="outlined">
                         Review again
                       </Button>
-                      <Button component={RouterLink} to={`/design-reviews/${review.id}`} variant="outlined">
+                      <Button component={RouterLink} to={prepLink(`/design-reviews/${review.id}`)} variant="outlined">
                         See result
                       </Button>
                     </>
                   ) : (
                     <Button
                       component={RouterLink}
-                      to={`/design-reviews/${review.id}`}
+                      to={prepLink(`/design-reviews/${review.id}`)}
                       variant="contained"
                       color="ink"
                       aria-label={`Start review: ${review.title}`}

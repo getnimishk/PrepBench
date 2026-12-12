@@ -4,13 +4,18 @@
 
 import { type APIRequestContext, type Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { createCertification, createDomain, createQuestion, createSkillWithPack, openIn, pickContext, tag } from './helpers';
+import { completedMockWithMisses, createCertification, createDomain, createQuestion, createSkillWithPack, openIn, pickContext, tag } from './helpers';
+
+// Every test here makes a world of its own.
+test.use({ freshDatabase: 'test' });
 
 /**
  * Review finding N2 (Domain navigation, Phase 1): three ways a preparation inside a Domain was lost
  * one step before the links of `domain-prep-links.spec.ts` -- through a mock or drill and its
  * review page, through the header's Search, and through Home's "See the evidence". The next page
- * opened was then the Domain's, and work done there was recorded under it.
+ * opened was then the Domain's, and work done there was recorded under it. The same for pages that
+ * need no preparation at all (Settings, System Design, Recordings...), whose sidebar comes next, and
+ * for a notification that names a mock.
  *
  * Each flow runs twice: for a preparation in a Domain, whose address must keep `?prep=<id>` all
  * the way, and for a standalone one, whose addresses must stay as they always were.
@@ -172,6 +177,65 @@ for (const inside of [true, false]) {
     await page.getByRole('link', { name: 'See the evidence' }).click();
     await at(page, '/evidence', w);
     await expect(page.getByRole('region', { name: prep.name }).getByRole('heading', { level: 3, name: 'Watermark & Transient Failure · Predict · run 1' })).toBeVisible();
+  });
+
+  // The learner's audit rule (2026-12-12): these pages write nothing of the preparation's, but they
+  // open without asking and show the sidebar, so the next page follows whatever address they have.
+  test(`${where}: pages that need no preparation keep it, and so does the sidebar after them`, async ({ page, request }) => {
+    test.setTimeout(180_000);
+    const w = await certification(request);
+    const { rid } = await startedRoadmap(request, w, 'Scrum events');
+    const header = (name: string | RegExp) => page.getByRole('banner').getByRole('link', { name });
+    const main = (name: string | RegExp) => page.getByRole('main').getByRole('link', { name });
+    const stops: { from: string; steps: [() => ReturnType<typeof header>, string | RegExp][] }[] = [
+      { from: '/practice', steps: [[() => header('Settings'), '/settings'], [() => main('Open AI providers'), '/settings/ai'], [() => main('← Back to Settings'), '/settings']] },
+      { from: '/practice', steps: [[() => header(/^Profile/), '/profile']] },
+      { from: '/practice', steps: [[() => header(/^Alerts/), '/notifications']] },
+      { from: '/practice', steps: [[() => main('Start System Design'), '/system-design']] },
+      { from: '/practice', steps: [[() => main('Start Design Review'), '/design-reviews']] },
+      { from: '/practice', steps: [[() => main('Explore Chart Sandbox'), '/chart-sandbox']] },
+      { from: '/interview-practice', steps: [[() => main('Recordings'), '/recordings']] },
+    ];
+    for (const { from, steps } of stops) {
+      await start(page, w, from);
+      for (const [link, path] of steps) {
+        await link().first().click();
+        await at(page, path, w);
+      }
+      await sidebar(page, 'Roadmaps').click();
+      await at(page, '/roadmaps', w);
+    }
+
+    // From Settings to a topic: the work is the preparation's.
+    await start(page, w, '/practice');
+    await header('Settings').click();
+    await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible();
+    await sidebar(page, 'Roadmaps').click();
+    await page.getByRole('link', { name: 'Flows Scrum events', exact: true }).first().click();
+    await page.getByRole('link', { name: 'Scrum events', exact: true }).first().click();
+    await expect(page.getByRole('heading', { name: 'Scrum events', level: 1 })).toBeVisible();
+    await page.getByRole('button', { name: 'In progress', exact: true }).click();
+    const status = async (params: Record<string, number>) =>
+      (await (await request.get(`/api/v1/roadmaps/${rid}`, { params })).json()).phases[0].topics[0].status as string;
+    await expect.poll(async () => ({
+      preparation: await status({ subject_id: w.prep.id }),
+      domain: w.domain ? await status({ learning_domain_id: w.domain.id }) : null,
+    })).toEqual({ preparation: 'in_progress', domain: w.domain ? 'not_started' : null });
+  });
+
+  test(`${where}: a notification's "Review the mock" opens the review in its own preparation`, async ({ page, request }) => {
+    const prep = await createCertification(request, 'Flow Alert');
+    await completedMockWithMisses(request, prep, 3);
+    const w: Where = { prep, domain: inside ? await createDomain(request, 'Flow Alerts', [prep.id], 'adf') : null };
+    // From the Domain with nothing open: the notification names the preparation itself.
+    await page.goto('/');
+    await pickContext(page, (w.domain ?? w.prep).name);
+    await page.getByRole('banner').getByRole('link', { name: /^Alerts/ }).click();
+    const alert = page.getByRole('region', { name: 'Notifications' }).getByRole('listitem').filter({ hasText: prep.name });
+    await alert.getByRole('link', { name: 'Review the mock' }).click();
+    await at(page, /^\/exam-review\/\d+$/, w);
+    await sidebar(page, 'Study Library').click();
+    await at(page, '/learn', w);
   });
 }
 

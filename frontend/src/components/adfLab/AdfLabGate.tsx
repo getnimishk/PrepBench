@@ -31,7 +31,7 @@ export const LabGate: React.FC<{ lab: LabSpec; title: string; children: (prep: A
         eyebrow={lab.name}
         title={title}
         sub={`The ${lab.name} works in ${lab.forWhom}. Pick one from the header first.`}
-        actions={<Button component={RouterLink} to="/preparations" variant="outlined">Your preparations</Button>}
+        actions={<Button component={RouterLink} to={prepLink('/preparations')} variant="outlined">Your preparations</Button>}
       />
     );
   }

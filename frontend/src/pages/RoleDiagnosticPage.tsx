@@ -97,13 +97,13 @@ export const RoleDiagnosticPage: React.FC = () => {
     return pickQuestions(lens, role.requirements, linkedPacks, corePacks);
   }, [role, ready, first, retakePacks, lens, linkedPacks, corePacks]);
 
-  const back = <Button variant="outlined" component={RouterLink} to={`/preparations/roles/${roleId}`}>Back to the role</Button>;
+  const back = <Button variant="outlined" component={RouterLink} to={prepLink(`/preparations/roles/${roleId}`)}>Back to the role</Button>;
 
   if (notFound || Number.isNaN(roleId)) {
     return (
       <Box>
         <PageHead eyebrow="A job you want · Diagnostic" title="Role not found" sub="It may have been deleted." />
-        <Button variant="outlined" component={RouterLink} to="/preparations">All preparations</Button>
+        <Button variant="outlined" component={RouterLink} to={prepLink('/preparations')}>All preparations</Button>
       </Box>
     );
   }
@@ -230,7 +230,7 @@ export const RoleDiagnosticPage: React.FC = () => {
           fits_requirement: qq.fits,
         })),
       });
-      navigate(`/preparations/roles/${role.id}`);
+      navigate(prepLink(`/preparations/roles/${role.id}`));
     } catch (err) {
       setSaveError(`The attempt wasn't saved. ${apiErrorMessage(err, '')}`.trim());
       setSaving(false);

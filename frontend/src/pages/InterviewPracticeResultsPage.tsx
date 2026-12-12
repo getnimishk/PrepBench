@@ -177,7 +177,7 @@ export const InterviewPracticeResultsPage: React.FC = () => {
                 ← Session report
               </Button>
             )}
-            <Button component={RouterLink} to="/recordings" variant="outlined">← All recordings</Button>
+            <Button component={RouterLink} to={prepLink('/recordings')} variant="outlined">← All recordings</Button>
             {takes.length > 1 && (
               <Button href="#takes" variant="outlined">Compare takes</Button>
             )}
@@ -235,7 +235,7 @@ export const InterviewPracticeResultsPage: React.FC = () => {
             severity={analysis.analysis_status === 'unavailable' ? 'info' : 'warning'}
             action={(
               <Stack direction="row" sx={{ gap: 1 }}>
-                <Button component={RouterLink} to="/settings/ai" color="inherit" size="small">Settings</Button>
+                <Button component={RouterLink} to={prepLink('/settings/ai')} color="inherit" size="small">Settings</Button>
                 <Button color="inherit" size="small" variant="outlined" onClick={() => runAnalysis(recording?.interview_question_id)}>
                   Analyse again
                 </Button>

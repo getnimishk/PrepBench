@@ -9,6 +9,7 @@ import { getRoles } from '../../services/api';
 import { loadFailed } from '../../services/apiError';
 import type { RoleSummary } from '../../types/role';
 import { Detail, Panel, PanelHead, Row, Section } from '../ui/primitives';
+import { usePrepLink } from '../../context/usePrepLink';
 
 const fmtDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
 
@@ -18,6 +19,7 @@ const fmtDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(
  * requirements -- so it is listed apart, and never with a readiness figure.
  */
 export const JobsSection: React.FC = () => {
+  const prepLink = usePrepLink();
   const [roles, setRoles] = useState<RoleSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -38,7 +40,7 @@ export const JobsSection: React.FC = () => {
           eyebrow="A job you want"
           title="Jobs you're preparing for"
           titleId="role-preparations"
-          aside={<Button variant="outlined" component={RouterLink} to="/preparations/roles/new">+ From a job description</Button>}
+          aside={<Button variant="outlined" component={RouterLink} to={prepLink('/preparations/roles/new')}>+ From a job description</Button>}
         />
         {error && (
           <Alert severity="error" action={<Button color="inherit" size="small" onClick={() => setAttempt((n) => n + 1)}>Retry</Button>}>
@@ -59,7 +61,7 @@ export const JobsSection: React.FC = () => {
               r.interview_date ? `interview ${fmtDate(r.interview_date)}` : null,
               'readiness needs evaluation',
             ].filter(Boolean).join(' · ')}
-            action={<Button variant="outlined" component={RouterLink} to={`/preparations/roles/${r.id}`} aria-label={`Open ${r.name}`}>Open</Button>}
+            action={<Button variant="outlined" component={RouterLink} to={prepLink(`/preparations/roles/${r.id}`)} aria-label={`Open ${r.name}`}>Open</Button>}
           />
         ))}
       </Panel>

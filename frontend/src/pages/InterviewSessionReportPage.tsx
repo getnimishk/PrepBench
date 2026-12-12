@@ -77,7 +77,7 @@ export const InterviewSessionReportPage: React.FC = () => {
         actions={(
           <>
             <Button component={RouterLink} to={prepLink('/interview-practice')} variant="outlined">← Interview practice</Button>
-            <Button component={RouterLink} to="/recordings" variant="outlined">Recordings</Button>
+            <Button component={RouterLink} to={prepLink('/recordings')} variant="outlined">Recordings</Button>
             <Button component={RouterLink} to={againHref} variant="contained" color="ink">
               Another {s.round_label} round
             </Button>
@@ -88,7 +88,7 @@ export const InterviewSessionReportPage: React.FC = () => {
       {report.not_graded_reason && (
         <Alert
           severity="info"
-          action={<Button component={RouterLink} to="/settings/ai" color="inherit" size="small">Settings</Button>}
+          action={<Button component={RouterLink} to={prepLink('/settings/ai')} color="inherit" size="small">Settings</Button>}
         >
           <strong>Not graded.</strong> {report.not_graded_reason}
         </Alert>

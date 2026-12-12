@@ -17,6 +17,7 @@ import {
   BigFigure, Detail, Eyebrow, Grid, Metric, PageHead, Panel, PanelHead, Section,
 } from '../components/ui/primitives';
 import type { Profile } from '../types/profile';
+import { usePrepLink } from '../context/usePrepLink';
 
 /**
  * Who is using this copy of PrepBench, and what they have done in it.
@@ -42,6 +43,7 @@ function offsetText(minutes: number): string {
 }
 
 export const ProfilePage: React.FC = () => {
+  const prepLink = usePrepLink();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [name, setName] = useState('');
@@ -211,7 +213,7 @@ export const ProfilePage: React.FC = () => {
               </Detail>
               <Button
                 component={RouterLink}
-                to="/settings/data"
+                to={prepLink('/settings/data')}
                 variant="outlined"
                 sx={{ mt: 1.5 }}
               >

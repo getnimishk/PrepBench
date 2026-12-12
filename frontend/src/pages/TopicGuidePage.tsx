@@ -273,7 +273,7 @@ export const TopicGuidePage: React.FC = () => {
     <Row
       title="Chart Sandbox"
       detail="An instrument for this section: predict, manipulate, observe, explain"
-      action={<Button variant="outlined" component={RouterLink} to="/chart-sandbox" aria-label="Open the Chart Sandbox">Open</Button>}
+      action={<Button variant="outlined" component={RouterLink} to={prepLink('/chart-sandbox')} aria-label="Open the Chart Sandbox">Open</Button>}
       sx={{ mt: '18px', borderTop: '1px solid', borderColor: 'divider' }}
     />
   );

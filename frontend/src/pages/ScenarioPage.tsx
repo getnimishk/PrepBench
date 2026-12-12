@@ -198,10 +198,10 @@ export const ScenarioPage: React.FC = () => {
         </Note>
         <Actions sx={{ mt: '14px' }}>
           {selected?.kind === 'skill' && (
-            <Button variant="contained" component={RouterLink} to={`/preparations/${selected.ref.id}/edit`}>Attach the guide to {selected.name}</Button>
+            <Button variant="contained" component={RouterLink} to={prepLink(`/preparations/${selected.ref.id}/edit`)}>Attach the guide to {selected.name}</Button>
           )}
           {selected?.kind === 'domain' && (
-            <Button variant="contained" component={RouterLink} to="/domains">Pin the guide to {selected.name}</Button>
+            <Button variant="contained" component={RouterLink} to={prepLink('/domains')}>Pin the guide to {selected.name}</Button>
           )}
           <Button variant="outlined" component={RouterLink} to={prepLink(chapterPath)}>Read the guide chapter</Button>
         </Actions>

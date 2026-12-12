@@ -12,6 +12,7 @@ import { usePreparation } from '../context/PreparationContext';
 import type { SubjectCreate } from '../types/subject';
 import type { ContentPackSummary } from '../types/contentPack';
 import { Actions, Eyebrow, Good, Grid, PageHead, Panel, Sub } from '../components/ui/primitives';
+import { usePrepLink } from '../context/usePrepLink';
 
 /** A pack whose title (or id) the typed name matches, case-insensitively --
  *  either way round, so "ADF" matches "Azure Data Factory" and typing the
@@ -82,6 +83,7 @@ const COVERING_INPUT = {
 };
 
 export const PreparationNewPage: React.FC = () => {
+  const prepLink = usePrepLink();
   const navigate = useNavigate();
   const { refresh, selectCreatedPreparation } = usePreparation();
 
@@ -157,6 +159,7 @@ export const PreparationNewPage: React.FC = () => {
       }
       await refresh();
       selectCreatedPreparation(created.id);
+      // Plain: the new preparation is the header now, and the one that was open belongs to the last.
       navigate('/preparations');
     } catch (e: unknown) {
       // The server's message is shown verbatim: it names the preparation already
@@ -218,7 +221,7 @@ export const PreparationNewPage: React.FC = () => {
                 eyebrow="Role"
                 title="A job you want"
                 detail="Paste a job description. You link each requirement to a Skill you are preparing, and the rest are your gaps."
-                onClick={() => navigate('/preparations/roles/new')}
+                onClick={() => navigate(prepLink('/preparations/roles/new'))}
               />
             </Grid>
           </>
@@ -366,7 +369,7 @@ export const PreparationNewPage: React.FC = () => {
         {error && <Alert severity="error" sx={{ mt: '14px' }}>{error}</Alert>}
 
         <Actions sx={{ mt: '20px' }}>
-          <Button variant="outlined" onClick={() => (step === 1 ? navigate('/preparations') : setStep(1))}>
+          <Button variant="outlined" onClick={() => (step === 1 ? navigate(prepLink('/preparations')) : setStep(1))}>
             {step === 1 ? 'Cancel' : 'Back'}
           </Button>
           {step === 2 && (

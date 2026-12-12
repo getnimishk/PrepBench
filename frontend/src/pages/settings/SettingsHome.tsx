@@ -18,6 +18,7 @@ import type { Profile } from '../../types/profile';
 import {
   Actions, Detail, Grid, PageHead, Panel, PanelHead, Pill, Row, Section,
 } from '../../components/ui/primitives';
+import { usePrepLink } from '../../context/usePrepLink';
 
 /**
  * Settings: configuration, kept outside the learning loop -- the prototype's
@@ -69,6 +70,7 @@ const Line: React.FC<{ title: string; detail: React.ReactNode; children?: React.
 );
 
 export const SettingsHome: React.FC = () => {
+  const prepLink = usePrepLink();
   const { preparations, selected, loading: preparationsLoading, error: preparationsError } = usePreparation();
   const { mode, toggleTheme } = useThemeMode();
   const settings = useLoad<AppSettings>(getSettings);
@@ -101,7 +103,7 @@ export const SettingsHome: React.FC = () => {
               [p.display_name, p.email].filter(Boolean).join(' · ') || 'No name yet · there is no account, only what this copy shows'
             ))}
           >
-            <Go to="/profile" label="Open profile">Open</Go>
+            <Go to={prepLink('/profile')} label="Open profile">Open</Go>
           </Line>
           <Line
             title="Preparations"
@@ -111,10 +113,10 @@ export const SettingsHome: React.FC = () => {
                 ? 'Could not be read'
                 : `${preparations.length} active${selected ? ` · working on ${selected.name}` : ''}`}
           >
-            <Go to="/preparations" label="Open preparations">Open</Go>
+            <Go to={prepLink('/preparations')} label="Open preparations">Open</Go>
           </Line>
           <Line title="Add preparation" detail="A certification or a skill, with its own bank and evidence">
-            <Go to="/preparations/new" label="Add a preparation">Add</Go>
+            <Go to={prepLink('/preparations/new')} label="Add a preparation">Add</Go>
           </Line>
         </Panel>
 
@@ -124,7 +126,7 @@ export const SettingsHome: React.FC = () => {
             title="Practice preferences"
             detail={read(settings, (s) => `Daily review cap ${s.review_daily_cap} · timer sound ${s.timer_sound_enabled ? 'on' : 'off'}`)}
           >
-            <Go to="/settings/practice" label="Open practice preferences">Configure</Go>
+            <Go to={prepLink('/settings/practice')} label="Open practice preferences">Configure</Go>
           </Line>
           <Line
             title="Keyboard shortcuts"
@@ -132,10 +134,10 @@ export const SettingsHome: React.FC = () => {
               ? 'Off'
               : `On · ${shortcutCount} shortcuts for search, exams, spaced review and interviews`))}
           >
-            <Go to="/settings/shortcuts" label="Open keyboard shortcuts">Edit</Go>
+            <Go to={prepLink('/settings/shortcuts')} label="Open keyboard shortcuts">Edit</Go>
           </Line>
           <Line title="Getting started" detail="The setup steps, and which of them are done">
-            <Go to="/onboarding" label="Open getting started">Open</Go>
+            <Go to={prepLink('/onboarding')} label="Open getting started">Open</Go>
           </Line>
         </Panel>
 
@@ -147,7 +149,7 @@ export const SettingsHome: React.FC = () => {
               ? `${formatBytes((r.database.size_bytes ?? 0) + (r.database.wal_bytes ?? 0))} · ${r.counts.questions ?? 0} questions · backup available`
               : `${r.database.engine} database`))}
           >
-            <Go to="/settings/data" label="Open data and storage">Manage</Go>
+            <Go to={prepLink('/settings/data')} label="Open data and storage">Manage</Go>
           </Line>
           <Line title="Import questions" detail="CSV, JSON, Excel or Markdown, audited row by row">
             <Button variant="outlined" onClick={openImport} aria-label="Import questions">Import</Button>
@@ -177,7 +179,7 @@ export const SettingsHome: React.FC = () => {
                 return `${on.length} enabled: ${here} on this machine, ${on.length - here} cloud`;
               })}
             >
-              <Go to="/settings/ai" label="Open AI providers">Configure</Go>
+              <Go to={prepLink('/settings/ai')} label="Open AI providers">Configure</Go>
             </Line>
             <Detail sx={{ mt: '10px' }}>
               With no provider able to run a task, it shows <b>Not graded</b> or stays unavailable. Nothing is invented.
@@ -191,7 +193,7 @@ export const SettingsHome: React.FC = () => {
               detail={read(settings, (s) => `${THEME_NAMES[s.theme] ?? 'Light'}${s.theme === 'system' ? ` (${mode} now)` : ''} · text ${s.text_size === 'large' ? 'large' : 'standard'}`)}
             >
               <Button variant="outlined" onClick={toggleTheme}>Switch</Button>
-              <Go to="/settings/appearance" label="Open appearance">Open</Go>
+              <Go to={prepLink('/settings/appearance')} label="Open appearance">Open</Go>
             </Line>
             <Line
               title="Notifications"
@@ -200,7 +202,7 @@ export const SettingsHome: React.FC = () => {
                 return `${on} of ${Object.keys(s.notification_triggers ?? {}).length} alerts on · no streaks, ever`;
               })}
             >
-              <Go to="/settings/notifications" label="Open notification settings">Configure</Go>
+              <Go to={prepLink('/settings/notifications')} label="Open notification settings">Configure</Go>
             </Line>
           </Panel>
 
@@ -210,10 +212,10 @@ export const SettingsHome: React.FC = () => {
               title="About & privacy"
               detail={read(about, (a) => `v${a.version} · telemetry ${a.telemetry ? 'on' : 'off'}`)}
             >
-              <Go to="/settings/about" label="Open about and privacy">Open</Go>
+              <Go to={prepLink('/settings/about')} label="Open about and privacy">Open</Go>
             </Line>
             <Line title="Interface states" detail="Empty, loading, error and offline screens">
-              <Go to="/settings/states" label="Open interface states">Open</Go>
+              <Go to={prepLink('/settings/states')} label="Open interface states">Open</Go>
             </Line>
           </Panel>
         </Grid>

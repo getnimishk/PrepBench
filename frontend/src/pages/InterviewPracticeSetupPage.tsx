@@ -174,7 +174,7 @@ export const InterviewPracticeSetupPage: React.FC = () => {
             <Button variant="contained" onClick={randomPractice} disabled={!questions || questions.length === 0}>
               ● Quick random practice
             </Button>
-            <Button component={RouterLink} to="/recordings" variant="outlined">
+            <Button component={RouterLink} to={prepLink('/recordings')} variant="outlined">
               Recordings library{recordingCount != null ? ` (${recordingCount >= 200 ? '200+' : recordingCount})` : ''}
             </Button>
             <Button
@@ -204,11 +204,11 @@ export const InterviewPracticeSetupPage: React.FC = () => {
       {capabilities?.systemDesignStudio && (
         <Alert severity="info" sx={{ mt: 2, mb: 1 }}>
           <b>System Design Track:</b> Practicing verbal architecture explanations? You can also practice written challenges in the{' '}
-          <Box component={RouterLink} to="/system-design" sx={{ color: 'primary.main', fontWeight: 600 }}>
+          <Box component={RouterLink} to={prepLink('/system-design')} sx={{ color: 'primary.main', fontWeight: 600 }}>
             System Design Studio
           </Box>{' '}
           or tradeoff decisions in{' '}
-          <Box component={RouterLink} to="/design-reviews" sx={{ color: 'primary.main', fontWeight: 600 }}>
+          <Box component={RouterLink} to={prepLink('/design-reviews')} sx={{ color: 'primary.main', fontWeight: 600 }}>
             Architecture Design Reviews
           </Box>.
         </Alert>

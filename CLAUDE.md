@@ -179,14 +179,16 @@ together, so a refresh, Back, a copied link or a new tab opens the same page for
 - "All contexts at a glance" is a choice, stored as `none`: an address naming a preparation then asks. Only a profile
   where nothing was ever chosen, or whose choice no longer exists, takes its header from an address.
 - Links from a preparation's pages go through `usePrepLink()` (adds `?prep` inside a Domain, nothing for a standalone
-  preparation; a page about one named preparation passes its id). **A link into a roadmap, guide, scenario or lab page
-  that drops it records the work under the Domain**, because those pages also work for the Domain and never ask: wrap
-  every one, and the steps before it -- a sitting and its review page, the header's Search, Home's evidence link
-  (`services/prepDestinations.test.ts`, `e2e/domain-prep-links.spec.ts`, `e2e/domain-prep-flows.spec.ts`). Left for Phase 2
-  by the learner: the preparation overview page, Evidence and Workspace to each other, and a notification's links ("Edit
-  plan", "Review the mock"). Any other link to a page outside this list (System Design, Recordings, the Chart Sandbox,
-  the header's Settings and Profile…) still drops `?prep` too, and the sidebar on that page is then the Domain's. `openPreparation(id, path)` is the one way to open a preparation; `selectContext` is called only by
-  the header picker and the focus-area list (`selectContextCallers.test.ts`).
+  preparation; a page about one named preparation passes its id). **Every link to a page that opens without
+  asking must use it** (the learner's rule, 2026-12-12): a `domain` page also works for the Domain, and a `global` page
+  (Settings, System Design, Recordings...) writes nothing of the preparation's but shows the sidebar, so without `?prep`
+  the next page is the Domain's and the work is recorded under it. `services/prepDestinations.test.ts` checks this from
+  the route table; `e2e/domain-prep-links.spec.ts` and `e2e/domain-prep-flows.spec.ts` check whose record the work
+  becomes. Plain only where the open preparation is no longer the one to name (just created or deleted one). Left for
+  Phase 2 by the learner: the preparation overview page, Evidence and Workspace to each other, and a notification's
+  "Edit plan". Not covered either: links to pages that ask "Which preparation?", which record nothing wrongly.
+  `openPreparation(id, path)` is the one way to open a preparation; `selectContext` is called only by the header picker
+  and the focus-area list (`selectContextCallers.test.ts`).
 - The sidebar follows the active preparation; in a Domain with none open, a page one preparation has opens it, several
   ask, none disables it. While the address is checked it names no preparation.
 - E2E: `pickContext(page, name)` picks and asserts the landing on Home; `openIn(page, name, path)` picks, then opens
@@ -509,8 +511,9 @@ retry default is never stated, because the notes record a conflict (§19). Scope
 
 **Browser tests run in parallel, one app per worker** (`PREPBENCH_E2E_WORKERS`, default
 2 -- 4 saturated this machine and kept surfacing new timing races): `e2e/fixtures.ts` gives worker *n* its own backend on 8100+*n* (its own
-`e2e_exam_simulator_w<workerIndex>.db`, recordings and secrets, copied from a template
-`e2e/global-setup.ts` builds once a run) and its own frontend on 5273+*n*; the template
+`e2e_exam_simulator_w<workerIndex>-<n>.db`, recordings and secrets, copied from a template
+`e2e/global-setup.ts` builds once a run, **and started again on a new copy for every spec file**, or every test with
+`test.use({ freshDatabase: 'test' })`: one database for the whole run grew past a hundred preparations and slowed every page) and its own frontend on 5273+*n*; the template
 backend briefly takes 8100+workers. Every spec imports `test`/`expect` from
 `./fixtures`, never `@playwright/test`, and `db.ts` reads the calling worker's database.
 The `chromium` project (every spec but the navigation crawl) runs against the production

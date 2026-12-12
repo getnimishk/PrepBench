@@ -594,7 +594,7 @@ const UnassignedHome: React.FC = () => {
         sub="Choose where you work: a Domain, or a preparation that stands on its own. You can change it any time from the header."
         actions={
           <Stack direction="row" spacing={1.5}>
-            <Button variant="contained" component={RouterLink} to="/preparations">
+            <Button variant="contained" component={RouterLink} to={prepLink('/preparations')}>
               My Preparations
             </Button>
             <Button variant="outlined" component={RouterLink} to={prepLink('/lab')}>
@@ -1000,7 +1000,7 @@ export const HomePage: React.FC = () => {
             <Detail sx={{ mt: (t) => t.typography.pxToRem(10) }}>
               {targetRoles?.length
                 ? 'Your roles that use this preparation'
-                : <Box component={RouterLink} to="/preparations/roles/new" sx={{ color: 'primary.main' }}>Add a role you are preparing for</Box>}
+                : <Box component={RouterLink} to={prepLink('/preparations/roles/new')} sx={{ color: 'primary.main' }}>Add a role you are preparing for</Box>}
             </Detail>
           </Box>
           <Box sx={{ p: (t) => t.typography.pxToRem(14), borderRadius: '8px', bgcolor: t.surface2, border: `1px solid ${t.line}` }}>
@@ -1229,7 +1229,7 @@ export const HomePage: React.FC = () => {
                   title="System Design Studio"
                   detail="Interactive architecture prompts: ingestion, partitioning, and service boundaries"
                   action={
-                    <Button size="small" variant="outlined" component={RouterLink} to="/system-design">
+                    <Button size="small" variant="outlined" component={RouterLink} to={prepLink('/system-design')}>
                       Open Studio
                     </Button>
                   }

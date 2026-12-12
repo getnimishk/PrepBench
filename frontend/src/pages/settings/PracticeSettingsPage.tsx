@@ -12,6 +12,7 @@ import { apiErrorMessage } from '../../services/apiError';
 import { SettingsRow, SettingsSection, SettingsSubpage } from '../../components/settings/SettingsSubpage';
 import type { AppSettings } from '../../types/settings';
 import type { ReviewScheduleRules } from '../../types/system';
+import { usePrepLink } from '../../context/usePrepLink';
 
 const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
 
@@ -26,6 +27,7 @@ const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
  * dials that would change nothing.
  */
 export const PracticeSettingsPage: React.FC = () => {
+  const prepLink = usePrepLink();
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [cap, setCap] = useState('20');
   const [role, setRole] = useState('');
@@ -150,7 +152,7 @@ export const PracticeSettingsPage: React.FC = () => {
         <SettingsRow
           label="Keyboard shortcuts"
           detail={settings.shortcuts_enabled === false ? 'Off' : 'On in exams, spaced review and interview sessions'}
-          control={<Button component={RouterLink} to="/settings/shortcuts" size="small">Open</Button>}
+          control={<Button component={RouterLink} to={prepLink('/settings/shortcuts')} size="small">Open</Button>}
         />
       </SettingsSection>
 

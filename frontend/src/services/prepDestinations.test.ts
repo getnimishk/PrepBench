@@ -3,22 +3,23 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import { describe, expect, it } from 'vitest';
+import { routeFor } from './routeContext';
 
 /**
- * Review finding C1 (Domain navigation, Phase 1). A roadmap, topic, guide, scenario or lab page
- * also works for a Domain, so a link there that drops `?prep` doesn't ask which preparation: it
- * opens the page as the Domain's, and the work is recorded under the Domain. Every such link in
- * the app therefore goes through `usePrepLink()`, or is listed here with why it doesn't. One known
- * exception is server data this can't see: a notification's "Edit plan" names a preparation of its
- * own, not the open one, and is left for Phase 2.
+ * Review finding C1 (Domain navigation, Phase 1), and the learner's rule from it (2026-12-12): a
+ * link to a page that opens without asking must keep the open preparation.
  *
- * The same for what comes one step before them (finding N2): a sitting, its review page, Search and
- * Evidence have the sidebar, or links of their own, into those pages.
+ * - A `domain` page also works for the Domain, so without `?prep` it opens as the Domain's and the
+ *   work done there is recorded under the Domain.
+ * - A `global` page's own writes have no owner, but it shows the sidebar, whose next page follows
+ *   the address: without `?prep` that is the Domain's too.
+ * - A `preparation` or `unowned` page asks "Which preparation?", so a link there records nothing
+ *   wrongly. Those are not checked here, and are left for Phase 2.
  *
  * This reads a link whose target is written on the same line. It can't see a target held in a
- * variable, in data or in a ternary, a query rewrite, or a `prepLink` with no preparation open.
- * `e2e/domain-prep-links.spec.ts` follows the rendered links on one page of each kind and checks
- * whose record the work becomes; the Lakehouse Lab's query and the editor have unit tests.
+ * variable, in data or in a ternary, a query rewrite, or a `prepLink` with no preparation open:
+ * `e2e/domain-prep-links.spec.ts` and `e2e/domain-prep-flows.spec.ts` follow the rendered links and
+ * check whose record the work becomes.
  */
 const sources = import.meta.glob<string>(['../**/*.tsx', '!../**/*.test.tsx'], { query: '?raw', import: 'default', eager: true });
 
@@ -26,48 +27,70 @@ const EXEMPT: Record<string, string> = {
   '../App.tsx': 'the routes themselves',
   '../components/home/DomainHome.tsx': "the Domain's own Home: no preparation is open, and its work is the Domain's",
   '../pages/DomainSayItPage.tsx': "the Domain's own answers, and the Domain's own scenarios",
-  '../pages/DomainsPage.tsx': "a read-only preview of a guide the Domain pins",
+  '../pages/DomainsPage.tsx': "the Domains themselves, and read-only previews of the guides they pin",
+  '../pages/SubjectPage.tsx': 'the preparation overview page: left for Phase 2 by the learner',
 };
 
-/** Links to these pages that still drop the preparation, left for Phase 2 by the learner
- *  (2026-12-12). Links to other pages aren't checked here: CLAUDE.md lists what else drops it. */
+/** Links that still drop the preparation, left for Phase 2 by the learner (2026-12-12). A
+ *  notification's "Edit plan" is the other one: its address comes from the server. */
 const KNOWN_GAPS = [
   '../pages/WorkspacePage.tsx: "/evidence"',
+  '../pages/EvidencePage.tsx: "/workspace"',
 ];
+/** Plain on purpose: the open preparation is not the one to name any more. */
+const PLAIN = [
+  "../pages/PreparationNewPage.tsx: '/preparations'", // after creating one, which becomes the header
+];
+/** Every link to the preparation overview page is part of the first gap. */
+const OVERVIEW = /^\/subjects\//;
 
-/** A link's target (`to=…`, `navigate(…)`) that is one of those pages, by address or by the function that builds it. */
 const LINK = /(?:\bto=(?:\{|(?="))|\bnavigate\()([^\n]*)/g;
-const TARGET = /^\s*(?:["'`]\/(?:roadmaps|learn|scenarios|lab|databricks-sandbox|exam|exam-review|search|evidence)(?:[/"'`?]|$)|(?:withPreview|guideChapterPath|guidePreviewPath|scenarioPath)\(|[`$\w{?!.]*\.basePath\b)/;
+const BUILT = /^\s*(?:(?:withPreview|guideChapterPath|guidePreviewPath|scenarioPath)\(|[`$\w{?!.]*\.basePath\b)/;
 
-function unkept(source: string): string[] {
-  return [...source.matchAll(LINK)].map((m) => m[1]).filter((target) => TARGET.test(target)).map((t) => t.trim().slice(0, 90));
+/** The address a link's target spells out, its `${…}` parts as ids; null when it isn't spelled out. */
+function addressOf(target: string): string | null {
+  const written = /^\s*(["'`])(\/.*?)\1/.exec(target)?.[2];
+  return written === undefined ? null : written.replace(/\$\{[^}]*\}/g, '1').replace(/[?#].*$/, '');
 }
 
-describe('links into pages that would otherwise be the Domain\'s keep the open preparation', () => {
+function needsPrep(target: string): boolean {
+  if (BUILT.test(target)) return true;
+  const address = addressOf(target);
+  // "/" is Domain Home, on purpose: what "Home" opens inside a Domain.
+  if (address === null || address === '/' || OVERVIEW.test(address)) return false;
+  const need = routeFor(address)?.need;
+  return need === 'domain' || need === 'global';
+}
+
+function unkept(source: string): string[] {
+  return [...source.matchAll(LINK)].map((m) => m[1]).filter(needsPrep).map((t) => t.trim().slice(0, 90));
+}
+
+describe("links to pages that open without asking keep the open preparation", () => {
   it('every one written as an address goes through prepLink', () => {
     const dropped = Object.entries(sources)
       .filter(([file]) => !(file in EXEMPT))
       .flatMap(([file, source]) => unkept(source).map((target) => `${file}: ${target}`))
-      .filter((link) => !KNOWN_GAPS.some((gap) => link.startsWith(gap)));
+      .filter((link) => ![...KNOWN_GAPS, ...PLAIN].some((known) => link.startsWith(known)));
     expect(dropped).toEqual([]);
   });
 
   it('lists no exemption that no longer applies', () => {
     for (const file of Object.keys(EXEMPT)) expect(sources[file], file).toBeDefined();
-    for (const gap of KNOWN_GAPS) {
+    for (const gap of [...KNOWN_GAPS, ...PLAIN]) {
       const [file, target] = gap.split(': ');
       expect(unkept(sources[file]).some((t) => t.startsWith(target)), gap).toBe(true);
     }
   });
 
-  it('sees each way a link is written', () => {
-    expect(unkept('<Button to="/learn">')).toHaveLength(1);
-    expect(unkept('<Button to={`/roadmaps/${id}`}>')).toHaveLength(1);
-    expect(unkept('onClick={() => navigate(`/roadmaps/${id}/topics/${t}`)}')).toHaveLength(1);
-    expect(unkept('<Link to={lab.basePath}>')).toHaveLength(1);
-    expect(unkept('<Link to={`${lab.basePath}/${e.slug}`}>')).toHaveLength(1);
-    expect(unkept('<Link to={guideChapterPath(p, c)}>')).toHaveLength(1);
-    expect(unkept("<Link to={prepLink('/learn')}>")).toHaveLength(0);
-    expect(unkept('<Link to="/workspace">')).toHaveLength(0);
+  it('sees each way a link is written, and only the pages that open without asking', () => {
+    for (const link of [
+      '<Button to="/learn">', '<Button to={`/roadmaps/${id}`}>', 'onClick={() => navigate(`/roadmaps/${id}/topics/${t}`)}',
+      '<Link to={lab.basePath}>', '<Link to={`${lab.basePath}/${e.slug}`}>', '<Link to={guideChapterPath(p, c)}>',
+      '<Button to="/settings/ai">', "navigate('/system-design')", '<Link to={`/exam-review/${id}`}>', '<Link to="/recordings">',
+    ]) expect(unkept(link), link).toHaveLength(1);
+    for (const link of ["<Link to={prepLink('/learn')}>", '<Link to="/">', '<Link to="/practice">', '<Link to="/question-bank?x=1">', '<Link to={`/subjects/${id}`}>']) {
+      expect(unkept(link), link).toHaveLength(0);
+    }
   });
 });

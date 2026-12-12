@@ -167,12 +167,12 @@ export const ScenarioSandboxPage: React.FC = () => {
             action={(
               <Actions sx={{ justifyContent: 'center' }}>
                 {selected?.kind === 'skill' && (
-                  <Button variant="contained" component={RouterLink} to={`/preparations/${selected.ref.id}/edit`}>Attach a guide</Button>
+                  <Button variant="contained" component={RouterLink} to={prepLink(`/preparations/${selected.ref.id}/edit`)}>Attach a guide</Button>
                 )}
                 {selected?.kind === 'domain' && (
-                  <Button variant="contained" component={RouterLink} to="/domains">Pin a guide</Button>
+                  <Button variant="contained" component={RouterLink} to={prepLink('/domains')}>Pin a guide</Button>
                 )}
-                <Button variant="outlined" component={RouterLink} to="/preparations/new">New Skill preparation</Button>
+                <Button variant="outlined" component={RouterLink} to={prepLink('/preparations/new')}>New Skill preparation</Button>
               </Actions>
             )}
           />

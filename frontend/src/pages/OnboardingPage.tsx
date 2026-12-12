@@ -7,6 +7,7 @@ import { Link as RouterLink } from 'react-router-dom';
 import { Box, Button } from '@mui/material';
 import { getLLMProviders, getStorageReport } from '../services/api';
 import { usePreparation } from '../context/PreparationContext';
+import { usePrepLink } from '../context/usePrepLink';
 import { ErrorState, LoadingState } from '../components/common/States';
 import type { LLMProvider } from '../types/llm';
 import type { StorageReport } from '../types/system';
@@ -46,6 +47,7 @@ const SPOKEN: Record<StepState, string> = { done: 'done', todo: 'not done', unch
 const doneOrTodo = (done: boolean): StepState => (done ? 'done' : 'todo');
 
 export const OnboardingPage: React.FC = () => {
+  const prepLink = usePrepLink();
   const {
     preparations, selected, loading: preparationsLoading, error: preparationsError, refresh,
   } = usePreparation();
@@ -93,7 +95,7 @@ export const OnboardingPage: React.FC = () => {
           ? `Working on ${selected.name}. You have ${preparations.length} ${preparations.length === 1 ? 'preparation' : 'preparations'}.`
           : 'A certification with a pass mark, or an open-ended skill. Pick one in the header, or add your own.',
       state: unread ? 'unchecked' : doneOrTodo(!!selected),
-      action: { label: selected ? 'Manage preparations' : 'Add a preparation', to: selected ? '/preparations' : '/preparations/new' },
+      action: { label: selected ? 'Manage preparations' : 'Add a preparation', to: prepLink(selected ? '/preparations' : '/preparations/new') },
     },
     {
       title: 'Add questions',
@@ -130,7 +132,7 @@ export const OnboardingPage: React.FC = () => {
           : 'Grading written and spoken answers needs one. Practice, review and mocks do not.',
       state: providers === 'failed' ? 'unchecked' : doneOrTodo(enabledProviders.length > 0),
       optional: true,
-      action: { label: 'Set up AI', to: '/settings/ai' },
+      action: { label: 'Set up AI', to: prepLink('/settings/ai') },
     },
   ];
 

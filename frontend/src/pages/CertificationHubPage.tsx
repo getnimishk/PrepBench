@@ -544,7 +544,7 @@ export const CertificationHubPage: React.FC = () => {
                 limit and a pass mark. Add them in this preparation's settings.
               </Alert>
               <Actions>
-                <Button variant="outlined" component={RouterLink} to={`/preparations/${targetSubject.id}/edit`}>
+                <Button variant="outlined" component={RouterLink} to={prepLink(`/preparations/${targetSubject.id}/edit`)}>
                   Preparation settings
                 </Button>
               </Actions>

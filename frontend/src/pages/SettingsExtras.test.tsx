@@ -37,7 +37,8 @@ vi.mock('../services/api', () => ({
 
 const mockPreparation = vi.fn();
 vi.mock('../context/PreparationContext', () => ({
-  usePreparation: () => mockPreparation(),
+  // With nothing said by the test, no preparation is chosen.
+  usePreparation: () => mockPreparation() ?? { selected: null, selectedId: null, context: null },
 }));
 
 const LOCAL = { id: 1, name: 'Laptop Ollama', is_local: true, is_enabled: true };

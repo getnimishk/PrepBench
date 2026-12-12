@@ -4,13 +4,17 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import React from 'react';
 import { usePrepLink } from './usePrepLink';
 
-let mockPrep: { selectedId: number | null; context: { kind: 'track' | 'domain'; id: number } | null };
+let mockPrep: { selectedId: number | null; context: { kind: 'track' | 'domain'; id: number } | null; prepState?: string };
 vi.mock('./PreparationContext', () => ({ usePreparation: () => mockPrep }));
 
-const link = (to: string, prepId?: number | null) => {
-  const { result } = renderHook(() => usePrepLink());
+const link = (to: string, prepId?: number | null, here = '/') => {
+  const { result } = renderHook(() => usePrepLink(), {
+    wrapper: ({ children }) => <MemoryRouter initialEntries={[here]}>{children}</MemoryRouter>,
+  });
   return prepId === undefined ? result.current(to) : result.current(to, prepId);
 };
 
@@ -21,6 +25,15 @@ describe('usePrepLink', () => {
     expect(link('/learn/guides/adf/incremental?roadmap=3&topic=9&preview=2'))
       .toBe('/learn/guides/adf/incremental?roadmap=3&topic=9&preview=2&prep=7');
     expect(link('/lab/adf/fault-tolerance?mode=bad-rows')).toBe('/lab/adf/fault-tolerance?mode=bad-rows&prep=7');
+  });
+
+  it('keeps the preparation the address names until it has been checked, and adds none of its own', () => {
+    mockPrep = { selectedId: null, context: { kind: 'domain', id: 2 }, prepState: 'resolving' };
+    expect(link('/settings', undefined, '/question-bank?prep=7')).toBe('/settings?prep=7');
+    expect(link('/settings', undefined, '/question-bank')).toBe('/settings');
+    expect(link('/settings', undefined, '/question-bank?prep=abc')).toBe('/settings');
+    mockPrep = { ...mockPrep, prepState: 'unknown' };
+    expect(link('/settings', undefined, '/question-bank?prep=7')).toBe('/settings');
   });
 
   it('a page about one preparation names that one, whichever is open', () => {

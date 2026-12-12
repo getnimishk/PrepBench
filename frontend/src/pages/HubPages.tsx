@@ -321,10 +321,10 @@ const RecommendedPractice: React.FC<{
   }
 
   const alternatives = [
-    { key: 'design-review', label: 'Design Review', detail: 'Two defensible architectures; name the deciding axis', href: '/design-reviews', verb: 'Start' },
-    { key: 'system-design', label: 'System Design', detail: 'Blank-page design, graded against a rubric', href: '/system-design', verb: 'Start' },
+    { key: 'design-review', label: 'Design Review', detail: 'Two defensible architectures; name the deciding axis', href: prepLink('/design-reviews'), verb: 'Start' },
+    { key: 'system-design', label: 'System Design', detail: 'Blank-page design, graded against a rubric', href: prepLink('/system-design'), verb: 'Start' },
     { key: 'interview', label: 'Interview Answer', detail: 'Answer out loud and have the delivery analysed', href: '/interview-practice', verb: 'Start' },
-    { key: 'sandbox', label: 'Chart Sandbox', detail: 'Change one thing and see what moves', href: '/chart-sandbox', verb: 'Explore' },
+    { key: 'sandbox', label: 'Chart Sandbox', detail: 'Change one thing and see what moves', href: prepLink('/chart-sandbox'), verb: 'Explore' },
   ];
 
   return (
@@ -409,7 +409,7 @@ function skillActions(primary: Parameters<typeof getSubjectCapabilities>[0], pre
   if (caps.lakehouseLab) out.push({ to: prepLink('/databricks-sandbox'), label: 'Open Lakehouse Lab' });
   else if (caps.learningLabStatus === 'AVAILABLE') out.push({ to: prepLink('/lab'), label: 'Open the Learning Lab' });
   if (caps.scenarios) out.push({ to: prepLink('/scenarios'), label: 'Explore Scenarios' });
-  if (caps.interview) out.push({ to: '/system-design', label: 'Open System Design Studio' });
+  if (caps.interview) out.push({ to: prepLink('/system-design'), label: 'Open System Design Studio' });
   const id = typeof primary === 'object' && primary ? (primary as { id?: number }).id : undefined;
   if (out.length === 0 && id != null) out.push({ to: `/subjects/${id}`, label: 'Open Overview' });
   return out;

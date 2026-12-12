@@ -22,6 +22,7 @@ const READS_PREPARATION_ALLOWED: Record<string, string> = {
   'pages/settings/SettingsHome.tsx': 'only names the current preparation',
   'pages/OnboardingPage.tsx': 'its checklist ticks what the current preparation has',
   'pages/SearchPage.tsx': 'with no preparation open, it searches everything',
+  'pages/PreparationEditPage.tsx': 'only to tell whether the one it deleted was the one open',
 };
 /** The shell around every page: it names the context, and never shows a page's work. */
 const SHELL_READERS = [

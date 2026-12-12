@@ -210,7 +210,7 @@ export const InterviewHubPage: React.FC = () => {
                 variant="contained"
                 color="primary"
                 component={RouterLink}
-                to="/system-design"
+                to={prepLink('/system-design')}
               >
                 Open Design Studio
               </Button>
@@ -236,7 +236,7 @@ export const InterviewHubPage: React.FC = () => {
             <Button
               variant="outlined"
               component={RouterLink}
-              to="/recordings"
+              to={prepLink('/recordings')}
             >
               Recordings
             </Button>
@@ -374,7 +374,7 @@ export const InterviewHubPage: React.FC = () => {
                     size="small"
                     variant="contained"
                     component={RouterLink}
-                    to="/system-design"
+                    to={prepLink('/system-design')}
                   >
                     Open Studio
                   </Button>
@@ -389,7 +389,7 @@ export const InterviewHubPage: React.FC = () => {
                     size="small"
                     variant="outlined"
                     component={RouterLink}
-                    to="/design-reviews"
+                    to={prepLink('/design-reviews')}
                   >
                     Open Reviews
                   </Button>
@@ -427,7 +427,7 @@ export const InterviewHubPage: React.FC = () => {
                 size="small"
                 variant="outlined"
                 component={RouterLink}
-                to="/recordings"
+                to={prepLink('/recordings')}
               >
                 Open Recordings
               </Button>
@@ -507,7 +507,7 @@ export const InterviewHubPage: React.FC = () => {
               variant="outlined"
               size="small"
               component={RouterLink}
-              to="/recordings"
+              to={prepLink('/recordings')}
             >
               Inspect Recording Ledger
             </Button>
@@ -534,7 +534,7 @@ export const InterviewHubPage: React.FC = () => {
                   size="small"
                   variant="contained"
                   component={RouterLink}
-                  to={`/system-design/${unattemptedPrompts[0].id}/answer`}
+                  to={prepLink(`/system-design/${unattemptedPrompts[0].id}/answer`)}
                 >
                   Start Architecture Answer
                 </Button>

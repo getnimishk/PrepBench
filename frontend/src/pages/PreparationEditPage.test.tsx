@@ -3,10 +3,10 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import React from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { PreparationEditPage } from './PreparationEditPage';
 
 const api = {
@@ -45,11 +45,13 @@ const counts = (over: object = {}) => ({
 });
 const preview = (token: string, over: object = {}) => ({ ...counts(over), subject_id: 6, subject_name: 'ADF', preview_token: token });
 
+const PreparationsStub = () => <div>Preparations list<output data-testid="search">{useLocation().search}</output></div>;
+
 const renderPage = () => render(
   <MemoryRouter initialEntries={['/preparations/6/edit']}>
     <Routes>
       <Route path="/preparations/:subjectId/edit" element={<PreparationEditPage />} />
-      <Route path="/preparations" element={<div>Preparations list</div>} />
+      <Route path="/preparations" element={<PreparationsStub />} />
     </Routes>
   </MemoryRouter>,
 );
@@ -68,6 +70,35 @@ beforeEach(() => {
   api.getContentPacks.mockResolvedValue([]);
   api.getSubjectDeletePreview.mockResolvedValue(preview('t1'));
   api.deleteSubject.mockResolvedValue({ ...counts(), deleted_subject_id: 6, deleted_subject_name: 'ADF' });
+});
+
+// The learner's audit rule (2026-12-12): links to pages that open without asking keep the open
+// preparation -- but not one that has just been deleted.
+describe('PreparationEditPage: where it leaves the learner, inside a Domain', () => {
+  const inDomain = (selectedId: number | null) => { mockHeader = { selectedId, context: { kind: 'domain', id: 2 } }; };
+  afterEach(() => { mockHeader = {}; });
+  const deleteIt = async () => {
+    const { user, dialog } = await openDelete();
+    await user.type(within(dialog).getByRole('textbox'), 'ADF');
+    await user.click(within(dialog).getByRole('button', { name: 'Delete permanently' }));
+    expect(await screen.findByText('Preparations list')).toBeInTheDocument();
+  };
+
+  it('keeps the open preparation after cancelling, and after deleting another one', async () => {
+    inDomain(7);
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: '← Cancel' }));
+    expect(screen.getByTestId('search')).toHaveTextContent('?prep=7');
+    cleanup();
+    await deleteIt();
+    expect(screen.getByTestId('search')).toHaveTextContent('?prep=7');
+  });
+
+  it('names none after deleting the open one', async () => {
+    inDomain(6);
+    await deleteIt();
+    expect(screen.getByTestId('search')).toBeEmptyDOMElement();
+  });
 });
 
 describe('PreparationEditPage: a certification with no guide', () => {

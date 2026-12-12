@@ -46,6 +46,7 @@ const DRILL_MODES: { value: ExamMode; label: string; detail: string }[] = [
 ];
 
 export const ExamSetupPage: React.FC = () => {
+  const prepLink = usePrepLink();
   const [searchParams] = useSearchParams();
   const isDrill = searchParams.get('kind') === 'drill';
   const { selectedId } = usePreparation();
@@ -80,7 +81,7 @@ export const ExamSetupPage: React.FC = () => {
       <PageHead
         title="Choose a preparation first"
         sub="A paper is drawn from one preparation's questions. Pick the preparation you are working in from the header, then come back here."
-        actions={<Button component={RouterLink} to="/preparations" variant="outlined">Your preparations</Button>}
+        actions={<Button component={RouterLink} to={prepLink('/preparations')} variant="outlined">Your preparations</Button>}
       />
     );
   }
@@ -90,7 +91,7 @@ export const ExamSetupPage: React.FC = () => {
       <PageHead
         title="Nothing to sit yet"
         sub="Add a preparation with an exam profile, then import its questions."
-        actions={<Button component={RouterLink} to="/preparations/new" variant="contained">Add a preparation</Button>}
+        actions={<Button component={RouterLink} to={prepLink('/preparations/new')} variant="contained">Add a preparation</Button>}
       />
     );
   }

@@ -138,6 +138,10 @@ describe('Navbar', () => {
       where = { context: { kind: 'domain', id: 2 }, selectedId: 7, prepState: 'ok' };
       renderAt('/question-bank?prep=7');
       expect(searchLink()).toBe('/search?prep=7');
+      // The header's other links show the sidebar next, so they keep it too.
+      for (const [name, href] of [['Settings', '/settings?prep=7'], [/^Alerts/, '/notifications?prep=7'], [/^Profile/, '/profile?prep=7']] as const) {
+        expect(screen.getByRole('link', { name })).toHaveAttribute('href', href);
+      }
       fireEvent.keyDown(document.body, { key: '/' });
       await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/search?prep=7'));
     });
@@ -146,6 +150,10 @@ describe('Navbar', () => {
       where = { context: { kind: 'domain', id: 2 }, selected: null, selectedId: null, active: null, prepState: 'resolving' };
       renderAt('/question-bank?prep=7');
       expect(searchLink()).toBe('/search?prep=7');
+      // The header's other links show the sidebar next, so they keep it too.
+      for (const [name, href] of [['Settings', '/settings?prep=7'], [/^Alerts/, '/notifications?prep=7'], [/^Profile/, '/profile?prep=7']] as const) {
+        expect(screen.getByRole('link', { name })).toHaveAttribute('href', href);
+      }
       fireEvent.keyDown(document.body, { key: '/' });
       await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/search?prep=7'));
     });

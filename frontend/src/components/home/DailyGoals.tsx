@@ -8,6 +8,7 @@ import { Box, Button } from '@mui/material';
 import type { InterviewRoundType } from '../../types/interviewQuestion';
 import type { CertificationGoal, DailyGoals as DailyGoalsData, InterviewGoal } from '../../types/subject';
 import { Actions, Bar, BigFigure, Detail, Grid, Metric, MetricRow, Panel, PanelHead, Pill } from '../ui/primitives';
+import { usePrepLink } from '../../context/usePrepLink';
 
 /**
  * The two standing daily goals: certification practice and interview practice.
@@ -103,6 +104,7 @@ const CertificationPanel: React.FC<{ goal: CertificationGoal }> = ({ goal }) => 
 const signal = (value?: number | null) => (value == null ? 'not analysed yet' : `${Math.round(value)}%`);
 
 const InterviewPanel: React.FC<{ goal: InterviewGoal }> = ({ goal }) => {
+  const prepLink = usePrepLink();
   const navigate = useNavigate();
   const done = goal.state === 'done';
   const round = goal.longest_since_round ? ROUND_LABELS[goal.longest_since_round as InterviewRoundType] ?? goal.longest_since_round : null;
@@ -126,8 +128,8 @@ const InterviewPanel: React.FC<{ goal: InterviewGoal }> = ({ goal }) => {
         <Button variant={done ? 'outlined' : 'contained'} onClick={() => navigate('/interview-practice')}>
           {done ? 'Another round' : 'Practise a round'}
         </Button>
-        <Button variant="outlined" onClick={() => navigate('/system-design')}>System design</Button>
-        <Button variant="outlined" onClick={() => navigate('/recordings')}>Recordings</Button>
+        <Button variant="outlined" onClick={() => navigate(prepLink('/system-design'))}>System design</Button>
+        <Button variant="outlined" onClick={() => navigate(prepLink('/recordings'))}>Recordings</Button>
       </Actions>
 
       <Detail sx={{ mt: '11px' }}>

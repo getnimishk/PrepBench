@@ -285,7 +285,7 @@ const CertificationSetup: React.FC<{ subject: Subject }> = ({ subject }) => {
             <Detail sx={{ mt: '10px' }}>
               From {subject.name}&apos;s exam profile. Letting you change these here would make the result meaningless as
               readiness evidence; if the real exam changed,{' '}
-              <Box component={RouterLink} to={`/preparations/${subject.id}/edit`} sx={{ color: 'primary.main' }}>
+              <Box component={RouterLink} to={prepLink(`/preparations/${subject.id}/edit`)} sx={{ color: 'primary.main' }}>
                 edit the profile
               </Box>.
             </Detail>

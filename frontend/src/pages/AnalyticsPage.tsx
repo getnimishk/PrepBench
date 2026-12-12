@@ -26,6 +26,7 @@ import { loadFailed } from '../services/apiError';
 import {
   Detail, Eyebrow, Grid, PageHead, Panel, PanelHead, Pill, Row, Section, Sub, type Tone,
 } from '../components/ui/primitives';
+import { usePrepLink } from '../context/usePrepLink';
 
 /**
  * Insights & Analytics: what changed, what is holding you back, why, and what
@@ -99,6 +100,7 @@ const Bar: React.FC<{
 );
 
 export const AnalyticsPage: React.FC = () => {
+  const prepLink = usePrepLink();
   const navigate = useNavigate();
   const { selectedId } = usePreparation();
   const [tab, setTab] = useState<TabKey>('exams');
@@ -280,7 +282,7 @@ export const AnalyticsPage: React.FC = () => {
                       title={a.prompt_title}
                       detail={a.overall_score !== null ? `${(a.overall_score / 10).toFixed(1)} / 10` : 'Not graded'}
                       action={(
-                        <Button variant="outlined" onClick={() => navigate(`/system-design/attempts/${a.id}`)} aria-label={`Open ${a.prompt_title}`}>
+                        <Button variant="outlined" onClick={() => navigate(prepLink(`/system-design/attempts/${a.id}`))} aria-label={`Open ${a.prompt_title}`}>
                           Open
                         </Button>
                       )}

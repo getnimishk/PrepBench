@@ -43,7 +43,7 @@ export const PreparationEditPage: React.FC = () => {
   const prepLink = usePrepLink();
   const { subjectId } = useParams<{ subjectId: string }>();
   const navigate = useNavigate();
-  const { refresh } = usePreparation();
+  const { refresh, selectedId } = usePreparation();
 
   const [prep, setPrep] = useState<Subject | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -195,7 +195,8 @@ export const PreparationEditPage: React.FC = () => {
       // selection by hand left the picker reading "No preparation" -- it
       // overwrote the good fallback with an id nothing matches.
       await refresh();
-      navigate('/preparations');
+      // The open preparation is kept, unless it is the one just deleted.
+      navigate(prep.id === selectedId ? '/preparations' : prepLink('/preparations'));
     } catch (e: unknown) {
       if ((e as { response?: { status?: number } })?.response?.status === 409) {
         // Something changed since the list was read: nothing was deleted. Show the
@@ -289,7 +290,7 @@ export const PreparationEditPage: React.FC = () => {
         sub="Change how this preparation is described and scheduled. Its questions and history are untouched."
         actions={(
           <>
-            <Button variant="outlined" onClick={() => navigate('/preparations')}>← Cancel</Button>
+            <Button variant="outlined" onClick={() => navigate(prepLink('/preparations'))}>← Cancel</Button>
             <Button
               variant="contained"
               color="ink"
@@ -382,7 +383,7 @@ export const PreparationEditPage: React.FC = () => {
             {prep.learning_domain_id
               ? 'This certification reads its guides through its Domain, which pins none yet. Pin one on the '
               : 'This certification has no guide. A certification reads guides through its Domain: put it in one on the '}
-            <Link component={RouterLink} to="/domains">Domains</Link>
+            <Link component={RouterLink} to={prepLink('/domains')}>Domains</Link>
             {' screen.'}
           </Note>
         </Section>

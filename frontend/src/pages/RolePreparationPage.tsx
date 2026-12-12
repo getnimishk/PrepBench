@@ -150,7 +150,7 @@ export const RolePreparationPage: React.FC = () => {
     return (
       <Box>
         <PageHead eyebrow="A job you want" title="Role not found" sub="It may have been deleted." />
-        <Button variant="outlined" component={RouterLink} to="/preparations">All preparations</Button>
+        <Button variant="outlined" component={RouterLink} to={prepLink('/preparations')}>All preparations</Button>
       </Box>
     );
   }
@@ -256,7 +256,7 @@ export const RolePreparationPage: React.FC = () => {
                 ? `Taken ${attempts.length} time${attempts.length > 1 ? 's' : ''}; retake it with the same questions to compare`
                 : '10 questions, the ones that fit these requirements first, rated by you. About 30 minutes'}
               action={(
-                <Button variant="outlined" component={RouterLink} to={`/preparations/roles/${role.id}/diagnostic`}>
+                <Button variant="outlined" component={RouterLink} to={prepLink(`/preparations/roles/${role.id}/diagnostic`)}>
                   {attempts.length ? 'Retake' : 'Take it'}
                 </Button>
               )}
@@ -301,7 +301,7 @@ export const RolePreparationPage: React.FC = () => {
             onClick={async () => {
               try {
                 await deleteRole(role.id);
-                navigate('/preparations');
+                navigate(prepLink('/preparations'));
               } catch (err) {
                 setConfirmDelete(false);
                 setSaveError(`The role wasn't deleted. ${apiErrorMessage(err, '')}`.trim());

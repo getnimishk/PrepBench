@@ -9,6 +9,7 @@ import { getAboutReport } from '../../services/api';
 import { apiErrorMessage } from '../../services/apiError';
 import { SettingsRow, SettingsSection, SettingsSubpage } from '../../components/settings/SettingsSubpage';
 import type { AboutReport } from '../../types/system';
+import { usePrepLink } from '../../context/usePrepLink';
 
 /**
  * What this build is, where the data sits, and what leaves the machine.
@@ -25,6 +26,7 @@ const KEY_STORAGE: Record<string, string> = {
 };
 
 export const AboutSettingsPage: React.FC = () => {
+  const prepLink = usePrepLink();
   const [about, setAbout] = useState<AboutReport | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -57,7 +59,7 @@ export const AboutSettingsPage: React.FC = () => {
             <SettingsRow
               label="Data"
               detail={about.database_path ?? `A ${about.database_engine} database`}
-              control={<Button component={RouterLink} to="/settings/data" size="small">Manage data</Button>}
+              control={<Button component={RouterLink} to={prepLink('/settings/data')} size="small">Manage data</Button>}
             />
             <SettingsRow
               label="Telemetry"
@@ -81,7 +83,7 @@ export const AboutSettingsPage: React.FC = () => {
                     ))}
                   </Box>
                 )}
-                control={<Button component={RouterLink} to="/settings/ai" size="small">Change routing</Button>}
+                control={<Button component={RouterLink} to={prepLink('/settings/ai')} size="small">Change routing</Button>}
               />
             )}
             <SettingsRow
