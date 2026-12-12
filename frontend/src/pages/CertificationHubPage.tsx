@@ -125,6 +125,8 @@ export const CertificationHubPage: React.FC = () => {
     }
 
     let cancelled = false;
+    // The last preparation's mocks are not this one's: nothing to open until its own arrive.
+    setHistory(null);
     getMockHistory(targetId)
       .then((h) => {
         if (!cancelled) setHistory(h);

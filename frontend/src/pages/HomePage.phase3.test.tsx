@@ -5,7 +5,7 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { HomePage } from './HomePage';
 import { getSubjectCapabilities, UNASSIGNED_CAPABILITIES } from '../services/capabilities';
 import type { Subject } from '../types/subject';
@@ -314,6 +314,32 @@ describe('Phase 3 — Unified Home & Certification Readiness Integration', () =>
     // Section 5: Learning Lab informative fallback for PSM I
     const panel5 = screen.getByRole('region', { name: '5. What can I experiment with? (Learning Lab)' });
     expect(within(panel5).getByText('Learning Lab Not Configured for Professional Scrum Master I')).toBeInTheDocument();
+  });
+
+  // Review finding N2: a mock picked up from Home stays its preparation's, through its review page.
+  it('inside a Domain, both ways to pick a mock up keep the preparation; standalone, neither adds one', async () => {
+    const resumable = { session_id: 42, title: 'PSM I mock', session_kind: 'mock', answered: 46, total: 80, seconds_remaining: 900, started_at: '2026-09-04T10:00:00' };
+    mockGetHomeSummary.mockResolvedValue({
+      resumable, unreviewed_total: 0, due_for_review: 0, per_subject: [{ subject_id: 1, unreviewed: 0, resumable }],
+      mock_count: 7, mock_accuracy: 78.5, subjects_total: 6, subjects_ready: 0,
+    });
+    Object.assign(mockContext, { selectedId: 1, selected: PSM1_SUBJECT, capabilities: getSubjectCapabilities(1) });
+    const Where = () => { const l = useLocation(); return <output data-testid="where">{l.pathname + l.search}</output>; };
+    const home = () => render(
+      <MemoryRouter initialEntries={['/']}><Routes><Route path="/" element={<HomePage />} /><Route path="*" element={<Where />} /></Routes></MemoryRouter>,
+    );
+    try {
+      for (const [context, address] of [[{ kind: 'domain', id: 2 }, '/exam/42?prep=1'], [{ kind: 'track', id: 1 }, '/exam/42']] as const) {
+        Object.assign(mockContext, { context });
+        const { unmount } = home();
+        expect((await screen.findAllByRole('link', { name: 'Continue' })).map((l) => l.getAttribute('href'))).toContain(address);
+        fireEvent.click(screen.getByRole('button', { name: 'Pick it up' }));
+        expect(screen.getByTestId('where').textContent).toBe(address);
+        unmount();
+      }
+    } finally {
+      delete (mockContext as { context?: unknown }).context;
+    }
   });
 
   it('correctly renders Kafka CCDAK: formal verdict DATA NOT AVAILABLE, mock button disabled with 0 Qs alert', async () => {

@@ -4,7 +4,7 @@
 
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { CertificationHubPage } from './CertificationHubPage';
@@ -309,6 +309,31 @@ describe('CertificationHubPage — Phase 4 Certification Integration', () => {
     renderCertHub();
     expect(await screen.findByText(/Could not load certification data/)).toBeInTheDocument();
     expect(screen.queryByText('None of your preparations is a certification yet.')).not.toBeInTheDocument();
+  });
+
+  // Review, Phase 1: the link names the open preparation, so it must never hold the last one's mock.
+  it('offers no mock review after a switch until the new preparation\'s history has arrived', async () => {
+    const PROFESSIONAL = { ...PSM_SUBJECT, id: 8, name: 'Professional', slug: 'prep-8' };
+    const inDomain = (subject: typeof PSM_SUBJECT) => ({
+      selectedId: subject.id, selected: subject, capabilities: getSubjectCapabilities(subject), context: { kind: 'domain', id: 2 },
+    });
+    mockGetSubjects.mockResolvedValue([PSM_SUBJECT, PROFESSIONAL]);
+    let arrive: (h: unknown[]) => void = () => {};
+    mockGetMockHistory.mockImplementation((id: number) => (id === PROFESSIONAL.id
+      ? new Promise((resolve) => { arrive = resolve; })
+      : Promise.resolve([{ session_id: 41, score_percentage: 80, end_time: '2026-12-01T10:00:00' }])));
+    mockPreparation.mockReturnValue(inDomain(PSM_SUBJECT));
+    const page = () => <MemoryRouter initialEntries={['/certification']}><CertificationHubPage /></MemoryRouter>;
+    const { rerender } = render(page());
+    const review = () => screen.getByRole('link', { name: 'Latest Mock Review' });
+    await waitFor(() => expect(review()).toHaveAttribute('href', '/exam-review/41?prep=1'));
+
+    mockPreparation.mockReturnValue(inDomain(PROFESSIONAL));
+    rerender(page());
+    expect(review()).toHaveAttribute('aria-disabled', 'true');
+    expect(review().getAttribute('href')).not.toContain('41');
+    arrive([{ session_id: 52, score_percentage: 60, end_time: '2026-12-02T10:00:00' }]);
+    await waitFor(() => expect(review()).toHaveAttribute('href', '/exam-review/52?prep=8'));
   });
 
   it('enforces subject-switch isolation: PSM I -> Kafka -> PSM I guarantees Kafka shows 0 questions and never inherits PSM I content', async () => {

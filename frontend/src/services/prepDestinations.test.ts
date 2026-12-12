@@ -29,7 +29,8 @@ const EXEMPT: Record<string, string> = {
   '../pages/DomainsPage.tsx': "a read-only preview of a guide the Domain pins",
 };
 
-/** Links that still drop the preparation, left for Phase 2 by the learner (2026-12-12). */
+/** Links to these pages that still drop the preparation, left for Phase 2 by the learner
+ *  (2026-12-12). Links to other pages aren't checked here: CLAUDE.md lists what else drops it. */
 const KNOWN_GAPS = [
   '../pages/WorkspacePage.tsx: "/evidence"',
 ];
