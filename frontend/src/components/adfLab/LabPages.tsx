@@ -17,6 +17,7 @@ import type { LabSpec } from '../../services/adfLab/lab';
 import { COMPLETE, STAGES, stageOf } from '../../services/adfLab/stages';
 import type { WireLearningAttempt } from '../../types/learning';
 import type { ActiveContext } from '../../context/PreparationContext';
+import { usePrepLink } from '../../context/usePrepLink';
 
 /**
  * The two screens every lab on the shared runner has: its hub (`basePath`) and one experiment
@@ -32,6 +33,7 @@ export const LabHubPage: React.FC<{ lab: LabSpec }> = ({ lab }) => (
 );
 
 const Hub: React.FC<{ lab: LabSpec; prep: ActiveContext }> = ({ lab, prep }) => {
+  const prepLink = usePrepLink();
   const [attempts, setAttempts] = useState<WireLearningAttempt[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -95,7 +97,7 @@ const Hub: React.FC<{ lab: LabSpec; prep: ActiveContext }> = ({ lab, prep }) => 
                 )}
                 middle={e.ready ? progress(e) : <Pill tone="neutral">Not built yet</Pill>}
                 action={e.ready
-                  ? <Button variant="outlined" component={RouterLink} to={`${lab.basePath}/${e.slug}`} aria-label={`Open ${e.title}`}>Open</Button>
+                  ? <Button variant="outlined" component={RouterLink} to={prepLink(`${lab.basePath}/${e.slug}`)} aria-label={`Open ${e.title}`}>Open</Button>
                   : <Button variant="outlined" disabled aria-disabled="true">Not built yet</Button>}
               />
             </Box>
@@ -110,6 +112,7 @@ export const LabExperimentPage: React.FC<{
   lab: LabSpec;
   definitions: Partial<Record<string, ExperimentDefinition<unknown>[]>>;
 }> = ({ lab, definitions }) => {
+  const prepLink = usePrepLink();
   const { slug } = useParams<{ slug: string }>();
   const [params] = useSearchParams();
   const experiment = lab.experiments.find((e) => e.slug === slug) ?? null;
@@ -120,7 +123,7 @@ export const LabExperimentPage: React.FC<{
         eyebrow={lab.name}
         title="No such experiment"
         sub={`The ${lab.name} has ${countWord(lab.experiments.length).toLowerCase()} experiments, and this address is none of them.`}
-        actions={<Button component={RouterLink} to={lab.basePath} variant="outlined">All experiments</Button>}
+        actions={<Button component={RouterLink} to={prepLink(lab.basePath)} variant="outlined">All experiments</Button>}
       />
     );
   }
@@ -142,7 +145,7 @@ export const LabExperimentPage: React.FC<{
               <Box component="nav" aria-label="Fault modes" sx={{ display: 'flex', gap: '8px', flexWrap: 'wrap', mt: '14px' }}>
                 {tracks.map((t, i) => (
                   <Button
-                    key={t.id} component={RouterLink} to={`${lab.basePath}/${experiment.slug}?mode=${t.id}`}
+                    key={t.id} component={RouterLink} to={prepLink(`${lab.basePath}/${experiment.slug}?mode=${t.id}`)}
                     variant={i === modeIndex ? 'contained' : 'outlined'} aria-current={i === modeIndex ? 'page' : undefined}
                   >
                     {t.title}
@@ -157,7 +160,7 @@ export const LabExperimentPage: React.FC<{
             eyebrow={`${prep.name} · ${lab.name}`}
             title={experiment.title}
             sub="This experiment is not built yet. It will open here when it is."
-            actions={<Button component={RouterLink} to={lab.basePath} variant="outlined">All experiments</Button>}
+            actions={<Button component={RouterLink} to={prepLink(lab.basePath)} variant="outlined">All experiments</Button>}
           />
         ))}
     </LabGate>

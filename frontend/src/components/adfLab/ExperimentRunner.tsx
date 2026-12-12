@@ -30,6 +30,7 @@ import {
 } from '../../services/adfLab/definition';
 import type { WireLearningAttempt } from '../../types/learning';
 import type { ActiveContext } from '../../context/PreparationContext';
+import { usePrepLink } from '../../context/usePrepLink';
 
 /**
  * One lab experiment (or one fault mode of one), through the eight stages of the PrepBench loop.
@@ -100,6 +101,7 @@ export const ExperimentRunner = <C,>({ lab, prep, def, experiment, modeSwitch, t
   /** For a fault mode: its name, under the experiment's. */
   titleSuffix?: string;
 }) => {
+  const prepLink = usePrepLink();
   const outcomeText = useMemo(
     () => Object.fromEntries(def.predict.options.map((o) => [o.id, o.text])) as Record<string, string>,
     [def],
@@ -236,7 +238,7 @@ export const ExperimentRunner = <C,>({ lab, prep, def, experiment, modeSwitch, t
         eyebrow={`${prep.name} · ${lab.name}`}
         title={titleSuffix ? `${experiment.title}: ${titleSuffix}` : experiment.title}
         sub={experiment.purpose}
-        actions={<Button component={RouterLink} to={lab.basePath} variant="outlined">All experiments</Button>}
+        actions={<Button component={RouterLink} to={prepLink(lab.basePath)} variant="outlined">All experiments</Button>}
       />
       <IntegrationNotice lab={lab} />
       <SimulationNotice lab={lab} packNote={def.contextNote?.(c)} />
@@ -257,7 +259,7 @@ export const ExperimentRunner = <C,>({ lab, prep, def, experiment, modeSwitch, t
           {experiment.chapters.map((ch, i) => (
             <React.Fragment key={ch.id}>
               {i > 0 && ' · '}
-              <RouterLink to={`/learn/guides/${lab.packId}/${ch.id}`}>{ch.title}</RouterLink>
+              <RouterLink to={prepLink(`/learn/guides/${lab.packId}/${ch.id}`)}>{ch.title}</RouterLink>
             </React.Fragment>
           ))}
           .{' '}
@@ -267,7 +269,7 @@ export const ExperimentRunner = <C,>({ lab, prep, def, experiment, modeSwitch, t
               {linkedTopics.map((t, i) => (
                 <React.Fragment key={t.topicId}>
                   {i > 0 && ' · '}
-                  <RouterLink to={`/roadmaps/${t.roadmapId}/topics/${t.topicId}`}>{t.title}</RouterLink>
+                  <RouterLink to={prepLink(`/roadmaps/${t.roadmapId}/topics/${t.topicId}`)}>{t.title}</RouterLink>
                 </React.Fragment>
               ))}
               .

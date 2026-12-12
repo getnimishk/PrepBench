@@ -30,6 +30,7 @@ import {
 import { classifyResource } from '../utils/resourceClassification';
 import { RoadmapCurriculumTools } from '../components/roadmap/RoadmapCurriculumTools';
 import { MONO_STACK } from '../theme/tokens';
+import { usePrepLink } from '../context/usePrepLink';
 
 /** What a tab shows. 'resources' is the single-sheet view's one tab holding every reference table. */
 type TabKind = 'syllabus' | 'tracker' | 'resource' | 'journey' | 'gantt' | 'resources';
@@ -193,6 +194,7 @@ async function readRoadmap(id: number, subjectId: Scope): Promise<[RoadmapDetail
  * measurement.
  */
 export const RoadmapDetailPage: React.FC = () => {
+  const prepLink = usePrepLink();
   const { roadmapId } = useParams<{ roadmapId: string }>();
   const id = roadmapId ? parseInt(roadmapId, 10) : 0;
   // The page shows the roadmap as the preparation picked in the header sees it: its
@@ -406,19 +408,19 @@ export const RoadmapDetailPage: React.FC = () => {
         sub={`${roadmap.source_filename ?? 'Built here'} · every topic carries a learning objective and a success criterion, which is what marks it complete.`}
         actions={(
           <>
-            <Button variant="outlined" component={RouterLink} to="/roadmaps">← All roadmaps</Button>
+            <Button variant="outlined" component={RouterLink} to={prepLink('/roadmaps')}>← All roadmaps</Button>
             {roadmap.linked_pack_id && (
               <Button
                 variant="outlined"
                 component={RouterLink}
-                to={`/learn/guides/${roadmap.linked_pack_id}`}
+                to={prepLink(`/learn/guides/${roadmap.linked_pack_id}`)}
               >
                 Study guide ({roadmap.linked_pack_title || 'Full Guide'})
               </Button>
             )}
-            <Button variant="outlined" component={RouterLink} to="/learn">Study Library →</Button>
+            <Button variant="outlined" component={RouterLink} to={prepLink('/learn')}>Study Library →</Button>
             <Button variant="outlined" onClick={() => setTabKey(journeyKey)}>Phase overview</Button>
-            <Button variant="outlined" component={RouterLink} to={`/roadmaps/${id}/edit`}>Edit plan</Button>
+            <Button variant="outlined" component={RouterLink} to={prepLink(`/roadmaps/${id}/edit`)}>Edit plan</Button>
             {!multiSheet && roadmap.resources.length > 0 && (
               <Button variant="outlined" onClick={() => setTabKey('view:resources')}>
                 Reference tables ({roadmap.resources.length})
@@ -483,13 +485,13 @@ export const RoadmapDetailPage: React.FC = () => {
                 color="ink"
                 size="large"
                 component={RouterLink}
-                to={`/roadmaps/${id}/topics/${nextTopic.id}`}
+                to={prepLink(`/roadmaps/${id}/topics/${nextTopic.id}`)}
                 sx={{ flexShrink: 0, minHeight: 44 }}
               >
                 {nextTopic.status === 'in_progress' ? 'Resume learning' : 'Start next topic'} →
               </Button>
             ) : (
-              <Button variant="outlined" component={RouterLink} to={`/roadmaps/${id}/edit`} sx={{ minHeight: 44 }}>
+              <Button variant="outlined" component={RouterLink} to={prepLink(`/roadmaps/${id}/edit`)} sx={{ minHeight: 44 }}>
                 {hasTopics ? 'Review roadmap' : 'Add topics'}
               </Button>
             )}
@@ -642,7 +644,7 @@ export const RoadmapDetailPage: React.FC = () => {
                 key={t.id}
                 title={t.title}
                 action={(
-                  <Button variant="outlined" size="small" component={RouterLink} to={`/roadmaps/${id}/topics/${t.id}`}
+                  <Button variant="outlined" size="small" component={RouterLink} to={prepLink(`/roadmaps/${id}/topics/${t.id}`)}
                     aria-label={`Open ${t.title} to restore it`}>
                     Open
                   </Button>

@@ -24,6 +24,7 @@ import {
   Bar, Detail, Eyebrow, Grid, Metric, MetricRow, Note, PageHead, Panel, PanelHead, Row, Section,
 } from '../components/ui/primitives';
 import { chooseRoadmap, isUnassociated } from '../services/roadmapChoice';
+import { usePrepLink } from '../context/usePrepLink';
 
 const hours = (h: number) => (Number.isInteger(h) ? `${h}h` : `${h.toFixed(1)}h`);
 
@@ -46,6 +47,7 @@ const hours = (h: number) => (Number.isInteger(h) ? `${h}h` : `${h.toFixed(1)}h`
  * asked for and shown -- never every preparation's (Phase 7, WP 7.6).
  */
 export const RoadmapListPage: React.FC = () => {
+  const prepLink = usePrepLink();
   const navigate = useNavigate();
   // The picked context: a Track or a Domain (Domains spec §6.3). `preparationId` is its scope.
   const { active, scope, refresh: refreshPreparations } = usePreparation();
@@ -141,7 +143,7 @@ export const RoadmapListPage: React.FC = () => {
       });
       setCreateOpen(false);
       setNewTitle('');
-      navigate(`/roadmaps/${created.id}`);
+      navigate(prepLink(`/roadmaps/${created.id}`));
     } catch (err) {
       setActionError(apiErrorMessage(err, 'Failed to create roadmap.'));
     } finally {
@@ -272,7 +274,7 @@ export const RoadmapListPage: React.FC = () => {
         // The card's click is a convenience for the mouse; the title is the real link.
       >
         <Box
-          onClick={() => navigate(`/roadmaps/${roadmap.id}`)}
+          onClick={() => navigate(prepLink(`/roadmaps/${roadmap.id}`))}
           sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 1 }}
         >
           <Box sx={{ minWidth: 0 }}>
@@ -280,7 +282,7 @@ export const RoadmapListPage: React.FC = () => {
             <Typography variant="h5" component="h2" id={`roadmap-${roadmap.id}-title`} sx={{ mt: '7px' }}>
               <Box
                 component={RouterLink}
-                to={`/roadmaps/${roadmap.id}`}
+                to={prepLink(`/roadmaps/${roadmap.id}`)}
                 onClick={(e: React.MouseEvent) => e.stopPropagation()}
                 sx={{ color: 'inherit', textDecoration: 'none', '&:hover': { textDecoration: 'underline' } }}
               >
@@ -319,7 +321,7 @@ export const RoadmapListPage: React.FC = () => {
           </Box>
         </Box>
 
-        <Box onClick={() => navigate(`/roadmaps/${roadmap.id}`)}>
+        <Box onClick={() => navigate(prepLink(`/roadmaps/${roadmap.id}`))}>
           <MetricRow sx={{ mt: '12px' }}>
             <Metric value={roadmap.phase_count ?? '—'} label="phases" />
             <Metric value={p.total_topics} label="topics" />
@@ -363,9 +365,9 @@ export const RoadmapListPage: React.FC = () => {
           <>
             <Button variant="contained" onClick={() => setImportOpen(true)}>+ Import Roadmap</Button>
             <Button variant="outlined" onClick={() => setCreateOpen(true)}>New roadmap</Button>
-            <Button variant="outlined" component={RouterLink} to="/learn">Study Library →</Button>
+            <Button variant="outlined" component={RouterLink} to={prepLink('/learn')}>Study Library →</Button>
             {activeRoadmap && (
-              <Button variant="outlined" component={RouterLink} to={`/roadmaps/${activeRoadmap.roadmap.id}`}>
+              <Button variant="outlined" component={RouterLink} to={prepLink(`/roadmaps/${activeRoadmap.roadmap.id}`)}>
                 Active Syllabus ({activeRoadmap.roadmap.title}) →
               </Button>
             )}
@@ -521,7 +523,7 @@ export const RoadmapListPage: React.FC = () => {
         subjectId={preparationId}
         onImported={(roadmapId) => {
           setImportOpen(false);
-          navigate(`/roadmaps/${roadmapId}`);
+          navigate(prepLink(`/roadmaps/${roadmapId}`));
         }}
       />
 

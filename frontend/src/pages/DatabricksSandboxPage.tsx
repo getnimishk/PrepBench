@@ -25,6 +25,7 @@ import { StationC } from '../components/lakehouse/StationC';
 import { StationD } from '../components/lakehouse/StationD';
 import { StationF } from '../components/lakehouse/StationF';
 import { StationI } from '../components/lakehouse/StationI';
+import { usePrepLink } from '../context/usePrepLink';
 
 /**
  * The Lakehouse Lab (PRD P0-12, plan Phase 1B). One fictional migration, two levels.
@@ -74,6 +75,7 @@ function choosePack(packs: LabPackSummary[], requested: string | null): string |
 }
 
 export const DatabricksSandboxPage: React.FC = () => {
+  const prepLink = usePrepLink();
   const [params, setParams] = useSearchParams();
   const [engine, setEngine] = useState<EngineStatus | null>(null);
   const [packList, setPackList] = useState<LabPackSummary[] | null>(null);
@@ -188,8 +190,11 @@ export const DatabricksSandboxPage: React.FC = () => {
     }
   };
 
+  // A station or scenario change replaces the query, so the open preparation (`?prep`) goes with it.
+  const prepParam = params.get('prep');
+  const keepPrep = (p: Record<string, string>) => (prepParam ? { ...p, prep: prepParam } : p);
   // Links keep the pack in the address, but only one that is really installed: a stale or mistyped one is dropped.
-  const withPack = (p: Record<string, string>) => (packParam && packId === packParam ? { ...p, pack: packParam } : p);
+  const withPack = (p: Record<string, string>) => keepPrep(packParam && packId === packParam ? { ...p, pack: packParam } : p);
   const go = (s: Station) => setParams(withPack({ station: s }));
   const loadInStationC = () => setParams(withPack({ station: 'c', challenge: DOWNSTREAM_PARAM, from: 'a' }));
   const compareInStationC = (wave: number) => setParams(withPack({ station: 'c', challenge: 'reconciliation', from: 'f', wave: String(wave) }));
@@ -218,14 +223,14 @@ export const DatabricksSandboxPage: React.FC = () => {
             {/* The Databricks Lab is the sibling for exam topics no station covers; it checks the preparation's pack itself. */}
             <Actions>
               <Detail>Table history, Auto Loader, jobs, skew and privileges, topic by topic:</Detail>
-              <Button size="small" variant="outlined" component={RouterLink} to="/lab/databricks">Databricks Lab</Button>
+              <Button size="small" variant="outlined" component={RouterLink} to={prepLink('/lab/databricks')}>Databricks Lab</Button>
             </Actions>
           </Panel>
 
           {packList && packList.length > 1 && (
             <TextField
               select label="Scenario" value={pack.id} sx={{ mt: '16px', maxWidth: 520 }}
-              onChange={(e) => setParams({ pack: e.target.value })}
+              onChange={(e) => setParams(keepPrep({ pack: e.target.value }))}
             >
               {packList.map((p) => <MenuItem key={p.id} value={p.id}>{p.title}</MenuItem>)}
             </TextField>

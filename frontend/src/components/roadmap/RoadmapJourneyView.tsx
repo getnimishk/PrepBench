@@ -8,6 +8,7 @@ import { Box, Button } from '@mui/material';
 import { RoadmapPhase } from '../../types/roadmap';
 import { nextRoadmapTopic } from '../../services/roadmapNext';
 import { Bar, Detail, Panel, PanelHead, Pill, Row, Section } from '../ui/primitives';
+import { usePrepLink } from '../../context/usePrepLink';
 
 interface Props {
   roadmapId: number;
@@ -27,6 +28,7 @@ const hours = (h: number) => (Number.isInteger(h) ? `${h}h` : `${h.toFixed(1)}h`
  * a wall of dots, which is decoration rather than orientation.
  */
 export const RoadmapJourneyView: React.FC<Props> = ({ roadmapId, phases, onOpenPhase }) => {
+  const prepLink = usePrepLink();
   if (phases.length === 0) {
     return (
       <Section>
@@ -45,7 +47,7 @@ export const RoadmapJourneyView: React.FC<Props> = ({ roadmapId, phases, onOpenP
           eyebrow="Plan"
           title="Phase by phase"
           titleId="phase-overview-heading"
-          aside={<Button variant="outlined" component={RouterLink} to={`/roadmaps/${roadmapId}/edit`}>Edit plan</Button>}
+          aside={<Button variant="outlined" component={RouterLink} to={prepLink(`/roadmaps/${roadmapId}/edit`)}>Edit plan</Button>}
         />
         {phases.map((phase) => {
           const counted = phase.topics.filter((t) => t.status !== 'skipped');
@@ -93,7 +95,7 @@ export const RoadmapJourneyView: React.FC<Props> = ({ roadmapId, phases, onOpenP
                     <Button
                       variant={current ? 'contained' : 'outlined'}
                       component={RouterLink}
-                      to={`/roadmaps/${roadmapId}/topics/${phaseNext.id}`}
+                      to={prepLink(`/roadmaps/${roadmapId}/topics/${phaseNext.id}`)}
                       aria-label={`${phaseLabel}: ${phase.name}, ${phaseNext.title}`}
                     >
                       {phaseLabel}

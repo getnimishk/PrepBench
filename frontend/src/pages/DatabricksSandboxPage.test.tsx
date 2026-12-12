@@ -236,6 +236,28 @@ describe('DatabricksSandboxPage', () => {
       expect(screen.getByTestId('search')).not.toHaveTextContent('nope');
     });
 
+    // Review finding C1: these moves replace the whole query, and lost the open preparation with it.
+    it('keeps the open preparation when the station or the scenario changes, and adds none of its own', async () => {
+      const user = userEvent.setup();
+      const Where = () => <output data-testid="search">{useLocation().search}</output>;
+      const at = (entry: string) => render(
+        <MemoryRouter initialEntries={[entry]}><DatabricksSandboxPage /><Where /></MemoryRouter>,
+      );
+      const { unmount } = at('/databricks-sandbox?prep=7');
+      await screen.findByRole('heading', { level: 2, name: /Station F/ });
+      await user.click(screen.getByRole('button', { name: 'B · ADLS' }));
+      expect(screen.getByTestId('search')).toHaveTextContent('?station=b&prep=7');
+      await user.click(screen.getByRole('combobox', { name: 'Scenario' }));
+      await user.click(await screen.findByRole('option', { name: 'Gulf port-logistics migration' }));
+      expect(screen.getByTestId('search')).toHaveTextContent('?pack=jd-po-005-v1&prep=7');
+      unmount();
+
+      at('/databricks-sandbox');
+      await screen.findByRole('heading', { level: 2, name: /Station F/ });
+      await user.click(screen.getByRole('button', { name: 'B · ADLS' }));
+      expect(screen.getByTestId('search').textContent).toBe('?station=b');
+    });
+
     it('keeps the chosen pack when moving between its stations', async () => {
       const user = userEvent.setup();
       renderPage('/databricks-sandbox?pack=semiconductor-v1');

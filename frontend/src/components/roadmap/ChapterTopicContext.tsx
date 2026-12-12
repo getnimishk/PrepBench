@@ -11,6 +11,7 @@ import { openTopicAfter } from '../../services/roadmapNext';
 import type { TopicContext } from '../../services/topicContext';
 import type { RoadmapDetail } from '../../types/roadmap';
 import { Actions, Detail, Eyebrow, Panel } from '../ui/primitives';
+import { usePrepLink } from '../../context/usePrepLink';
 
 /**
  * A compact strip above a chapter opened from a roadmap topic: which topic the reader is
@@ -33,6 +34,7 @@ export const ChapterTopicContext: React.FC<{
 }> = ({
   packId, chapterId, context, sectionAnchors = [], onOpenSection,
 }) => {
+  const prepLink = usePrepLink();
   const { roadmapId, topicId } = context;
   const { scope } = usePreparation();
   const [roadmap, setRoadmap] = useState<RoadmapDetail | null>(null);
@@ -98,15 +100,15 @@ export const ChapterTopicContext: React.FC<{
         </Detail>
       )}
       <Actions sx={{ mt: '10px' }}>
-        <Button variant="outlined" size="small" component={RouterLink} to={topicPath}>Back to topic</Button>
+        <Button variant="outlined" size="small" component={RouterLink} to={prepLink(topicPath)}>Back to topic</Button>
         {topic.success_criteria && (
-          <Button variant="outlined" size="small" color="ink" component={RouterLink} to={`${topicPath}/demonstrate`}>
+          <Button variant="outlined" size="small" color="ink" component={RouterLink} to={prepLink(`${topicPath}/demonstrate`)}>
             Demonstrate mastery
           </Button>
         )}
-        <Button variant="text" size="small" component={RouterLink} to={`/roadmaps/${roadmapId}`}>Roadmap</Button>
+        <Button variant="text" size="small" component={RouterLink} to={prepLink(`/roadmaps/${roadmapId}`)}>Roadmap</Button>
         {next && (
-          <Button variant="text" size="small" component={RouterLink} to={`/roadmaps/${roadmapId}/topics/${next.id}`}>
+          <Button variant="text" size="small" component={RouterLink} to={prepLink(`/roadmaps/${roadmapId}/topics/${next.id}`)}>
             Next topic: {next.title}
           </Button>
         )}

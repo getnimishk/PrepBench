@@ -18,6 +18,7 @@ import {
 import {
   KIND_LABEL, ReadinessBlock, RecommendedBlock, learnSummary, useOverviewFacts,
 } from '../components/preparation/PreparationOverview';
+import { usePrepLink } from '../context/usePrepLink';
 
 /**
  * One preparation's own page: the workspace behind its portfolio card.
@@ -50,6 +51,7 @@ const DOMAIN_TONE: Record<string, Tone> = {
 };
 
 export const SubjectPage: React.FC = () => {
+  const prepLink = usePrepLink();
   const { subjectId } = useParams<{ subjectId: string }>();
   const id = Number(subjectId);
 
@@ -118,7 +120,7 @@ export const SubjectPage: React.FC = () => {
           <Panel component="section" aria-label="Learn">
             <Eyebrow>Learn</Eyebrow>
             <Typography variant="h6" component="h3" sx={{ mt: '4px' }}>{learn ?? '—'}</Typography>
-            <Button component={RouterLink} to="/learn" variant="outlined" sx={{ mt: '10px' }} aria-label="Open Learn">Open</Button>
+            <Button component={RouterLink} to={prepLink('/learn', id)} variant="outlined" sx={{ mt: '10px' }} aria-label="Open Learn">Open</Button>
           </Panel>
           <Panel component="section" aria-label="Practice">
             <Eyebrow>Practice</Eyebrow>
@@ -160,7 +162,7 @@ export const SubjectPage: React.FC = () => {
       )}
 
       <Domains subject={subject} />
-      <Formats coverage={coverage} />
+      <Formats coverage={coverage} subjectId={id} />
     </Box>
   );
 };
@@ -266,7 +268,8 @@ const Domains: React.FC<{ subject: Subject }> = ({ subject }) => {
 };
 
 /** What exists for this subject. Empty formats are shown, not hidden. */
-const Formats: React.FC<{ coverage: FormatCoverage[] }> = ({ coverage }) => {
+const Formats: React.FC<{ coverage: FormatCoverage[]; subjectId: number }> = ({ coverage, subjectId }) => {
+  const prepLink = usePrepLink();
   const navigate = useNavigate();
   if (coverage.length === 0) return null;
 
@@ -280,7 +283,7 @@ const Formats: React.FC<{ coverage: FormatCoverage[] }> = ({ coverage }) => {
             title={c.label}
             detail={`${c.detail}${c.available && c.completed > 0 ? ` · ${c.completed} done` : ''}`}
             action={c.available ? (
-              <Button variant="outlined" onClick={() => navigate(ROUTES[c.key] ?? '/')} aria-label={`${c.label} — ${c.detail}`}>
+              <Button variant="outlined" onClick={() => navigate(c.key === 'roadmap' ? prepLink(ROUTES.roadmap, subjectId) : ROUTES[c.key] ?? '/')} aria-label={`${c.label} — ${c.detail}`}>
                 Open
               </Button>
             ) : <Detail component="span">Nothing yet</Detail>}

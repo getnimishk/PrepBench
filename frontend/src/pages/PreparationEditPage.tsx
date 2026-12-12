@@ -20,6 +20,7 @@ import type { Subject, SubjectDeletePreview, SubjectUpdate } from '../types/subj
 import type { ContentPackSummary } from '../types/contentPack';
 import { LoadingState } from '../components/common/States';
 import { Eyebrow, Grid, Note, PageHead, Panel, Row, Section } from '../components/ui/primitives';
+import { usePrepLink } from '../context/usePrepLink';
 
 /**
  * Preparation settings, and the danger zone.
@@ -39,6 +40,7 @@ import { Eyebrow, Grid, Note, PageHead, Panel, Row, Section } from '../component
  */
 
 export const PreparationEditPage: React.FC = () => {
+  const prepLink = usePrepLink();
   const { subjectId } = useParams<{ subjectId: string }>();
   const navigate = useNavigate();
   const { refresh } = usePreparation();
@@ -436,7 +438,7 @@ export const PreparationEditPage: React.FC = () => {
                   action={(
                     <>
                       {newer && (
-                        <Button variant="text" size="small" component={RouterLink} to={guidePreviewPath(cp.pack_id, cp.latest_version)}>
+                        <Button variant="text" size="small" component={RouterLink} to={prepLink(guidePreviewPath(cp.pack_id, cp.latest_version), Number(subjectId))}>
                           Preview version {cp.latest_version}
                         </Button>
                       )}

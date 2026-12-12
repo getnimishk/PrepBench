@@ -15,6 +15,7 @@ import { usePreparation } from '../context/PreparationContext';
 import { EmptyState, ErrorState } from '../components/common/States';
 import type { SearchResponse } from '../types/search';
 import { Detail, Eyebrow, Grid, PageHead, Panel, Row as PanelRow, Section } from '../components/ui/primitives';
+import { usePrepLink } from '../context/usePrepLink';
 
 /**
  * One search box over everything a preparation holds.
@@ -128,6 +129,7 @@ const Group: React.FC<{
 );
 
 export const SearchPage: React.FC = () => {
+  const prepLink = usePrepLink();
   const theme = useTheme();
   const [params, setParams] = useSearchParams();
   const query = params.get('q') ?? '';
@@ -245,7 +247,7 @@ export const SearchPage: React.FC = () => {
                 g.read ? 'read' : 'not read yet',
               ].join(' · '),
             ]}
-            to={`/roadmaps/${g.roadmap_id}/topics/${g.topic_id}/guide`}
+            to={prepLink(`/roadmaps/${g.roadmap_id}/topics/${g.topic_id}/guide`)}
             openLabel={`Open the study guide for ${g.topic_title}`}
           />
         ))}
@@ -265,7 +267,7 @@ export const SearchPage: React.FC = () => {
             lines={[
               `Roadmap · ${r.phase_count} ${r.phase_count === 1 ? 'phase' : 'phases'} · ${r.topic_count} ${r.topic_count === 1 ? 'topic' : 'topics'}${r.linked ? '' : ' · not linked to a preparation'}`,
             ]}
-            to={`/roadmaps/${r.id}`}
+            to={prepLink(`/roadmaps/${r.id}`)}
             openLabel={`Open roadmap ${r.title}`}
           />
         ))}
@@ -274,7 +276,7 @@ export const SearchPage: React.FC = () => {
             key={`topic-${t.id}`}
             title={t.title}
             lines={[`Topic · ${t.phase_name} · ${t.roadmap_title} · ${STATUS_WORDS[t.status] ?? t.status}`]}
-            to={`/roadmaps/${t.roadmap_id}/topics/${t.id}`}
+            to={prepLink(`/roadmaps/${t.roadmap_id}/topics/${t.id}`)}
             openLabel={`Open topic ${t.title}`}
           />
         ))}

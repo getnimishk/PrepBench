@@ -7,6 +7,7 @@ import { Link as RouterLink } from 'react-router-dom';
 import { Box, Button, Link } from '@mui/material';
 import type { LinkedTopic } from '../../hooks/useLinkedTopics';
 import { Actions, Detail, Panel, PanelHead } from '../ui/primitives';
+import { usePrepLink } from '../../context/usePrepLink';
 
 /**
  * The end of a practice activity (a scenario, a lab run): where it leads, so finishing
@@ -20,6 +21,7 @@ export const ActivityNext: React.FC<{
   /** Other practice for the same material, and the chapter to re-read. */
   related: { label: string; to: string }[];
 }> = ({ idPrefix, topics, related }) => {
+  const prepLink = usePrepLink();
   if (topics.length === 0 && related.length === 0) return null;
   return (
     <Panel component="section" aria-labelledby={`${idPrefix}-next`} sx={{ mt: '15px' }}>
@@ -37,7 +39,7 @@ export const ActivityNext: React.FC<{
                 key={`${t.roadmapId}-${t.topicId}`}
                 sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', py: '6px', borderTop: '1px solid', borderColor: 'divider' }}
               >
-                <Link component={RouterLink} to={`/roadmaps/${t.roadmapId}/topics/${t.topicId}`} sx={{ fontWeight: 600 }}>
+                <Link component={RouterLink} to={prepLink(`/roadmaps/${t.roadmapId}/topics/${t.topicId}`)} sx={{ fontWeight: 600 }}>
                   {t.title}
                 </Link>
                 {/* No criterion, nothing to meet: the topic page offers no demonstration then, and nor does this. */}
@@ -46,7 +48,7 @@ export const ActivityNext: React.FC<{
                     variant="outlined"
                     size="small"
                     component={RouterLink}
-                    to={`/roadmaps/${t.roadmapId}/topics/${t.topicId}/demonstrate`}
+                    to={prepLink(`/roadmaps/${t.roadmapId}/topics/${t.topicId}/demonstrate`)}
                     aria-label={`Demonstrate ${t.title}`}
                   >
                     Demonstrate
@@ -60,7 +62,7 @@ export const ActivityNext: React.FC<{
       {related.length > 0 && (
         <Actions sx={{ mt: topics.length > 0 ? '12px' : 0 }}>
           {related.map((r) => (
-            <Button key={r.to} variant="text" component={RouterLink} to={r.to}>{r.label}</Button>
+            <Button key={r.to} variant="text" component={RouterLink} to={prepLink(r.to)}>{r.label}</Button>
           ))}
         </Actions>
       )}

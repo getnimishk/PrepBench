@@ -12,6 +12,7 @@ import { usePreparation } from '../context/PreparationContext';
 import type { ContentPackDetail } from '../types/contentPack';
 import { ErrorState, LoadingState } from '../components/common/States';
 import { Actions, Detail, Note, PageHead, Panel, PanelHead, Pill, Row } from '../components/ui/primitives';
+import { usePrepLink } from '../context/usePrepLink';
 
 /**
  * A built-in guide in the Study Library: what the pack covers, and its chapters.
@@ -26,6 +27,7 @@ import { Actions, Detail, Note, PageHead, Panel, PanelHead, Pill, Row } from '..
  * and nothing is recorded -- no chapter marks, no attempts.
  */
 export const GuidePage: React.FC = () => {
+  const prepLink = usePrepLink();
   const { packId } = useParams<{ packId: string }>();
   // A Track or a Domain that reads the guide keeps its own place in it (Domains spec §6.9).
   const { active: selected, scope } = usePreparation();
@@ -130,7 +132,7 @@ export const GuidePage: React.FC = () => {
                     size="small"
                     variant="outlined"
                     component={RouterLink}
-                    to={withPreview(`/learn/guides/${pack.pack_id}/${c.id}`, preview)}
+                    to={prepLink(withPreview(`/learn/guides/${pack.pack_id}/${c.id}`, preview))}
                     aria-label={`Read chapter ${i + 1}: ${c.title}`}
                   >
                     Read
@@ -144,9 +146,9 @@ export const GuidePage: React.FC = () => {
 
       <Actions sx={{ mt: '16px' }}>
         {preview !== null && linkedVersion !== null && (
-          <Button variant="outlined" component={RouterLink} to={`/learn/guides/${pack.pack_id}`}>Back to version {linkedVersion}</Button>
+          <Button variant="outlined" component={RouterLink} to={prepLink(`/learn/guides/${pack.pack_id}`)}>Back to version {linkedVersion}</Button>
         )}
-        <Button variant="outlined" component={RouterLink} to="/learn">Back to the Study Library</Button>
+        <Button variant="outlined" component={RouterLink} to={prepLink('/learn')}>Back to the Study Library</Button>
       </Actions>
       <Detail sx={{ mt: '8px' }}>Source: {pack.docs_url}</Detail>
     </Box>

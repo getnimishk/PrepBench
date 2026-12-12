@@ -17,6 +17,7 @@ import { usePortfolioScopes, type Loaded } from '../components/portfolio/usePort
 import { DeletedDomains } from '../components/portfolio/DeletedDomains';
 import type { SubjectCapabilityProfile } from '../types/capabilities';
 import type { EvidenceItem, EvidenceLevel, EvidenceResponse, PortfolioSource } from '../types/portfolio';
+import { usePrepLink } from '../context/usePrepLink';
 
 /**
  * Evidence: "What proves what I have actually demonstrated?"
@@ -120,9 +121,10 @@ export const EvidencePage: React.FC = () => {
 
 /** What would create evidence here: only actions this preparation really has. */
 const OwnEmpty: React.FC<{ name: string; capabilities: SubjectCapabilityProfile }> = ({ name, capabilities }) => {
+  const prepLink = usePrepLink();
   const actions: { to: string; label: string }[] = [];
-  if (capabilities.learningLabStatus === 'AVAILABLE') actions.push({ to: '/lab', label: 'Run an experiment' });
-  if (capabilities.scenarios) actions.push({ to: '/scenarios', label: 'Answer a scenario’s checks' });
+  if (capabilities.learningLabStatus === 'AVAILABLE') actions.push({ to: prepLink('/lab'), label: 'Run an experiment' });
+  if (capabilities.scenarios) actions.push({ to: prepLink('/scenarios'), label: 'Answer a scenario’s checks' });
   if (capabilities.certification && capabilities.questionAvailability) actions.push({ to: '/exam-setup', label: 'Sit a full mock' });
   return (
     <EmptyState
@@ -203,6 +205,7 @@ const EvidenceList: React.FC<{ idPrefix: string; items: EvidenceItem[] }> = ({ i
 };
 
 const EvidenceCard: React.FC<{ idPrefix: string; item: EvidenceItem }> = ({ idPrefix, item }) => {
+  const prepLink = usePrepLink();
   const title = titleOf(item);
   const when = shortDate(item.at);
   const titleId = `${idPrefix}-${item.id.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
@@ -223,7 +226,7 @@ const EvidenceCard: React.FC<{ idPrefix: string; item: EvidenceItem }> = ({ idPr
           <Typography variant="body2" sx={{ mt: '4px', overflowWrap: 'anywhere' }}>{item.basis}.</Typography>
           <Detail sx={{ mt: '6px' }}>{[ASSESSED_BY_LABEL[item.assessed_by], when].filter(Boolean).join(' · ')}</Detail>
         </Box>
-        <Button variant="outlined" size="small" component={RouterLink} to={item.href} aria-label={`Open ${title}`}>
+        <Button variant="outlined" size="small" component={RouterLink} to={prepLink(item.href)} aria-label={`Open ${title}`}>
           Open
         </Button>
       </Box>

@@ -217,7 +217,7 @@ export const InterviewPracticeSetupPage: React.FC = () => {
       {selected && capabilities?.scenarios && (
         <Alert severity="info" sx={{ mt: 2, mb: 1 }}>
           <b>{selected.name}:</b> Practicing incident communication? Say-it answers saved from{' '}
-          <Box component={RouterLink} to="/scenarios" sx={{ color: 'primary.main', fontWeight: 600 }}>
+          <Box component={RouterLink} to={prepLink('/scenarios')} sx={{ color: 'primary.main', fontWeight: 600 }}>
             its scenarios
           </Box>{' '}
           are saved to this library.

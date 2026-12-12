@@ -20,6 +20,7 @@ import type { ContentPackDetail } from '../types/contentPack';
 import { Explanation, InlineMarkdown } from '../components/common/Explanation';
 import { ErrorState, LoadingState } from '../components/common/States';
 import { Actions, Detail, Good, Note, PageHead, Panel, PanelHead, Pill, Section } from '../components/ui/primitives';
+import { usePrepLink } from '../context/usePrepLink';
 
 const ALIGNMENT_HEADING = 'Roadmap alignment';
 
@@ -37,6 +38,7 @@ const ALIGNMENT_HEADING = 'Roadmap alignment';
  * is offered: no mark, no practice links.
  */
 export const GuideChapterPage: React.FC = () => {
+  const prepLink = usePrepLink();
   const { packId, chapterId } = useParams<{ packId: string; chapterId: string }>();
   // A Track or a Domain that reads the guide keeps its own place in it (Domains spec §6.9).
   const { active: selected, scope } = usePreparation();
@@ -145,7 +147,7 @@ export const GuideChapterPage: React.FC = () => {
     return (
       <Box>
         <PageHead eyebrow="Study Library" title="Chapter not found" />
-        <Actions><Button variant="outlined" component={RouterLink} to={`/learn/guides/${pack.pack_id}`}>Back to {pack.title}</Button></Actions>
+        <Actions><Button variant="outlined" component={RouterLink} to={prepLink(`/learn/guides/${pack.pack_id}`)}>Back to {pack.title}</Button></Actions>
       </Box>
     );
   }
@@ -176,11 +178,11 @@ export const GuideChapterPage: React.FC = () => {
   return (
     <Box>
       <PageHead
-        eyebrow={<RouterLink to={`/learn/guides/${pack.pack_id}`} style={{ color: 'inherit' }}>{pack.title}</RouterLink>}
+        eyebrow={<RouterLink to={prepLink(`/learn/guides/${pack.pack_id}`)} style={{ color: 'inherit' }}>{pack.title}</RouterLink>}
         title={`${index + 1} · ${chapter.title}`}
         sub={chapter.summary}
         actions={preview === null && practice.length > 0 && (
-          <Button variant="contained" color="ink" component={RouterLink} to={scenarioPath(practice[0].id)}>Practise this</Button>
+          <Button variant="contained" color="ink" component={RouterLink} to={prepLink(scenarioPath(practice[0].id))}>Practise this</Button>
         )}
       />
 
@@ -283,7 +285,7 @@ export const GuideChapterPage: React.FC = () => {
             {practice.map((s, i) => (
               <React.Fragment key={s.id}>
                 {i > 0 && ', '}
-                <RouterLink to={scenarioPath(s.id)}>scenario {s.number}, {s.title}</RouterLink>
+                <RouterLink to={prepLink(scenarioPath(s.id))}>scenario {s.number}, {s.title}</RouterLink>
               </React.Fragment>
             ))}.
           </Good>
@@ -294,15 +296,15 @@ export const GuideChapterPage: React.FC = () => {
             {experiments.map((e, i) => (
               <React.Fragment key={e.slug}>
                 {i > 0 && ', '}
-                <RouterLink to={`${lab?.basePath}/${e.slug}`}>{e.title}</RouterLink>
+                <RouterLink to={prepLink(`${lab?.basePath}/${e.slug}`)}>{e.title}</RouterLink>
               </React.Fragment>
             ))}.
           </Good>
         )}
         <Actions>
-          {prev && <Button variant="outlined" component={RouterLink} to={withPreview(guideChapterPath(pack.pack_id, prev.id, topicContext), preview)}>Previous: {prev.title}</Button>}
-          {next && <Button variant="outlined" component={RouterLink} to={withPreview(guideChapterPath(pack.pack_id, next.id, topicContext), preview)}>Next: {next.title}</Button>}
-          <Button variant="text" component={RouterLink} to={withPreview(`/learn/guides/${pack.pack_id}`, preview)}>All chapters</Button>
+          {prev && <Button variant="outlined" component={RouterLink} to={prepLink(withPreview(guideChapterPath(pack.pack_id, prev.id, topicContext), preview))}>Previous: {prev.title}</Button>}
+          {next && <Button variant="outlined" component={RouterLink} to={prepLink(withPreview(guideChapterPath(pack.pack_id, next.id, topicContext), preview))}>Next: {next.title}</Button>}
+          <Button variant="text" component={RouterLink} to={prepLink(withPreview(`/learn/guides/${pack.pack_id}`, preview))}>All chapters</Button>
         </Actions>
         <Detail sx={{ mt: '8px' }}>Source: {pack.docs_url}</Detail>
       </Section>

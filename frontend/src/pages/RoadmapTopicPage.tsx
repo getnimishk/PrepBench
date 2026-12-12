@@ -26,6 +26,7 @@ import { LoadingState } from '../components/common/States';
 import {
   Actions, Bar, Detail, Eyebrow, Good, Grid, Metric, MetricRow, Note, PageHead, Panel, Pill, Row, Section, Sub,
 } from '../components/ui/primitives';
+import { usePrepLink } from '../context/usePrepLink';
 
 /**
  * One roadmap topic: what to learn, the bar for having learnt it, and the
@@ -55,6 +56,7 @@ const shortDate = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
 export const RoadmapTopicPage: React.FC = () => {
+  const prepLink = usePrepLink();
   const { roadmapId, topicId } = useParams<{ roadmapId: string; topicId: string }>();
   const rid = Number(roadmapId);
   const tid = Number(topicId);
@@ -212,7 +214,7 @@ export const RoadmapTopicPage: React.FC = () => {
             <Button variant="contained" onClick={() => void setRetired(false)} disabled={busyRetire}>
               {busyRetire ? 'Restoring…' : 'Restore topic'}
             </Button>
-            <Button variant="outlined" component={RouterLink} to={`/roadmaps/${rid}`}>Back to the roadmap</Button>
+            <Button variant="outlined" component={RouterLink} to={prepLink(`/roadmaps/${rid}`)}>Back to the roadmap</Button>
           </Actions>
         </Panel>
       </Box>
@@ -222,7 +224,7 @@ export const RoadmapTopicPage: React.FC = () => {
     return (
       <Alert severity="warning">
         That topic is not part of {roadmap.title}.{' '}
-        <Link component={RouterLink} to={`/roadmaps/${rid}`}>Back to the roadmap</Link>
+        <Link component={RouterLink} to={prepLink(`/roadmaps/${rid}`)}>Back to the roadmap</Link>
       </Alert>
     );
   }
@@ -264,7 +266,7 @@ export const RoadmapTopicPage: React.FC = () => {
       >
         <Link
           component={RouterLink}
-          to="/roadmaps"
+          to={prepLink('/roadmaps')}
           sx={{
             display: 'inline-flex',
             alignItems: 'center',
@@ -279,7 +281,7 @@ export const RoadmapTopicPage: React.FC = () => {
         <Box component="span" aria-hidden sx={{ opacity: 0.5 }}>›</Box>
         <Link
           component={RouterLink}
-          to={`/roadmaps/${rid}`}
+          to={prepLink(`/roadmaps/${rid}`)}
           sx={{
             display: 'inline-flex',
             alignItems: 'center',
@@ -301,15 +303,15 @@ export const RoadmapTopicPage: React.FC = () => {
         sub="The topic defines what mastery means. Learning builds the model; unprompted demonstration proves you have achieved it."
         actions={(
           <>
-            <Button variant="outlined" onClick={() => navigate(`/roadmaps/${rid}`)}>← Back to syllabus</Button>
-            <Button variant="outlined" component={RouterLink} to="/learn">Study Library →</Button>
+            <Button variant="outlined" onClick={() => navigate(prepLink(`/roadmaps/${rid}`))}>← Back to syllabus</Button>
+            <Button variant="outlined" component={RouterLink} to={prepLink('/learn')}>Study Library →</Button>
             {previous && (
-              <Button variant="outlined" onClick={() => navigate(`/roadmaps/${rid}/topics/${previous.id}`)}>
+              <Button variant="outlined" onClick={() => navigate(prepLink(`/roadmaps/${rid}/topics/${previous.id}`))}>
                 ← {previous.title.slice(0, 28)}
               </Button>
             )}
             {next && (
-              <Button variant="outlined" onClick={() => navigate(`/roadmaps/${rid}/topics/${next.id}`)}>
+              <Button variant="outlined" onClick={() => navigate(prepLink(`/roadmaps/${rid}/topics/${next.id}`))}>
                 {next.title.slice(0, 28)} →
               </Button>
             )}
@@ -336,19 +338,19 @@ export const RoadmapTopicPage: React.FC = () => {
               <>
                 <Typography variant="h6" component="h3" sx={{ mt: '4px' }}>Refresh your mastery</Typography>
                 <Sub sx={{ mt: '4px', mb: '12px' }}>Your recheck is due. Explain the concept again without looking it up before moving on.</Sub>
-                <Button variant="contained" color="ink" onClick={() => navigate(`/roadmaps/${rid}/topics/${topic.id}/demonstrate`)} disabled={!topic.success_criteria}>Recheck mastery</Button>
+                <Button variant="contained" color="ink" onClick={() => navigate(prepLink(`/roadmaps/${rid}/topics/${topic.id}/demonstrate`))} disabled={!topic.success_criteria}>Recheck mastery</Button>
               </>
             ) : afterThis ? (
               <>
                 <Typography variant="h6" component="h3" sx={{ mt: '4px' }}>Continue to the next topic</Typography>
                 <Sub sx={{ mt: '4px', mb: '12px' }}>You have demonstrated this topic. Continue with the next topic still to do on this roadmap.</Sub>
-                <Button variant="contained" color="ink" onClick={() => navigate(`/roadmaps/${rid}/topics/${afterThis.id}`)}>Next: {afterThis.title}</Button>
+                <Button variant="contained" color="ink" onClick={() => navigate(prepLink(`/roadmaps/${rid}/topics/${afterThis.id}`))}>Next: {afterThis.title}</Button>
               </>
             ) : (
               <>
                 <Typography variant="h6" component="h3" sx={{ mt: '4px' }}>Roadmap topics complete</Typography>
                 <Sub sx={{ mt: '4px', mb: '12px' }}>Every topic on this roadmap is completed or skipped. Review your evidence or revisit any topic whose recheck is due.</Sub>
-                <Button variant="outlined" onClick={() => navigate(`/roadmaps/${rid}`)}>Return to roadmap</Button>
+                <Button variant="outlined" onClick={() => navigate(prepLink(`/roadmaps/${rid}`))}>Return to roadmap</Button>
               </>
             )
           ) : unevidenced ? (
@@ -358,8 +360,8 @@ export const RoadmapTopicPage: React.FC = () => {
                 This topic is marked complete, but PrepBench has no demonstration recorded for it. Explain the success criterion now to establish evidence, or return to the roadmap and correct the status.
               </Sub>
               <Actions>
-                <Button variant="contained" color="ink" onClick={() => navigate(`/roadmaps/${rid}/topics/${topic.id}/demonstrate`)} disabled={!topic.success_criteria}>Demonstrate mastery</Button>
-                <Button variant="outlined" onClick={() => navigate(`/roadmaps/${rid}`)}>Review roadmap</Button>
+                <Button variant="contained" color="ink" onClick={() => navigate(prepLink(`/roadmaps/${rid}/topics/${topic.id}/demonstrate`))} disabled={!topic.success_criteria}>Demonstrate mastery</Button>
+                <Button variant="outlined" onClick={() => navigate(prepLink(`/roadmaps/${rid}`))}>Review roadmap</Button>
               </Actions>
             </>
           ) : practised.length > 0 ? (
@@ -376,15 +378,15 @@ export const RoadmapTopicPage: React.FC = () => {
                 <Box component="ul" aria-label="Practice you missed" sx={{ m: '0 0 12px', pl: '20px' }}>
                   {misses.map((m) => (
                     <Box component="li" key={m.id} sx={{ py: '2px' }}>
-                      <Link component={RouterLink} to={m.href}>{titleOf(m)}{m.demonstrates ? ` · ${m.demonstrates}` : ''}</Link>
+                      <Link component={RouterLink} to={prepLink(m.href)}>{titleOf(m)}{m.demonstrates ? ` · ${m.demonstrates}` : ''}</Link>
                     </Box>
                   ))}
                 </Box>
               )}
               <Actions>
-                <Button variant="contained" color="ink" onClick={() => navigate(`/roadmaps/${rid}/topics/${topic.id}/demonstrate`)} disabled={!topic.success_criteria}>Demonstrate mastery</Button>
+                <Button variant="contained" color="ink" onClick={() => navigate(prepLink(`/roadmaps/${rid}/topics/${topic.id}/demonstrate`))} disabled={!topic.success_criteria}>Demonstrate mastery</Button>
                 {links.chapters.length > 0 && (
-                  <Button variant="outlined" component={RouterLink} to={guideChapterPath(links.packId!, links.chapters[0].id, { roadmapId: rid, topicId: topic.id })}>
+                  <Button variant="outlined" component={RouterLink} to={prepLink(guideChapterPath(links.packId!, links.chapters[0].id, { roadmapId: rid, topicId: topic.id }))}>
                     {misses.length > 0 ? 'Re-read the chapter' : 'Read the chapter again'}
                   </Button>
                 )}
@@ -394,21 +396,21 @@ export const RoadmapTopicPage: React.FC = () => {
             <>
               <Typography variant="h6" component="h3" sx={{ mt: '4px' }}>{topic.status === 'in_progress' ? 'Continue learning this topic' : 'Start by learning the concept'}</Typography>
               <Sub sx={{ mt: '4px', mb: '12px' }}>Begin with the mapped Study Guide chapter, then use the linked practice and demonstrate the success criterion.</Sub>
-              <Button variant="contained" color="ink" component={RouterLink} to={guideChapterPath(links.packId!, links.chapters[0].id, { roadmapId: rid, topicId: topic.id })}>Start learning</Button>
+              <Button variant="contained" color="ink" component={RouterLink} to={prepLink(guideChapterPath(links.packId!, links.chapters[0].id, { roadmapId: rid, topicId: topic.id }))}>Start learning</Button>
             </>
           ) : links.scenarios.length > 0 || links.experiments.length > 0 ? (
             <>
               <Typography variant="h6" component="h3" sx={{ mt: '4px' }}>Practise this topic</Typography>
               <Sub sx={{ mt: '4px', mb: '12px' }}>There is no mapped Study Guide chapter here yet. Start with the available practice material, then demonstrate the success criterion.</Sub>
               {links.scenarios.length > 0
-                ? <Button variant="contained" color="ink" component={RouterLink} to={`/scenarios/${links.packId}/${links.scenarios[0].id}`}>Start practice</Button>
-                : <Button variant="contained" color="ink" component={RouterLink} to={links.experiments[0].href}>Open lab</Button>}
+                ? <Button variant="contained" color="ink" component={RouterLink} to={prepLink(`/scenarios/${links.packId}/${links.scenarios[0].id}`)}>Start practice</Button>
+                : <Button variant="contained" color="ink" component={RouterLink} to={prepLink(links.experiments[0].href)}>Open lab</Button>}
             </>
           ) : (
             <>
               <Typography variant="h6" component="h3" sx={{ mt: '4px' }}>Define your learning path</Typography>
               <Sub sx={{ mt: '4px', mb: '12px' }}>No mapped chapter, scenario or lab is available for this topic yet. You can still use the success criterion to guide your study and demonstrate what you know.</Sub>
-              <Button variant="contained" color="ink" onClick={() => navigate(`/roadmaps/${rid}/topics/${topic.id}/demonstrate`)} disabled={!topic.success_criteria}>Demonstrate mastery</Button>
+              <Button variant="contained" color="ink" onClick={() => navigate(prepLink(`/roadmaps/${rid}/topics/${topic.id}/demonstrate`))} disabled={!topic.success_criteria}>Demonstrate mastery</Button>
             </>
           )}
         </Panel>
@@ -439,7 +441,7 @@ export const RoadmapTopicPage: React.FC = () => {
                 <Box component="ul" sx={{ listStyle: 'none', p: 0, m: '4px 0 0' }}>
                   {links.chapters.map((c) => (
                     <Box component="li" key={c.id} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', py: '4px' }}>
-                      <Link component={RouterLink} to={guideChapterPath(links.packId!, c.id, { roadmapId: rid, topicId: topic.id })} sx={{ fontWeight: 600 }}>
+                      <Link component={RouterLink} to={prepLink(guideChapterPath(links.packId!, c.id, { roadmapId: rid, topicId: topic.id }))} sx={{ fontWeight: 600 }}>
                         Ch {c.number} · {c.title}
                       </Link>
                       {c.coverage && <Pill tone={c.coverage.toLowerCase() === 'full' ? 'success' : 'warning'}>{c.coverage} Coverage</Pill>}
@@ -452,7 +454,7 @@ export const RoadmapTopicPage: React.FC = () => {
                     <Box component="ul" sx={{ listStyle: 'none', p: 0, m: '4px 0 0' }}>
                       {links.scenarios.map((sc) => (
                         <Box component="li" key={sc.id} sx={{ py: '4px' }}>
-                          <Link component={RouterLink} to={`/scenarios/${links.packId}/${sc.id}`}>
+                          <Link component={RouterLink} to={prepLink(`/scenarios/${links.packId}/${sc.id}`)}>
                             Scenario {sc.number} · {sc.title}
                           </Link>
                         </Box>
@@ -466,23 +468,23 @@ export const RoadmapTopicPage: React.FC = () => {
                     <Box component="ul" sx={{ listStyle: 'none', p: 0, m: '4px 0 0' }}>
                       {links.experiments.map((e) => (
                         <Box component="li" key={e.slug} sx={{ py: '4px' }}>
-                          <Link component={RouterLink} to={e.href}>{e.title}</Link>
+                          <Link component={RouterLink} to={prepLink(e.href)}>{e.title}</Link>
                         </Box>
                       ))}
                     </Box>
                   </>
                 )}
                 <Actions sx={{ mt: '12px' }}>
-                  <Button variant="outlined" component={RouterLink} to={guideChapterPath(links.packId!, links.chapters[0].id, { roadmapId: rid, topicId: topic.id })}>
+                  <Button variant="outlined" component={RouterLink} to={prepLink(guideChapterPath(links.packId!, links.chapters[0].id, { roadmapId: rid, topicId: topic.id }))}>
                     Read Study Guide
                   </Button>
-                  <Button variant="outlined" onClick={() => navigate(`/roadmaps/${rid}/topics/${topic.id}/guide`)}>
+                  <Button variant="outlined" onClick={() => navigate(prepLink(`/roadmaps/${rid}/topics/${topic.id}/guide`))}>
                     Notes & AI draft
                   </Button>
                   <Button
                     variant="outlined"
                     color="ink"
-                    onClick={() => navigate(`/roadmaps/${rid}/topics/${topic.id}/demonstrate`)}
+                    onClick={() => navigate(prepLink(`/roadmaps/${rid}/topics/${topic.id}/demonstrate`))}
                     disabled={!topic.success_criteria}
                   >
                     Demonstrate mastery
@@ -491,13 +493,13 @@ export const RoadmapTopicPage: React.FC = () => {
               </Box>
             ) : (
               <Actions sx={{ mt: '16px' }}>
-                <Button variant="outlined" onClick={() => navigate(`/roadmaps/${rid}/topics/${topic.id}/guide`)}>
+                <Button variant="outlined" onClick={() => navigate(prepLink(`/roadmaps/${rid}/topics/${topic.id}/guide`))}>
                   Study guide
                 </Button>
                 <Button
                   variant="outlined"
                   color="ink"
-                  onClick={() => navigate(`/roadmaps/${rid}/topics/${topic.id}/demonstrate`)}
+                  onClick={() => navigate(prepLink(`/roadmaps/${rid}/topics/${topic.id}/demonstrate`))}
                   disabled={!topic.success_criteria}
                 >
                   Demonstrate mastery
@@ -567,7 +569,7 @@ export const RoadmapTopicPage: React.FC = () => {
                 </Button>
                 <Button
                   variant="contained"
-                  onClick={() => navigate(`/roadmaps/${rid}/topics/${topic.id}/demonstrate`)}
+                  onClick={() => navigate(prepLink(`/roadmaps/${rid}/topics/${topic.id}/demonstrate`))}
                   disabled={!topic.success_criteria}
                 >
                   {completed && !unevidenced ? 'Demonstrate again' : 'Demonstrate'}
@@ -638,7 +640,7 @@ export const RoadmapTopicPage: React.FC = () => {
                 return (
                   <Row
                     key={item.id}
-                    title={<Link component={RouterLink} to={item.href}>{title}{item.demonstrates ? ` · ${item.demonstrates}` : ''}</Link>}
+                    title={<Link component={RouterLink} to={prepLink(item.href)}>{title}{item.demonstrates ? ` · ${item.demonstrates}` : ''}</Link>}
                     detail={[item.basis, ASSESSED_BY_LABEL[item.assessed_by], when].filter(Boolean).join(' · ')}
                     middle={<Pill tone={LEVEL[item.level].tone}>{LEVEL[item.level].label}</Pill>}
                   />
@@ -669,7 +671,7 @@ export const RoadmapTopicPage: React.FC = () => {
                 : (
                   <Button
                     variant="outlined"
-                    onClick={() => navigate(`/roadmaps/${rid}/topics/${sibling.id}`)}
+                    onClick={() => navigate(prepLink(`/roadmaps/${rid}/topics/${sibling.id}`))}
                     aria-label={`Open ${sibling.title}`}
                   >
                     Open

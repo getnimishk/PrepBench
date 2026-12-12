@@ -14,6 +14,7 @@ import type { RoadmapSummary } from '../../types/roadmap';
 import type { ReviewCounts } from '../../types/review';
 import type { QuestionBankSummary } from '../../types/question';
 import { Bar, BigFigure, Detail, Eyebrow, Row } from '../ui/primitives';
+import { usePrepLink } from '../../context/usePrepLink';
 
 /**
  * The parts of a preparation the portfolio and the preparation's own page both
@@ -147,6 +148,7 @@ export const learnSummary = (facts: OverviewFacts | null): string | null => {
 
 /** A row for each thing inside the preparation, each with the way in. */
 export const InsideRows: React.FC<{ subject: Subject; facts: OverviewFacts | null }> = ({ subject, facts }) => {
+  const prepLink = usePrepLink();
   const r = subject.readiness;
   const learn = learnSummary(facts);
   const open = (to: string, what: string) => (
@@ -161,7 +163,7 @@ export const InsideRows: React.FC<{ subject: Subject; facts: OverviewFacts | nul
       <Row
         title="Learn"
         detail={`${learn ? `${learn} · ` : ''}roadmap, guides and demonstrations`}
-        action={open('/learn', 'Learn')}
+        action={open(prepLink('/learn', subject.id), 'Learn')}
       />
       <Row
         title="Practice"

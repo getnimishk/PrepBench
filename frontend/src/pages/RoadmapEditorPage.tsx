@@ -19,6 +19,7 @@ import {
   Detail, Eyebrow, Grid, Metric, MetricRow, Note, PageHead, Panel, PanelHead, Section,
 } from '../components/ui/primitives';
 import type { RoadmapDetail, RoadmapSchedule } from '../types/roadmap';
+import { usePrepLink } from '../context/usePrepLink';
 
 /**
  * Edit plan: the shape of a roadmap and the time you can give it.
@@ -121,6 +122,7 @@ function projectionText(schedule: RoadmapSchedule): string {
 }
 
 export const RoadmapEditorPage: React.FC = () => {
+  const prepLink = usePrepLink();
   const { roadmapId } = useParams<{ roadmapId: string }>();
   const id = Number(roadmapId);
   const navigate = useNavigate();
@@ -313,7 +315,7 @@ export const RoadmapEditorPage: React.FC = () => {
         })),
         revision: roadmap.revision ?? 1,
       }, scope);
-      navigate(`/roadmaps/${roadmap.id}`, { state: { notice: 'Plan saved.' } });
+      navigate(prepLink(`/roadmaps/${roadmap.id}`), { state: { notice: 'Plan saved.' } });
     } catch (err) {
       const stale = (err as { response?: { status?: number } })?.response?.status === 409;
       setSaveError({ message: `${apiErrorMessage(err, 'Could not save the plan.')}${stale ? '' : ' Nothing was saved.'}`, stale });
@@ -323,7 +325,7 @@ export const RoadmapEditorPage: React.FC = () => {
 
   const leave = () => {
     if (dirty) setConfirmLeave(true);
-    else navigate(`/roadmaps/${id}`);
+    else navigate(prepLink(`/roadmaps/${id}`));
   };
 
   // ---- render -------------------------------------------------------------
@@ -631,7 +633,7 @@ export const RoadmapEditorPage: React.FC = () => {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setConfirmLeave(false)}>Keep editing</Button>
-          <Button color="error" onClick={() => navigate(`/roadmaps/${id}`)}>Discard</Button>
+          <Button color="error" onClick={() => navigate(prepLink(`/roadmaps/${id}`))}>Discard</Button>
         </DialogActions>
       </Dialog>
     </Box>

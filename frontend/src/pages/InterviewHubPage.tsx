@@ -228,7 +228,7 @@ export const InterviewHubPage: React.FC = () => {
                 variant="contained"
                 color="primary"
                 component={RouterLink}
-                to="/scenarios"
+                to={prepLink('/scenarios')}
               >
                 Practise from {targetSubject.name} scenarios
               </Button>

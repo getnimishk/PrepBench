@@ -19,6 +19,7 @@ import type { ContentPackDetail, ScenarioRole } from '../types/contentPack';
 import type { Role, RoleDiagnostic } from '../types/role';
 import { ErrorState, LoadingState } from '../components/common/States';
 import { Actions, CheckRow, Detail, Eyebrow, PageHead, Panel, PanelHead, Pill, Section, Sub } from '../components/ui/primitives';
+import { usePrepLink } from '../context/usePrepLink';
 
 interface Draft {
   answer: string;
@@ -37,6 +38,7 @@ const EMPTY: Draft = { answer: '', covered: [], confidence: null, compared: fals
  * browser.
  */
 export const RoleDiagnosticPage: React.FC = () => {
+  const prepLink = usePrepLink();
   const roleId = Number(useParams().roleId);
   const navigate = useNavigate();
 
@@ -288,7 +290,7 @@ export const RoleDiagnosticPage: React.FC = () => {
               {CONFIDENCE.map((c) => <ToggleButton key={c.id} value={c.id}>{c.label}</ToggleButton>)}
             </ToggleButtonGroup>
             <Sub sx={{ mt: '12px' }}>
-              To study it: <RouterLink to={q.learn.to}>{q.learn.label}</RouterLink>.
+              To study it: <RouterLink to={prepLink(q.learn.to)}>{q.learn.label}</RouterLink>.
             </Sub>
           </>
         )}

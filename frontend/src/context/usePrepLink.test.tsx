@@ -1,0 +1,41 @@
+// PrepBench - Copyright (c) 2026 Nimish Kanungo
+// Licensed under the PolyForm Noncommercial License 1.0.0 (see LICENSE).
+// Commercial use requires a separate licence from the copyright holder.
+
+import { describe, expect, it, vi } from 'vitest';
+import { renderHook } from '@testing-library/react';
+import { usePrepLink } from './usePrepLink';
+
+let mockPrep: { selectedId: number | null; context: { kind: 'track' | 'domain'; id: number } | null };
+vi.mock('./PreparationContext', () => ({ usePreparation: () => mockPrep }));
+
+const link = (to: string, prepId?: number | null) => {
+  const { result } = renderHook(() => usePrepLink());
+  return prepId === undefined ? result.current(to) : result.current(to, prepId);
+};
+
+describe('usePrepLink', () => {
+  it('inside a Domain keeps the open preparation, beside what the address already says', () => {
+    mockPrep = { selectedId: 7, context: { kind: 'domain', id: 2 } };
+    expect(link('/roadmaps/3/topics/9')).toBe('/roadmaps/3/topics/9?prep=7');
+    expect(link('/learn/guides/adf/incremental?roadmap=3&topic=9&preview=2'))
+      .toBe('/learn/guides/adf/incremental?roadmap=3&topic=9&preview=2&prep=7');
+    expect(link('/lab/adf/fault-tolerance?mode=bad-rows')).toBe('/lab/adf/fault-tolerance?mode=bad-rows&prep=7');
+  });
+
+  it('a page about one preparation names that one, whichever is open', () => {
+    mockPrep = { selectedId: null, context: { kind: 'domain', id: 2 } };
+    expect(link('/learn', 8)).toBe('/learn?prep=8');
+    expect(link('/learn')).toBe('/learn');
+    mockPrep = { selectedId: 7, context: { kind: 'domain', id: 2 } };
+    expect(link('/learn', 8)).toBe('/learn?prep=8');
+  });
+
+  it('a standalone preparation, or no context, leaves every address as it is', () => {
+    mockPrep = { selectedId: 5, context: { kind: 'track', id: 5 } };
+    expect(link('/roadmaps/3')).toBe('/roadmaps/3');
+    expect(link('/learn', 5)).toBe('/learn');
+    mockPrep = { selectedId: null, context: null };
+    expect(link('/learn')).toBe('/learn');
+  });
+});

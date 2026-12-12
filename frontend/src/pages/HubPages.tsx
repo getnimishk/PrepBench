@@ -20,6 +20,7 @@ import { LoadingState } from '../components/common/States';
 import {
   Actions, Detail, Eyebrow, Grid, PageHead, Panel, PanelHead, Row, Section, Sub,
 } from '../components/ui/primitives';
+import { usePrepLink } from '../context/usePrepLink';
 
 /** The prototype's practice formats, in its order. The tab lives in the URL so a
  *  format can be linked to and survives a reload. */
@@ -219,6 +220,7 @@ const RecommendedPractice: React.FC<{
   spacedDue: number | null;
   onChooseTab: (tab: PracticeTab) => void;
 }> = ({ loadFailed, onRetry, primary, resumable, weak, spacedDue, onChooseTab }) => {
+  const prepLink = usePrepLink();
   const mockHref = primary ? `/exam-setup?kind=mock&subject=${primary.id}` : '/exam-setup?kind=mock';
   const mockIsRecommendation = !!primary && !resumable && !weak;
 
@@ -271,7 +273,7 @@ const RecommendedPractice: React.FC<{
             {primary.name} is tracked as a Professional Skill Track, evaluated through applied sandboxes, incident scenarios, and technical interviews.
           </Sub>
           <Actions sx={{ mt: '15px' }}>
-            {skillActions(primary).map((a) => (
+            {skillActions(primary, prepLink).map((a) => (
               <Button key={a.to} variant="contained" component={RouterLink} to={a.to}>{a.label}</Button>
             ))}
           </Actions>
@@ -401,12 +403,12 @@ const RecommendedPractice: React.FC<{
  * 7.10) -- never from its id, so a preparation created with the same content gets
  * the same doors. Its overview when it has none of them.
  */
-function skillActions(primary: Parameters<typeof getSubjectCapabilities>[0]): { to: string; label: string }[] {
+function skillActions(primary: Parameters<typeof getSubjectCapabilities>[0], prepLink: (to: string) => string): { to: string; label: string }[] {
   const caps = getSubjectCapabilities(primary);
   const out: { to: string; label: string }[] = [];
-  if (caps.lakehouseLab) out.push({ to: '/databricks-sandbox', label: 'Open Lakehouse Lab' });
-  else if (caps.learningLabStatus === 'AVAILABLE') out.push({ to: '/lab', label: 'Open the Learning Lab' });
-  if (caps.scenarios) out.push({ to: '/scenarios', label: 'Explore Scenarios' });
+  if (caps.lakehouseLab) out.push({ to: prepLink('/databricks-sandbox'), label: 'Open Lakehouse Lab' });
+  else if (caps.learningLabStatus === 'AVAILABLE') out.push({ to: prepLink('/lab'), label: 'Open the Learning Lab' });
+  if (caps.scenarios) out.push({ to: prepLink('/scenarios'), label: 'Explore Scenarios' });
   if (caps.interview) out.push({ to: '/system-design', label: 'Open System Design Studio' });
   const id = typeof primary === 'object' && primary ? (primary as { id?: number }).id : undefined;
   if (out.length === 0 && id != null) out.push({ to: `/subjects/${id}`, label: 'Open Overview' });

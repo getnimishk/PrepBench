@@ -29,6 +29,7 @@ import { ErrorState, LoadingState } from '../components/common/States';
 import {
   Actions, CheckRow, Detail, Good, Note, PageHead, Panel, PanelHead, Pill, Section, Sub,
 } from '../components/ui/primitives';
+import { usePrepLink } from '../context/usePrepLink';
 
 const DebriefList: React.FC<{ blocks: ScenarioDebriefBlock[] }> = ({ blocks }) => (
   <>
@@ -67,6 +68,7 @@ const upsert = (all: WireLearningAttempt[], one: WireLearningAttempt) => {
  * says how), and the check's first answer locks there, not just here.
  */
 export const ScenarioPage: React.FC = () => {
+  const prepLink = usePrepLink();
   const { packId = '', scenarioId = '' } = useParams<{ packId: string; scenarioId: string }>();
   // The context the work is kept in: a Track, or a Domain (Domains spec §6.9).
   const { active, loading: loadingPreparation } = usePreparation();
@@ -159,7 +161,7 @@ export const ScenarioPage: React.FC = () => {
   }, [libraryKey, sourceRef, scope, library]);
 
   const eyebrow = pack ? `Learning Lab · ${pack.title} scenarios` : 'Learning Lab · Scenarios';
-  const back = <Button variant="outlined" component={RouterLink} to="/scenarios">All scenarios</Button>;
+  const back = <Button variant="outlined" component={RouterLink} to={prepLink('/scenarios')}>All scenarios</Button>;
 
   if (loadError !== null) {
     return (
@@ -201,7 +203,7 @@ export const ScenarioPage: React.FC = () => {
           {selected?.kind === 'domain' && (
             <Button variant="contained" component={RouterLink} to="/domains">Pin the guide to {selected.name}</Button>
           )}
-          <Button variant="outlined" component={RouterLink} to={chapterPath}>Read the guide chapter</Button>
+          <Button variant="outlined" component={RouterLink} to={prepLink(chapterPath)}>Read the guide chapter</Button>
         </Actions>
       </Box>
     );
@@ -347,7 +349,7 @@ export const ScenarioPage: React.FC = () => {
           <PanelHead
             title="1 · Learn it first"
             titleId="scenario-read"
-            aside={<Button size="small" variant="outlined" component={RouterLink} to={chapterPath}>Read the guide chapter</Button>}
+            aside={<Button size="small" variant="outlined" component={RouterLink} to={prepLink(chapterPath)}>Read the guide chapter</Button>}
           />
           <Sub sx={{ mt: 0 }}>{content.bookmark}</Sub>
           <Detail>
@@ -359,7 +361,7 @@ export const ScenarioPage: React.FC = () => {
               {linkedTopics.map((t, i) => (
                 <React.Fragment key={t.topicId}>
                   {i > 0 && ' · '}
-                  <RouterLink to={`/roadmaps/${t.roadmapId}/topics/${t.topicId}`}>{t.title}</RouterLink>
+                  <RouterLink to={prepLink(`/roadmaps/${t.roadmapId}/topics/${t.topicId}`)}>{t.title}</RouterLink>
                 </React.Fragment>
               ))}
             </Detail>

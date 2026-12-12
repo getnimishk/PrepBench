@@ -8,6 +8,7 @@ import { Button, Dialog, DialogActions, DialogContent, DialogTitle, Link, Typogr
 import { listNames } from '../../services/curriculumEdits';
 import { guidePreviewPath } from '../../services/packSource';
 import type { PackFollowers } from '../../types/subject';
+import { usePrepLink } from '../../context/usePrepLink';
 
 /** A change to which version of a guide a preparation (or a Domain) reads. */
 export interface PackChange {
@@ -42,6 +43,7 @@ export const PackVersionDialog: React.FC<{
   onCancel: () => void;
   onConfirm: () => void;
 }> = ({ change, busy, onCancel, onConfirm }) => {
+  const prepLink = usePrepLink();
   const open = change !== null;
   if (!change) return <Dialog open={false} onClose={onCancel} aria-labelledby="pack-version-title" />;
   const { kind, title, fromVersion: from, toVersion: to, contextName, domainName, followers } = change;
@@ -90,7 +92,7 @@ export const PackVersionDialog: React.FC<{
 
         {from !== to && (
           <Typography variant="body2">
-            <Link component={RouterLink} to={guidePreviewPath(change.packId, to)}>
+            <Link component={RouterLink} to={prepLink(guidePreviewPath(change.packId, to))}>
               Preview version {to} first
             </Link>
             {' '}(read-only; nothing is recorded).
