@@ -3,8 +3,8 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import React from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { Navbar } from './Navbar';
@@ -32,16 +32,21 @@ vi.mock('../../context/ThemeContext', () => ({
   }),
 }));
 
+/** What the header adds to a standalone PSM I: a Domain, a loading state. */
+let where: Record<string, unknown> = {};
 vi.mock('../../context/PreparationContext', () => ({
   usePreparation: () => ({
     preparations: [], selected: { id: 1, name: 'PSM I' }, selectedId: 1, select: vi.fn(),
     domains: [], context: { kind: 'track', id: 1 }, selectContext: vi.fn(),
     active: { ref: { kind: 'track', id: 1 }, name: 'PSM I', kind: 'certification', content_packs: [] },
-    loading: false, error: null, refresh: vi.fn(),
+    loading: false, error: null, refresh: vi.fn(), ...where,
   }),
 }));
 
-const Where: React.FC = () => <div data-testid="where">{useLocation().pathname}</div>;
+const Where: React.FC = () => {
+  const { pathname, search } = useLocation();
+  return <div data-testid="where">{pathname + search}</div>;
+};
 
 function renderAt(path: string, { minimal = false, openImport = vi.fn() } = {}) {
   render(
@@ -122,6 +127,38 @@ describe('Navbar', () => {
 
     fireEvent.keyDown(window, { key: '/' });
     expect(screen.getByTestId('where')).toHaveTextContent('/search');
+  });
+
+  // Review finding N2: Search's results open topics and guides, so it must keep the preparation.
+  describe('Search inside a Domain', () => {
+    const searchLink = () => screen.getByRole('link', { name: 'Search' }).getAttribute('href');
+    afterEach(() => { where = {}; });
+
+    it('keeps the open preparation, from the button and from "/"', async () => {
+      where = { context: { kind: 'domain', id: 2 }, selectedId: 7, prepState: 'ok' };
+      renderAt('/question-bank?prep=7');
+      expect(searchLink()).toBe('/search?prep=7');
+      fireEvent.keyDown(document.body, { key: '/' });
+      await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/search?prep=7'));
+    });
+
+    it('keeps the preparation the address names while it is being checked', async () => {
+      where = { context: { kind: 'domain', id: 2 }, selected: null, selectedId: null, active: null, prepState: 'resolving' };
+      renderAt('/question-bank?prep=7');
+      expect(searchLink()).toBe('/search?prep=7');
+      fireEvent.keyDown(document.body, { key: '/' });
+      await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/search?prep=7'));
+    });
+
+    it('adds none when the Domain alone is open, or for a standalone preparation', () => {
+      where = { context: { kind: 'domain', id: 2 }, selected: null, selectedId: null, prepState: 'none' };
+      renderAt('/learn');
+      expect(searchLink()).toBe('/search');
+      cleanup();
+      where = {};
+      renderAt('/learn');
+      expect(searchLink()).toBe('/search');
+    });
   });
 
   it('leaves "/" alone when shortcuts are off', async () => {

@@ -20,6 +20,7 @@ import type { SpacedDeck } from '../../types/spaced';
 import {
   Actions, BigFigure, Detail, Eyebrow, Good, Grid, Metric, MetricRow, Note, Panel, Row, Sub,
 } from '../ui/primitives';
+import { usePrepLink } from '../../context/usePrepLink';
 
 /**
  * The practice formats, each one a real session.
@@ -76,6 +77,7 @@ function usePreview(req: ExamCreateRequest | null) {
 }
 
 function useStart() {
+  const prepLink = usePrepLink();
   const navigate = useNavigate();
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -84,7 +86,7 @@ function useStart() {
     setError(null);
     try {
       const session = await startExam(req);
-      navigate(`/exam/${session.id}`);
+      navigate(prepLink(`/exam/${session.id}`));
     } catch (err) {
       // The engine's refusal names the reason; it is worth more than a generic line.
       setError(apiErrorMessage(err, 'Could not start this session.'));

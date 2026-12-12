@@ -327,7 +327,7 @@ test('13: a mock started from Domain Home is recorded under its preparation', as
   await page.getByRole('button', { name: `Mock exam, opens ${w.a.name}` }).click();
   await expect(page).toHaveURL(prepUrl('/exam-setup', w.a.id));
   await page.getByRole('button', { name: 'Start mock' }).click();
-  await expect(page).toHaveURL(/\/exam\/\d+$/);
+  await expect(page).toHaveURL(new RegExp(`/exam/\\d+\\?prep=${w.a.id}$`));
   const sessionId = Number(new URL(page.url()).pathname.split('/').pop());
   const session = await (await request.get(`/api/v1/exams/${sessionId}`)).json();
   expect(session.subject_id).toBe(w.a.id);

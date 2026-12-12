@@ -16,6 +16,7 @@ import { Subject } from '../types/subject';
 import { apiErrorMessage, loadFailed } from '../services/apiError';
 import { MockExamSetup } from '../components/exam/MockExamSetup';
 import { LoadingState } from '../components/common/States';
+import { usePrepLink } from '../context/usePrepLink';
 
 /**
  * Mock Exam, and the drill setup that deep links land on.
@@ -102,6 +103,7 @@ export const ExamSetupPage: React.FC = () => {
 };
 
 const DrillSetup: React.FC<{ subject: Subject }> = ({ subject }) => {
+  const prepLink = usePrepLink();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const domainParam = searchParams.get('domain');
@@ -155,7 +157,7 @@ const DrillSetup: React.FC<{ subject: Subject }> = ({ subject }) => {
         session_kind: 'drill' as SessionKind,
         subject_id: subject.id,
       });
-      navigate(`/exam/${session.id}`);
+      navigate(prepLink(`/exam/${session.id}`));
     } catch (err) {
       // The server refuses to widen a selection that matches nothing and says
       // which selection it was, so its message beats anything generic here.

@@ -339,6 +339,7 @@ const NextUsefulAction: React.FC<{
   resumable: Resumable | null;
 }> = ({ subject, unreviewed, resumable }) => {
   const navigate = useNavigate();
+  const prepLink = usePrepLink();
   const next = nextAction({ subject, unreviewed, resumable });
   const r = subject.readiness;
   const weak = r.blockers.find((b) => b.kind === 'weak_domain');
@@ -353,7 +354,7 @@ const NextUsefulAction: React.FC<{
       <WhyThis explanation={next} sx={{ mt: 1 }} />
       <Actions sx={{ mt: (t) => t.typography.pxToRem(16) }}>
         {next.cta && next.to && (
-          <Button variant="contained" onClick={() => navigate(next.to!)}>{next.cta}</Button>
+          <Button variant="contained" onClick={() => navigate(prepLink(next.to!))}>{next.cta}</Button>
         )}
         <Button variant="outlined" component={RouterLink} to={`/subjects/${subject.id}`}>Open preparation</Button>
       </Actions>
@@ -392,7 +393,7 @@ const InMotion: React.FC<{
         title={resumable.title}
         detail={`${remaining} ${remaining === 1 ? 'question' : 'questions'} remaining${when ? ` · started ${when}` : ''}`}
         middle={<Pill>In progress</Pill>}
-        action={<Button variant="outlined" component={RouterLink} to={`/exam/${resumable.session_id}`}>Continue</Button>}
+        action={<Button variant="outlined" component={RouterLink} to={prepLink(`/exam/${resumable.session_id}`)}>Continue</Button>}
       />,
     );
   }
@@ -1093,7 +1094,7 @@ export const HomePage: React.FC = () => {
                 <Detail sx={{ mt: '8px' }}>
                   Read from the work you did in this preparation: each item graded against the model, a
                   scenario's answer key or your own explanation.{' '}
-                  <Box component={RouterLink} to="/evidence" sx={{ color: 'primary.main' }}>See the evidence</Box>
+                  <Box component={RouterLink} to={prepLink('/evidence')} sx={{ color: 'primary.main' }}>See the evidence</Box>
                 </Detail>
               </Box>
             ) : (

@@ -8,6 +8,9 @@ import { AppBar, Toolbar, Typography, IconButton, Box, Tooltip, alpha } from '@m
 import { Moon, Search, Settings, Sun, Upload, User } from 'lucide-react';
 import { useThemeMode } from '../../context/ThemeContext';
 import { usePreparation } from '../../context/PreparationContext';
+import { parsePrepParam } from '../../context/resolvePreparation';
+import { usePrepLink } from '../../context/usePrepLink';
+import { withPrep } from '../../services/prepLinks';
 import { useImportLauncher } from '../../context/importLauncherContext';
 import { useShortcuts } from '../../hooks/useShortcuts';
 import { usePreferences } from '../../hooks/usePreferences';
@@ -47,7 +50,12 @@ export const Navbar: React.FC<NavbarProps> = ({ minimal = false }) => {
   const { shortcutsEnabled } = usePreferences();
   const location = useLocation();
   const navigate = useNavigate();
-  const { selected } = usePreparation();
+  const { selected, prepState } = usePreparation();
+  // Search opens topics and guides, so it keeps the open preparation -- and, until the address is
+  // checked, whichever one the address names.
+  const prepLink = usePrepLink();
+  const addressPrep = prepState === 'resolving' ? parsePrepParam(new URLSearchParams(location.search).get('prep')) : null;
+  const searchHref = addressPrep !== null ? withPrep('/search', addressPrep) : prepLink('/search');
   const { openImport } = useImportLauncher();
   // Not read on the focus screens, which draw no avatar.
   const profileName = useProfileName(!minimal);
@@ -61,7 +69,7 @@ export const Navbar: React.FC<NavbarProps> = ({ minimal = false }) => {
   // "/" opens search from anywhere outside the focus screens, which draw the
   // minimal header and so never bind it.
   useShortcuts(
-    [{ shortcut: GLOBAL_SHORTCUTS.search, run: () => navigate('/search') }],
+    [{ shortcut: GLOBAL_SHORTCUTS.search, run: () => navigate(searchHref) }],
     !minimal && location.pathname !== '/search',
   );
 
@@ -128,7 +136,7 @@ export const Navbar: React.FC<NavbarProps> = ({ minimal = false }) => {
               label="Search"
               icon={<Search size={16} />}
               tooltip={shortcutsEnabled ? 'Search everything (/)' : 'Search everything'}
-              to="/search"
+              to={searchHref}
             />
           )}
           {!minimal && <NotificationBell />}

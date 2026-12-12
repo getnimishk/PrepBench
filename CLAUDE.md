@@ -181,7 +181,10 @@ together, so a refresh, Back, a copied link or a new tab opens the same page for
 - Links from a preparation's pages go through `usePrepLink()` (adds `?prep` inside a Domain, nothing for a standalone
   preparation; a page about one named preparation passes its id). **A link into a roadmap, guide, scenario or lab page
   that drops it records the work under the Domain**, because those pages also work for the Domain and never ask: wrap
-  every one (`services/prepDestinations.test.ts`, `e2e/domain-prep-links.spec.ts`). `openPreparation(id, path)` is the one way to open a preparation; `selectContext` is called only by
+  every one, and the steps before it -- a sitting and its review page, the header's Search, Home's evidence link
+  (`services/prepDestinations.test.ts`, `e2e/domain-prep-links.spec.ts`, `e2e/domain-prep-flows.spec.ts`). Known gaps,
+  left for Phase 2: the preparation overview page's sidebar, Evidence and Workspace to each other, and a
+  notification's links ("Edit plan"). `openPreparation(id, path)` is the one way to open a preparation; `selectContext` is called only by
   the header picker and the focus-area list (`selectContextCallers.test.ts`).
 - The sidebar follows the active preparation; in a Domain with none open, a page one preparation has opens it, several
   ask, none disables it. While the address is checked it names no preparation.

@@ -60,9 +60,11 @@ import { CapabilityUnavailablePage } from '../components/common/CapabilityUnavai
 import { LoadingState } from '../components/common/States';
 import type { MockHistoryItem } from '../types/exam';
 import type { HomeSummary, Subject } from '../types/subject';
+import { usePrepLink } from '../context/usePrepLink';
 
 
 export const CertificationHubPage: React.FC = () => {
+  const prepLink = usePrepLink();
   const theme = useTheme();
   const {
     selected: ctxSelected,
@@ -524,7 +526,7 @@ export const CertificationHubPage: React.FC = () => {
                 <Button
                   variant="outlined"
                   component={RouterLink}
-                  to={`/exam-review/${history?.[0]?.session_id ?? ''}`}
+                  to={prepLink(`/exam-review/${history?.[0]?.session_id ?? ''}`)}
                   disabled={!history || history.length === 0}
                 >
                   Latest Mock Review

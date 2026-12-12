@@ -21,6 +21,7 @@ import {
   Actions, CheckRow, Detail, Eyebrow, Grid, Metric, MetricRow, Note, PageHead, Panel, PanelHead, Pill, Row, Section,
   Sub, type Tone,
 } from '../ui/primitives';
+import { usePrepLink } from '../../context/usePrepLink';
 
 /**
  * Exam Setup: the full paper, set up the way the real exam is.
@@ -98,6 +99,7 @@ export const MockExamSetup: React.FC<{ subject: Subject }> = ({ subject }) => {
 };
 
 const CertificationSetup: React.FC<{ subject: Subject }> = ({ subject }) => {
+  const prepLink = usePrepLink();
   const navigate = useNavigate();
   const total = subject.exam_question_count ?? 0;
   const passMark = subject.pass_mark ?? 0;
@@ -154,7 +156,7 @@ const CertificationSetup: React.FC<{ subject: Subject }> = ({ subject }) => {
     try {
       if (openMock) await discardExam(openMock.session_id);
       const session = await startExam(request);
-      navigate(`/exam/${session.id}`);
+      navigate(prepLink(`/exam/${session.id}`));
     } catch (err) {
       setStartError(apiErrorMessage(err, 'Could not start the mock.'));
       setStarting(false);
@@ -257,7 +259,7 @@ const CertificationSetup: React.FC<{ subject: Subject }> = ({ subject }) => {
             </Box>
             <Actions>
               <Button variant="outlined" onClick={() => setConfirm('discard')}>Discard</Button>
-              <Button variant="contained" color="ink" onClick={() => navigate(`/exam/${openMock.session_id}`)}>
+              <Button variant="contained" color="ink" onClick={() => navigate(prepLink(`/exam/${openMock.session_id}`))}>
                 Resume mock
               </Button>
             </Actions>
@@ -442,7 +444,7 @@ const CertificationSetup: React.FC<{ subject: Subject }> = ({ subject }) => {
                       </TableCell>
                       <TableCell align="right">{minutes(m.time_spent_seconds)}</TableCell>
                       <TableCell align="right">
-                        <Button component={RouterLink} to={`/exam-review/${m.session_id}`} variant="outlined" size="small">
+                        <Button component={RouterLink} to={prepLink(`/exam-review/${m.session_id}`)} variant="outlined" size="small">
                           Open
                         </Button>
                       </TableCell>

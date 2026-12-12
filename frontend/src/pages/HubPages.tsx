@@ -237,7 +237,7 @@ const RecommendedPractice: React.FC<{
         </Sub>
         <WhyThis explanation={explainResumable(resumable)} sx={{ mt: 1 }} />
         <Actions sx={{ mt: '15px' }}>
-          <Button variant="contained" component={RouterLink} to={`/exam/${resumable.session_id}`}>Continue</Button>
+          <Button variant="contained" component={RouterLink} to={prepLink(`/exam/${resumable.session_id}`)}>Continue</Button>
         </Actions>
       </>
     );

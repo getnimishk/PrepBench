@@ -21,6 +21,7 @@ import { LoadingState } from '../components/common/States';
 import {
   BigFigure, Detail, Eyebrow, Grid, Note, PageHead, Panel, PanelHead, Pill, Row, Section, Sub,
 } from '../components/ui/primitives';
+import { usePrepLink } from '../context/usePrepLink';
 
 /**
  * What to understand from what you got wrong.
@@ -56,6 +57,7 @@ import {
 const HISTORY_PREVIEW = 8;
 
 export const ReviewPage: React.FC = () => {
+  const prepLink = usePrepLink();
   const navigate = useNavigate();
   // The picked preparation's mistakes, schedule and sessions. Unscoped, a learner
   // switched to one with nothing due saw "nothing due" on Home and then another
@@ -297,7 +299,7 @@ export const ReviewPage: React.FC = () => {
                 item.detail,
               ].filter(Boolean).join(' · ')}
               action={(
-                <Button variant="outlined" onClick={() => navigate(item.href)} aria-label={`${item.title} — ${item.detail}`}>
+                <Button variant="outlined" onClick={() => navigate(prepLink(item.href))} aria-label={`${item.title} — ${item.detail}`}>
                   Open
                 </Button>
               )}

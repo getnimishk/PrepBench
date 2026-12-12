@@ -1,0 +1,185 @@
+// PrepBench - Copyright (c) 2026 Nimish Kanungo
+// Licensed under the PolyForm Noncommercial License 1.0.0 (see LICENSE).
+// Commercial use requires a separate licence from the copyright holder.
+
+import { type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test } from './fixtures';
+import { createCertification, createDomain, createQuestion, createSkillWithPack, openIn, pickContext, tag } from './helpers';
+
+/**
+ * Review finding N2 (Domain navigation, Phase 1): three ways a preparation inside a Domain was lost
+ * one step before the links of `domain-prep-links.spec.ts` -- through a mock or drill and its
+ * review page, through the header's Search, and through Home's "See the evidence". The next page
+ * opened was then the Domain's, and work done there was recorded under it.
+ *
+ * Each flow runs twice: for a preparation in a Domain, whose address must keep `?prep=<id>` all
+ * the way, and for a standalone one, whose addresses must stay as they always were.
+ */
+
+type Prep = { id: number; name: string };
+type Where = { prep: Prep; domain: Prep | null };
+
+/** The address is `path`, naming the preparation inside a Domain and nothing standalone. Soft, so a
+ *  lost preparation also shows where the flow then leads. */
+const at = (page: Page, path: string | RegExp, w: Where) => expect.soft(page).toHaveURL((url) => {
+  const here = typeof path === 'string' ? url.pathname === path : path.test(url.pathname);
+  return here && url.searchParams.get('prep') === (w.domain ? String(w.prep.id) : null);
+});
+
+/** Opens `path` in the preparation, as `openIn` does. */
+async function start(page: Page, w: Where, path: string) {
+  await page.goto('/');
+  await openIn(page, (w.domain ?? w.prep).name, w.domain ? `${path}${path.includes('?') ? '&' : '?'}prep=${w.prep.id}` : path);
+}
+
+/** A roadmap with one topic, started by the preparation, and by its Domain when it has one. */
+async function startedRoadmap(request: APIRequestContext, w: Where, title: string) {
+  const roadmap = await (await request.post('/api/v1/roadmaps', { data: { title: `Flows ${title}`, subject_id: w.prep.id } })).json();
+  const phase = await (await request.post(`/api/v1/roadmaps/${roadmap.id}/phases`, { data: { name: 'Basics' } })).json();
+  const topic = await (await request.post(`/api/v1/roadmaps/${roadmap.id}/topics`, {
+    data: { phase_id: phase.id, title, success_criteria: 'Explain it.' },
+  })).json();
+  if (w.domain) {
+    const params = { learning_domain_id: w.domain.id };
+    expect((await request.post(`/api/v1/roadmaps/${roadmap.id}/associations`, { params })).status()).toBe(201);
+    expect((await request.post(`/api/v1/roadmaps/${roadmap.id}/enrolments`, { params })).status()).toBe(200);
+  }
+  return { rid: roadmap.id as number, tid: topic.id as number };
+}
+
+/** Answers every question of the sitting on screen and submits it; ends on its review page. */
+async function sitAndSubmit(page: Page, questions: number, kind: 'mock' | 'drill') {
+  for (let i = 1; i <= questions; i += 1) {
+    await expect(page.getByText(new RegExp(`Question ${i} of ${questions}`))).toBeVisible();
+    await page.getByRole('radio', { name: i === 1 ? 'Wrong' : 'Right' }).check();
+    if (kind === 'drill') await page.getByRole('button', { name: 'Check answer' }).click();
+    await page.getByRole('button', { name: i < questions ? 'Next' : 'Finish', exact: true }).click();
+  }
+  await page.getByRole('button', { name: 'Yes, submit' }).click();
+  await expect(page.getByText(`${questions - 1} of ${questions} correct`)).toBeVisible();
+}
+
+const sidebar = (page: Page, name: string) => page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name, exact: true });
+
+for (const inside of [true, false]) {
+  const where = inside ? 'in a Domain' : 'standalone';
+
+  async function certification(request: APIRequestContext): Promise<Where> {
+    const prep = await createCertification(request, 'Flow Cert');
+    for (let i = 0; i < 3; i += 1) await createQuestion(request, prep, `Flow question ${i} ${tag()}`);
+    return { prep, domain: inside ? await createDomain(request, 'Flow Domain', [prep.id], 'adf') : null };
+  }
+
+  test(`${where}: a mock's review page and the sidebar from it stay with its preparation`, async ({ page, request }) => {
+    test.setTimeout(120_000);
+    const w = await certification(request);
+    const { rid } = await startedRoadmap(request, w, 'Scrum events');
+    await start(page, w, '/exam-setup');
+    await page.getByRole('button', { name: 'Start mock' }).click();
+    await at(page, /^\/exam\/\d+$/, w);
+    await sitAndSubmit(page, 3, 'mock');
+    await at(page, /^\/exam-review\/\d+$/, w);
+    const review = page.url();
+
+    // The review page is the preparation's again after a reload.
+    await page.reload();
+    await expect(page.getByText('2 of 3 correct')).toBeVisible();
+    await at(page, /^\/exam-review\/\d+$/, w);
+
+    await sidebar(page, 'Roadmaps').click();
+    await at(page, '/roadmaps', w);
+    await page.goto(review);
+    await sidebar(page, 'Study Library').click();
+    await at(page, '/learn', w);
+    await expect.soft(page.getByRole('main').getByText(w.prep.name, { exact: false }).first()).toBeVisible();
+
+    // What is done next is the preparation's: a topic moved to "In progress" from here.
+    await page.goto(review);
+    await sidebar(page, 'Roadmaps').click();
+    await page.getByRole('link', { name: 'Flows Scrum events', exact: true }).first().click();
+    await page.getByRole('link', { name: 'Scrum events', exact: true }).first().click();
+    await expect(page.getByRole('heading', { name: 'Scrum events', level: 1 })).toBeVisible();
+    await page.getByRole('button', { name: 'In progress', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'In progress', exact: true })).toBeDisabled();
+    const status = async (params: Record<string, number>) => {
+      const detail = await (await request.get(`/api/v1/roadmaps/${rid}`, { params })).json();
+      return detail.phases[0].topics[0].status as string;
+    };
+    const owners = async () => ({ preparation: await status({ subject_id: w.prep.id }), domain: w.domain ? await status({ learning_domain_id: w.domain.id }) : null });
+    await expect.poll(owners).toEqual({ preparation: 'in_progress', domain: w.domain ? 'not_started' : null });
+  });
+
+  test(`${where}: a drill keeps its preparation, and so does reopening a mock from the setup page`, async ({ page, request }) => {
+    test.setTimeout(120_000);
+    const w = await certification(request);
+    await start(page, w, '/practice?tab=custom');
+    await page.getByRole('button', { name: 'Start set' }).click();
+    await at(page, /^\/exam\/\d+$/, w);
+    await sitAndSubmit(page, 3, 'drill');
+    await at(page, /^\/exam-review\/\d+$/, w);
+    await sidebar(page, 'Study Library').click();
+    await at(page, '/learn', w);
+
+    // An open mock is resumed, and a finished one reopened, as the same preparation's.
+    const made = await request.post('/api/v1/exams', { data: { subject_id: w.prep.id, session_kind: 'mock', exam_mode: 'timed', total_questions: 3, time_allowed_minutes: 30 } });
+    expect(made.status(), await made.text()).toBeLessThan(300);
+    await start(page, w, '/exam-setup');
+    await page.getByRole('button', { name: /^Resume/ }).click();
+    await at(page, /^\/exam\/\d+$/, w);
+    await sitAndSubmit(page, 3, 'mock');
+    await start(page, w, '/exam-setup');
+    await page.getByRole('table', { name: 'Previous mocks' }).getByRole('link').first().click();
+    await at(page, /^\/exam-review\/\d+$/, w);
+  });
+
+  test(`${where}: Search, and the topic and guide it finds, stay with the preparation`, async ({ page, request }) => {
+    const prep = await createSkillWithPack(request, 'Flow Skill', 'adf');
+    const w: Where = { prep, domain: inside ? await createDomain(request, 'Flow Search', [prep.id], 'adf') : null };
+    const token = `flow${tag()}`;
+    const { rid, tid } = await startedRoadmap(request, w, `Topic on ${token}`);
+    const section = await request.post(`/api/v1/roadmaps/${rid}/topics/${tid}/guide/sections`, { data: { title: 'Why it matters', body: `About ${token}.` } });
+    expect(section.status(), await section.text()).toBe(201);
+
+    await start(page, w, '/');
+    await page.getByRole('banner').getByRole('link', { name: 'Search', exact: true }).click();
+    await at(page, '/search', w);
+    await page.getByRole('searchbox', { name: 'Search' }).fill(token);
+    await page.getByRole('link', { name: `Open topic Topic on ${token}` }).click();
+    await at(page, `/roadmaps/${rid}/topics/${tid}`, w);
+    await page.goBack();
+    await page.getByRole('link', { name: `Open the study guide for Topic on ${token}` }).click();
+    await at(page, `/roadmaps/${rid}/topics/${tid}/guide`, w);
+
+    // The "/" shortcut is the same way in -- from the guide, not from Search, where it is off.
+    await expect(page.getByRole('heading', { name: `Topic on ${token}`, level: 1 })).toBeVisible();
+    await page.keyboard.press('/');
+    await at(page, '/search', w);
+  });
+
+  test(`${where}: "See the evidence" opens the preparation's own evidence`, async ({ page, request }) => {
+    const prep = await createSkillWithPack(request, 'Flow Evidence', 'adf');
+    const w: Where = { prep, domain: inside ? await createDomain(request, 'Flow Proof', [prep.id], 'adf') : null };
+    const uid = `ab:${prep.id}:watermark:r1:predict`;
+    expect((await request.post('/api/v1/learning/attempts', { data: {
+      attempt_uid: uid, challenge_id: 'adf.lab.watermark.predict', concept_id: 'adf.lab.watermark',
+      scenario_fingerprint: 'adf-lab=watermark;run=1;model=semiconductor-v1', mode: 'guided', hint_count: 0, subject_id: prep.id,
+    } })).status()).toBe(201);
+    for (const data of [{ prediction: 'missing' }, { manipulation: { retries: { from: 0, to: 1 } }, observed: { source: 'simulation' }, completed: true, correct: true }]) {
+      expect((await request.patch(`/api/v1/learning/attempts/${encodeURIComponent(uid)}`, { params: { subject_id: prep.id }, data })).status()).toBe(200);
+    }
+
+    await start(page, w, '/');
+    await page.getByRole('link', { name: 'See the evidence' }).click();
+    await at(page, '/evidence', w);
+    await expect(page.getByRole('region', { name: prep.name }).getByRole('heading', { level: 3, name: 'Watermark & Transient Failure · Predict · run 1' })).toBeVisible();
+  });
+}
+
+test('with only the Domain chosen, Search stays the Domain\'s and adds no preparation', async ({ page, request }) => {
+  const prep = await createSkillWithPack(request, 'Flow Member', 'adf');
+  const domain = await createDomain(request, 'Flow Plain', [prep.id], 'adf');
+  await page.goto('/');
+  await pickContext(page, domain.name);
+  await page.getByRole('banner').getByRole('link', { name: 'Search', exact: true }).click();
+  await expect(page).toHaveURL(/\/search$/);
+});

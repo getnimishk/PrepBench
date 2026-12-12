@@ -26,6 +26,7 @@ import {
 import { LoadingState, SaveStatus } from '../components/common/States';
 import { Detail, PageHead, Panel } from '../components/ui/primitives';
 import { isAnswered, isStructured } from '../services/questionFormats';
+import { usePrepLink } from '../context/usePrepLink';
 
 /** Has the learner given an answer the server will grade? For ordering and matching, a complete one. */
 const hasAnswer = (q: Question, ids: number[]): boolean => (isStructured(q) ? isAnswered(q, ids) : ids.length > 0);
@@ -43,6 +44,7 @@ interface SendResult {
 }
 
 export const ExamRunnerPage: React.FC = () => {
+  const prepLink = usePrepLink();
   const { sessionId } = useParams<{ sessionId: string }>();
   const navigate = useNavigate();
 
@@ -499,7 +501,7 @@ export const ExamRunnerPage: React.FC = () => {
       }
       await finishExam(sid);
       setConfirmFinish(false);
-      navigate(`/exam-review/${sid}`);
+      navigate(prepLink(`/exam-review/${sid}`));
     } catch (err) {
       console.error(err);
       setSaveError('Failed to submit exam. Please try again.');
@@ -605,7 +607,7 @@ export const ExamRunnerPage: React.FC = () => {
           title="This paper has been submitted"
           sub="A submitted paper cannot be changed. Its score and every answer are in its review."
           actions={(
-            <Button component={RouterLink} to={`/exam-review/${sid}`} variant="contained" color="ink">
+            <Button component={RouterLink} to={prepLink(`/exam-review/${sid}`)} variant="contained" color="ink">
               See the results
             </Button>
           )}
@@ -798,7 +800,7 @@ export const ExamRunnerPage: React.FC = () => {
       </Dialog>
 
       {/* Time Up Dialog */}
-      <Dialog open={timeUpDialog} onClose={() => navigate(`/exam-review/${sid}`)} maxWidth="xs" fullWidth>
+      <Dialog open={timeUpDialog} onClose={() => navigate(prepLink(`/exam-review/${sid}`))} maxWidth="xs" fullWidth>
         <DialogTitle>Time is up</DialogTitle>
         <DialogContent>
           <Typography>
@@ -809,7 +811,7 @@ export const ExamRunnerPage: React.FC = () => {
           )}
         </DialogContent>
         <DialogActions>
-          <Button variant="contained" color="ink" onClick={() => navigate(`/exam-review/${sid}`)}>
+          <Button variant="contained" color="ink" onClick={() => navigate(prepLink(`/exam-review/${sid}`))}>
             See the results
           </Button>
         </DialogActions>
