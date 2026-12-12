@@ -23,8 +23,9 @@ import { usePrepLink } from '../context/usePrepLink';
  */
 export const NotificationsPage: React.FC = () => {
   const prepLink = usePrepLink();
-  // A mock's review opens as the preparation that sat it, whichever is open. The others ask which
-  // preparation, except "Edit plan": a known gap, left for Phase 2 by the learner.
+  // A mock's review opens as the preparation that sat it, when that one is in the header's Domain:
+  // for one elsewhere the review still shows, and the pages after it are the header's, as it says.
+  // The others ask which preparation, except "Edit plan", left for Phase 2 by the learner.
   const hrefOf = (n: AppNotification) =>
     (n.action_path.startsWith('/exam-review/') ? prepLink(n.action_path, n.subject_id) : n.action_path);
   const [items, setItems] = useState<AppNotification[] | null>(null);

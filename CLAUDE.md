@@ -180,9 +180,10 @@ together, so a refresh, Back, a copied link or a new tab opens the same page for
   where nothing was ever chosen, or whose choice no longer exists, takes its header from an address.
 - Links from a preparation's pages go through `usePrepLink()` (adds `?prep` inside a Domain, nothing for a standalone
   preparation; a page about one named preparation passes its id). **Every link to a page that opens without
-  asking must use it** (the learner's rule, 2026-12-12): a `domain` page also works for the Domain, and a `global` page
-  (Settings, System Design, Recordings...) writes nothing of the preparation's but shows the sidebar, so without `?prep`
-  the next page is the Domain's and the work is recorded under it. `services/prepDestinations.test.ts` checks this from
+  asking must use it** (the learner's rule, 2026-12-12), except "Home" links to `/` and the Domain's own pages: a
+  `domain` page also works for the Domain, and a `global` page's writes (Settings, System Design, Recordings, a sitting)
+  don't depend on the open preparation, but it shows the sidebar, so without `?prep` the next page is the Domain's and the
+  work is recorded under it. A link from a page about something else names it, or `null` for a Domain's own. `services/prepDestinations.test.ts` checks this from
   the route table; `e2e/domain-prep-links.spec.ts` and `e2e/domain-prep-flows.spec.ts` check whose record the work
   becomes. Plain only where the open preparation is no longer the one to name (just created or deleted one). Left for
   Phase 2 by the learner: the preparation overview page, Evidence and Workspace to each other, and a notification's

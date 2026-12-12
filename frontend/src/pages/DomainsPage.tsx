@@ -21,6 +21,7 @@ import { ErrorState, LoadingState } from '../components/common/States';
 import { Actions, Detail, Grid, Note, PageHead, Panel, PanelHead, Pill, Row, Section } from '../components/ui/primitives';
 import type { LearningDomain, LearningDomainDeletePreview, Subject, SubjectContentPack } from '../types/subject';
 import type { ContentPackSummary } from '../types/contentPack';
+import { usePrepLink } from '../context/usePrepLink';
 
 /**
  * Domains (Domains spec v1.0 §6.1; decisions 9 and 10).
@@ -264,6 +265,7 @@ const DomainPanel: React.FC<{
 
       <PackVersionDialog
         change={change}
+        preparationId={null}
         busy={change !== null && busy === `pack-${change.packId}`}
         onCancel={() => setChange(null)}
         onConfirm={() => void confirmUpgrade()}
@@ -275,6 +277,7 @@ const DomainPanel: React.FC<{
 // ---- the page ------------------------------------------------------------------
 
 export const DomainsPage: React.FC = () => {
+  const prepLink = usePrepLink();
   const { refresh } = usePreparation();
   const [domains, setDomains] = useState<LearningDomain[] | null>(null);
   const [subjects, setSubjects] = useState<Subject[]>([]);
@@ -412,7 +415,7 @@ export const DomainsPage: React.FC = () => {
         eyebrow="Preparation portfolio"
         title="Domains"
         sub="A Domain is a broad subject you work in, such as Azure or Data Engineering. Its preparations are your objectives inside it. A preparation sits in one Domain or stands alone, and only you put it there: nothing is grouped by name."
-        actions={<Button variant="outlined" component={RouterLink} to="/preparations">My Preparations</Button>}
+        actions={<Button variant="outlined" component={RouterLink} to={prepLink('/preparations')}>My Preparations</Button>}
       />
 
       {message && (

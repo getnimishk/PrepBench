@@ -28,7 +28,7 @@ const renderPage = () => render(<MemoryRouter initialEntries={['/notifications']
 beforeEach(() => { mockNotifications.mockReset(); });
 
 describe('NotificationsPage: "Review the mock" (Domain navigation, Phase 1)', () => {
-  it('opens the review in the preparation that sat it, whichever one is open', async () => {
+  it('in its Domain, opens the review as the preparation that sat it, whichever of them is open', async () => {
     mockNotifications.mockResolvedValue([notification({})]);
     for (const selectedId of [null, 7]) {
       mockPrep = { selectedId, context: { kind: 'domain', id: 2 } };

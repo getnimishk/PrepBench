@@ -24,7 +24,9 @@ vi.mock('../services/api', () => Object.fromEntries(
 ));
 
 const refresh = vi.fn();
-vi.mock('../context/PreparationContext', () => ({ usePreparation: () => ({ refresh }) }));
+/** What is open in the header's Domain when the learner comes here. */
+let mockHeader: Record<string, unknown> = {};
+vi.mock('../context/PreparationContext', () => ({ usePreparation: () => ({ refresh, ...mockHeader }) }));
 
 const subject = (id: number, name: string, kind: 'skill' | 'certification', learning_domain_id: number | null = null) => ({
   id, name, slug: name.toLowerCase(), kind, is_archived: false, display_order: id, has_exam_profile: false,
@@ -124,6 +126,25 @@ describe('DomainsPage (Domains spec §6.1)', () => {
     expect(api.upgradeDomainContentPack).not.toHaveBeenCalled();
     await user.click(within(dialog).getByRole('button', { name: /Update/ }));
     await waitFor(() => expect(api.upgradeDomainContentPack).toHaveBeenCalledWith(1, 'adf', 3));
+  });
+
+  // Review, Phase 1: this screen is about the Domains, so a preparation that happens to be open must
+  // not lend its name to a Domain's preview -- at the version it reads itself, that is no preview.
+  it("with a preparation open, a Domain's previews stay the Domain's, and My Preparations keeps it", async () => {
+    mockHeader = { selectedId: 6, context: { kind: 'domain', id: 1 } };
+    try {
+      api.getPackFollowers.mockResolvedValue({ learning_domain_id: 1, pack_id: 'adf', domain_version: 2, following: [], overriding: [] });
+      const user = userEvent.setup();
+      renderPage();
+      expect(await screen.findByRole('link', { name: 'My Preparations' })).toHaveAttribute('href', '/preparations?prep=6');
+      const azure = await screen.findByRole('region', { name: 'Azure' });
+      expect(await within(azure).findByRole('link', { name: 'Preview version 3' })).toHaveAttribute('href', '/learn/guides/adf?preview=3');
+      await user.click(within(azure).getByRole('button', { name: 'Update to version 3' }));
+      expect(within(await screen.findByRole('dialog')).getByRole('link', { name: 'Preview version 3 first' }))
+        .toHaveAttribute('href', '/learn/guides/adf?preview=3');
+    } finally {
+      mockHeader = {};
+    }
   });
 
   it('says before a delete whether the Domain is kept as a tombstone, and deletes on confirm', async () => {

@@ -11,8 +11,9 @@ import { routeFor } from './routeContext';
  *
  * - A `domain` page also works for the Domain, so without `?prep` it opens as the Domain's and the
  *   work done there is recorded under the Domain.
- * - A `global` page's own writes have no owner, but it shows the sidebar, whose next page follows
- *   the address: without `?prep` that is the Domain's too.
+ * - A `global` page's writes don't depend on the open preparation (a sitting writes to its own), but
+ *   it shows the sidebar, or leads to a page that does, and the next page follows the address:
+ *   without `?prep` that is the Domain's too.
  * - A `preparation` or `unowned` page asks "Which preparation?", so a link there records nothing
  *   wrongly. Those are not checked here, and are left for Phase 2.
  *
@@ -27,7 +28,6 @@ const EXEMPT: Record<string, string> = {
   '../App.tsx': 'the routes themselves',
   '../components/home/DomainHome.tsx': "the Domain's own Home: no preparation is open, and its work is the Domain's",
   '../pages/DomainSayItPage.tsx': "the Domain's own answers, and the Domain's own scenarios",
-  '../pages/DomainsPage.tsx': "the Domains themselves, and read-only previews of the guides they pin",
   '../pages/SubjectPage.tsx': 'the preparation overview page: left for Phase 2 by the learner',
 };
 
@@ -40,11 +40,12 @@ const KNOWN_GAPS = [
 /** Plain on purpose: the open preparation is not the one to name any more. */
 const PLAIN = [
   "../pages/PreparationNewPage.tsx: '/preparations'", // after creating one, which becomes the header
+  '../pages/DomainsPage.tsx: guidePreviewPath(cp.pack_id', // a preview of the Domain's own pin
 ];
 /** Every link to the preparation overview page is part of the first gap. */
 const OVERVIEW = /^\/subjects\//;
 
-const LINK = /(?:\bto=(?:\{|(?="))|\bnavigate\()([^\n]*)/g;
+const LINK = /(?:\b(?:to|href)=(?:\{|(?="))|\bnavigate\()([^\n]*)/g;
 const BUILT = /^\s*(?:(?:withPreview|guideChapterPath|guidePreviewPath|scenarioPath)\(|[`$\w{?!.]*\.basePath\b)/;
 
 /** The address a link's target spells out, its `${…}` parts as ids; null when it isn't spelled out. */
@@ -87,7 +88,7 @@ describe("links to pages that open without asking keep the open preparation", ()
     for (const link of [
       '<Button to="/learn">', '<Button to={`/roadmaps/${id}`}>', 'onClick={() => navigate(`/roadmaps/${id}/topics/${t}`)}',
       '<Link to={lab.basePath}>', '<Link to={`${lab.basePath}/${e.slug}`}>', '<Link to={guideChapterPath(p, c)}>',
-      '<Button to="/settings/ai">', "navigate('/system-design')", '<Link to={`/exam-review/${id}`}>', '<Link to="/recordings">',
+      '<Button to="/settings/ai">', '<Box component="a" href="/settings/ai">', "navigate('/system-design')", '<Link to={`/exam-review/${id}`}>', '<Link to="/recordings">',
     ]) expect(unkept(link), link).toHaveLength(1);
     for (const link of ["<Link to={prepLink('/learn')}>", '<Link to="/">', '<Link to="/practice">', '<Link to="/question-bank?x=1">', '<Link to={`/subjects/${id}`}>']) {
       expect(unkept(link), link).toHaveLength(0);

@@ -39,8 +39,9 @@ export interface PackChange {
  */
 export const PackVersionDialog: React.FC<{
   change: PackChange | null;
-  /** The preparation whose pin changes, so the preview opens as it; none for a Domain's own pin. */
-  preparationId?: number;
+  /** The preparation whose pin changes, so the preview opens as it; null for a Domain's own pin,
+   *  whose preview must not borrow whichever preparation is open. */
+  preparationId: number | null;
   busy?: boolean;
   onCancel: () => void;
   onConfirm: () => void;

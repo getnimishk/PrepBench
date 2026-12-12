@@ -3,9 +3,11 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import React from 'react';
+import { Link as RouterLink } from 'react-router-dom';
 import { Box, Button, Typography } from '@mui/material';
 import { DesignReviewAnalytics } from '../../types/designReview';
 import { Bar, Detail, Eyebrow, Panel, PanelHead, Pill, Section } from '../ui/primitives';
+import { usePrepLink } from '../../context/usePrepLink';
 
 interface AxisPerformancePanelProps {
   analytics: DesignReviewAnalytics;
@@ -26,6 +28,7 @@ export const AxisPerformancePanel: React.FC<AxisPerformancePanelProps> = ({
   analytics,
   onPractiseAxis,
 }) => {
+  const prepLink = usePrepLink();
   const { weakest_axis: weakest, by_axis: byAxis, graded_attempts: graded } = analytics;
 
   // Nothing graded is not the same as scoring zero, so this says what is
@@ -43,7 +46,7 @@ export const AxisPerformancePanel: React.FC<AxisPerformancePanelProps> = ({
           <Detail sx={{ mt: '4px' }}>
             Your answers are saved. None have been graded yet, so there is
             nothing to report on which factors you tend to miss.{' '}
-            <Box component="a" href="/settings/ai" sx={{ color: 'primary.main' }}>
+            <Box component={RouterLink} to={prepLink('/settings/ai')} sx={{ color: 'primary.main' }}>
               Set up grading
             </Box>
             .

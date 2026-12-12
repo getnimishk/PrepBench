@@ -4,10 +4,11 @@
 
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render as mount, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AxisPerformancePanel } from './AxisPerformancePanel';
 import { DesignReviewAnalytics } from '../../types/designReview';
+import { MemoryRouter } from 'react-router-dom';
 
 const GRADED: DesignReviewAnalytics = {
   total_attempts: 6,
@@ -20,6 +21,8 @@ const GRADED: DesignReviewAnalytics = {
   ],
   weakest_axis: { axis_label: 'Cost', attempts: 3, named: 0, partial: 1, missed: 2, named_rate: 0 },
 };
+
+const render = (ui: React.ReactElement) => mount(ui, { wrapper: MemoryRouter });
 
 describe('AxisPerformancePanel', () => {
   it('names the weakest axis in a sentence, not a percentage', () => {
@@ -53,6 +56,7 @@ describe('AxisPerformancePanel', () => {
       />
     );
     expect(screen.getByText(/none have been graded yet/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Set up grading' })).toHaveAttribute('href', '/settings/ai');
     expect(screen.queryByText('0%')).not.toBeInTheDocument();
     expect(screen.queryByText(/you miss/i)).not.toBeInTheDocument();
   });
