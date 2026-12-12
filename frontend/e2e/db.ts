@@ -13,7 +13,7 @@ import { E2E_DATA_DIR, E2E_DB_NAME } from './paths';
  * text": what a page says and what the API returns are both the app's word for
  * it, and a row in the table is not.
  *
- * Only ever this worker's own throwaway e2e_exam_simulator_w<n>.db, which
+ * Only ever this worker's own throwaway e2e_exam_simulator_w<n>-<m>.db, which
  * fixtures.ts copies from the run's template and points the worker's backend at
  * -- never the learner's own database -- and opened read-only, so a test can
  * look but cannot write behind the backend's back.

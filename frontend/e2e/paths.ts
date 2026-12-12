@@ -22,8 +22,8 @@ export const E2E_DATA_DIR = path.join(backendDir, 'data');
 /** Everything a run may create in E2E_DATA_DIR, and so everything it clears. */
 export const E2E_FILE = /^e2e_(exam_simulator|recordings|secrets)/;
 
-/** A worker's database: e2e_exam_simulator_w<workerIndex>.db. */
-export const E2E_DB_NAME = /^e2e_exam_simulator_w\d+\.db$/;
+/** A worker's database: e2e_exam_simulator_w<workerIndex>-<n>.db, the n-th it has started on. */
+export const E2E_DB_NAME = /^e2e_exam_simulator_w\d+-\d+\.db$/;
 export const e2eDbPath = (workerId: string) => path.join(E2E_DATA_DIR, `e2e_exam_simulator_${workerId}.db`);
 
 /** Built once a run by global-setup.ts; every worker's database starts as a copy. */

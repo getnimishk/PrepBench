@@ -6,6 +6,9 @@ import { type APIRequestContext, type Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { createDomain, createSkillWithPack, escapeRegExp, openIn, pickContext, tag, trackApi, waitForApiIdle } from './helpers';
 
+// Every test here makes a world of its own.
+test.use({ freshDatabase: 'test' });
+
 /**
  * Review finding C1 (Domain navigation, Phase 1): inside a Domain, a link from a preparation's
  * pages into a roadmap, topic, guide, scenario or lab must keep the preparation in the address
@@ -145,6 +148,8 @@ test('a lab run started from the preparation\'s Home is the preparation\'s', asy
   await openA(page, w);
   await page.getByRole('link', { name: 'Open Behaviour Lab' }).first().click();
   await keeps(page, '/lab/adf', w.a.id);
+  // The rows move up when the progress line above them goes: a click in that instant hits nothing.
+  await expect(page.getByRole('list', { name: 'Experiments' }).getByText('Not started').first()).toBeVisible();
   await page.getByRole('link', { name: 'Open Watermark & Transient Failure' }).click();
   await keeps(page, '/lab/adf/watermark', w.a.id);
   await page.getByRole('button', { name: 'Continue to Predict' }).click();

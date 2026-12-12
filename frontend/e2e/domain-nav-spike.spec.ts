@@ -7,6 +7,9 @@ import { type APIRequestContext, type Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { type CreatedPreparation, createCertification, createDomain, createQuestion, escapeRegExp, openIn, pickContext, tag, trackApi, waitForApiIdle } from './helpers';
 
+// Every test here makes a world of its own.
+test.use({ freshDatabase: 'test' });
+
 /**
  * Domain navigation (docs/superpowers/specs/2026-12-11-domain-navigation-and-home-design.md):
  * the header is where the learner works, the address is the page and `?prep=<id>`, and the two

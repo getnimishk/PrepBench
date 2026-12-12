@@ -2,6 +2,7 @@
 // Licensed under the PolyForm Noncommercial License 1.0.0 (see LICENSE).
 // Commercial use requires a separate licence from the copyright holder.
 
+import { type Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 
 /**
@@ -12,6 +13,17 @@ import { expect, test } from './fixtures';
  * The engine-present flow is covered by the backend engine suite and by the
  * component tests; it's checked by hand on the disposable second server.
  */
+
+/**
+ * Whether this learner can still commit a prediction here (it is write-once), asked once the page
+ * knows: a station reads its attempt before it draws either button, and a check made before that
+ * found neither, skipped the prediction and every assertion that goes with it.
+ */
+async function mayCommit(page: Page): Promise<boolean> {
+  const commit = page.getByRole('button', { name: 'Commit prediction' });
+  await expect(commit.or(page.getByRole('button', { name: 'Prediction committed' }))).toBeVisible();
+  return commit.isVisible();
+}
 
 test('without the engine, Station C says so and shows no result, and the rest still works', async ({ page, request }) => {
   const status = await (await request.get('/api/v1/lab/lakehouse/engine')).json();
@@ -65,7 +77,7 @@ test('Station F: tier the jobs, run the plan, see the count plan fail, and go to
   const table = page.getByRole('table', { name: 'Jobs to tier' });
   await expect(table).toBeVisible();
   // Write-once: a run in this worker's database may have committed it already.
-  if (await page.getByRole('button', { name: 'Commit prediction' }).count() > 0) {
+  if (await mayCommit(page)) {
     for (const row of await table.locator('tbody tr').all()) {
       await row.getByRole('group').getByRole('button', { name: '2', exact: true }).click();
     }
@@ -104,7 +116,7 @@ test('Station A: predict the lost rows, run the pipeline, and hand the batch to 
   await expect(page.getByRole('heading', { level: 2, name: /Station A/ })).toBeVisible();
 
   // Write-once: a run in this worker's database may have committed it already.
-  if (await page.getByRole('button', { name: 'Commit prediction' }).count() > 0) {
+  if (await mayCommit(page)) {
     await page.getByRole('radio', { name: 'Some rows never arrive' }).check();
     await page.getByRole('button', { name: 'Commit prediction' }).click();
   }
@@ -140,7 +152,7 @@ test('Station A: predict the lost rows, run the pipeline, and hand the batch to 
 test('Station B: predict the access, fix it with execute on the parents, and see what the layout and tier cost', async ({ page }) => {
   await page.goto('/databricks-sandbox?station=b');
   await expect(page.getByRole('heading', { level: 2, name: /Station B/ })).toBeVisible();
-  if (await page.getByRole('button', { name: 'Commit prediction' }).count() > 0) {
+  if (await mayCommit(page)) {
     await page.getByRole('radio', { name: /No: it is stopped before it reaches the folder/ }).check();
     await page.getByRole('button', { name: 'Commit prediction' }).click();
   }
@@ -192,7 +204,7 @@ test('Station I: says it is a simulation, cites its sources, and shows the cutov
 
   // Commit unless this worker already did; the result is shown only after.
   const commit = page.getByRole('button', { name: 'Commit prediction' });
-  if (await commit.count() > 0) {
+  if (await mayCommit(page)) {
     await expect(page.getByText('No token')).toHaveCount(0);
     await page.getByRole('radio', { name: 'svc-tool-feed' }).check();
     await commit.click();
@@ -239,7 +251,7 @@ test('a second scenario pack is reachable, shows only the stations it has, and r
   // Station C works on it as on the first pack: predict, and without the engine nothing is shown as a result.
   const status = await (await request.get('/api/v1/lab/lakehouse/engine')).json();
   test.skip(status.available === true, 'The real Delta engine is installed here; this part covers it being absent.');
-  if (await page.getByRole('button', { name: 'Commit prediction' }).count() > 0) {
+  if (await mayCommit(page)) {
     await page.getByRole('radio', { name: /The write is refused/ }).check();
     await page.getByRole('button', { name: 'Commit prediction' }).click();
   }
