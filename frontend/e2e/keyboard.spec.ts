@@ -13,6 +13,9 @@ import { createCertification, createQuestion, escapeRegExp, openIn, tag, trackAp
 
 test('the first Tab offers a way past the navigation, straight to the page', async ({ page }) => {
   await page.goto('/settings');
+  // The page itself, not the moment before it: until the preparations are read, every screen is a
+  // loading line with nothing in it to Tab to (the navigation gate).
+  await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible();
   await page.keyboard.press('Tab');
 
   const skip = page.getByRole('link', { name: 'Skip to main content' });

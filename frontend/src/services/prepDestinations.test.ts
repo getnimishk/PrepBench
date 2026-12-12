@@ -9,6 +9,10 @@ import { describe, expect, it } from 'vitest';
  * also works for a Domain, so a link there that drops `?prep` doesn't ask which preparation: it
  * opens the page as the Domain's, and the work is recorded under the Domain. Every such link in
  * the app therefore goes through `usePrepLink()`, or is listed here with why it doesn't.
+ *
+ * This reads each link where it is written. It can't see a target held in a variable or in data,
+ * a query rewrite, or a `prepLink` with no preparation open: `e2e/domain-prep-links.spec.ts`
+ * follows the rendered links, and checks whose record the work becomes.
  */
 const sources = import.meta.glob<string>(['../**/*.tsx', '!../**/*.test.tsx'], { query: '?raw', import: 'default', eager: true });
 
@@ -28,7 +32,7 @@ function unkept(source: string): string[] {
 }
 
 describe('links into roadmap, guide, scenario and lab pages keep the open preparation', () => {
-  it('every one goes through prepLink', () => {
+  it('every one written as an address goes through prepLink', () => {
     const dropped = Object.entries(sources)
       .filter(([file]) => !(file in EXEMPT))
       .flatMap(([file, source]) => unkept(source).map((target) => `${file}: ${target}`));

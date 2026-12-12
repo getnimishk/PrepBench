@@ -11,8 +11,8 @@ import { withPrep } from '../services/prepLinks';
  * with a preparation open, `to` with `?prep`; otherwise `to` as it is, so a standalone
  * preparation's addresses don't change.
  *
- * A page about one preparation (its overview, its editor) names that one as `prepId`, whichever
- * is open.
+ * A page about one preparation (its overview, its editor) names that one as `prepId`, because its
+ * own address doesn't say `?prep`. Only a Domain header uses it: standalone addresses stay plain.
  *
  * In its own file, beside rather than inside the provider's, so a test that mocks
  * `usePreparation` gets links built from its mock.

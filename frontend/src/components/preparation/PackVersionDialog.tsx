@@ -39,10 +39,12 @@ export interface PackChange {
  */
 export const PackVersionDialog: React.FC<{
   change: PackChange | null;
+  /** The preparation whose pin changes, so the preview opens as it; none for a Domain's own pin. */
+  preparationId?: number;
   busy?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
-}> = ({ change, busy, onCancel, onConfirm }) => {
+}> = ({ change, preparationId, busy, onCancel, onConfirm }) => {
   const prepLink = usePrepLink();
   const open = change !== null;
   if (!change) return <Dialog open={false} onClose={onCancel} aria-labelledby="pack-version-title" />;
@@ -92,7 +94,7 @@ export const PackVersionDialog: React.FC<{
 
         {from !== to && (
           <Typography variant="body2">
-            <Link component={RouterLink} to={prepLink(guidePreviewPath(change.packId, to))}>
+            <Link component={RouterLink} to={prepLink(guidePreviewPath(change.packId, to), preparationId)}>
               Preview version {to} first
             </Link>
             {' '}(read-only; nothing is recorded).

@@ -26,8 +26,10 @@ vi.mock('../services/api', () => ({
 }));
 
 const refresh = vi.fn();
+/** Where the learner works; nothing is open in the editor itself. */
+let mockHeader: Record<string, unknown> = {};
 vi.mock('../context/PreparationContext', () => ({
-  usePreparation: () => ({ refresh }),
+  usePreparation: () => ({ refresh, ...mockHeader }),
 }));
 
 const ADF = {
@@ -140,6 +142,24 @@ describe('PreparationEditPage: guide versions (Domains spec §6.2)', () => {
     written_scenario_count: 18, source: 'own', origin: 'learner', domain_name: null, domain_version: null, ...extra,
   });
   const skill = (cp: object) => ({ ...ADF, kind: 'skill', content_packs: [cp] });
+
+  // Review finding N1 (C1): the editor's address has no `?prep`, so inside a Domain its previews
+  // opened as the Domain -- and the version the Domain pins is no preview there: it is live, and
+  // a mark made in it is the Domain's.
+  it('inside a Domain, both previews name the preparation being edited', async () => {
+    mockHeader = { selectedId: null, context: { kind: 'domain', id: 2 } };
+    try {
+      api.getSubject.mockResolvedValue(skill(pack({ pack_version: 1, domain_name: 'Databricks', domain_version: 2, latest_version: 3 })));
+      const user = userEvent.setup();
+      renderPage();
+      expect(await screen.findByRole('link', { name: 'Preview version 3' })).toHaveAttribute('href', '/learn/guides/adf?preview=3&prep=6');
+      await user.click(screen.getByRole('button', { name: /^Follow Databricks/ }));
+      const dialog = await screen.findByRole('dialog', { name: 'Follow Databricks for Azure Data Factory?' });
+      expect(within(dialog).getByRole('link', { name: 'Preview version 2 first' })).toHaveAttribute('href', '/learn/guides/adf?preview=2&prep=6');
+    } finally {
+      mockHeader = {};
+    }
+  });
 
   it('asks before an update, saying what starts fresh and offering a preview first', async () => {
     api.getSubject.mockResolvedValue(skill(pack()));

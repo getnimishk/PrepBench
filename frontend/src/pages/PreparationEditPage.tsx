@@ -507,6 +507,7 @@ export const PreparationEditPage: React.FC = () => {
           </Panel>
           <PackVersionDialog
             change={packChange}
+            preparationId={Number(subjectId)}
             busy={packChange !== null && packBusyId === packChange.packId}
             onCancel={() => setPackChange(null)}
             onConfirm={() => void confirmPackChange()}

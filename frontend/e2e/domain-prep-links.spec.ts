@@ -189,7 +189,7 @@ const KINDS = ['/roadmaps', '/roadmaps/:id', '/roadmaps/:id/topics/:id', '/learn
   '/learn/guides/adf/:chapter', '/scenarios', '/scenarios/adf/:id', '/lab/adf', '/lab/adf/:slug'];
 const visited = (links: { href: string }[]) => new Set(links.map((l) => kindOf(new URL(l.href, 'http://x').pathname)));
 
-test('every in-page link from the preparation into those pages keeps it, however deep', async ({ page, request }) => {
+test('the links on one page of each kind, opened from the preparation, all keep it', async ({ page, request }) => {
   test.setTimeout(240_000);
   await trackApi(page);
   const w = await world(request);
