@@ -78,6 +78,7 @@ test('1: Domain Home → preparation → question bank, with refresh, Back and F
   await expect(switcher(page, w.a.name)).toBeVisible();
   await expect(picker(page, w.d.name)).toBeVisible();
 
+  await waitForApiIdle(page);
   await page.getByRole('link', { name: 'Open Bank' }).click();
   await expect(page).toHaveURL(prepUrl('/question-bank', w.a.id));
   await expect(page.getByText(w.onlyA)).toBeVisible();
@@ -329,6 +330,7 @@ test('13: a mock started from Domain Home is recorded under its preparation', as
   await pickContext(page, w.d.name);
   await page.getByRole('button', { name: `Mock exam, opens ${w.a.name}` }).click();
   await expect(page).toHaveURL(prepUrl('/exam-setup', w.a.id));
+  await waitForApiIdle(page);
   await page.getByRole('button', { name: 'Start mock' }).click();
   await expect(page).toHaveURL(new RegExp(`/exam/\\d+\\?prep=${w.a.id}$`));
   const sessionId = Number(new URL(page.url()).pathname.split('/').pop());
@@ -390,6 +392,7 @@ test("17: an interview round opened from A in a Domain stays A's", async ({ page
 
   await page.goto('/');
   await openIn(page, w.d.name, `/interview-practice?prep=${w.a.id}`);
+  await waitForApiIdle(page);
   await page.getByRole('button', { name: `Record a take: ${text}` }).click();
   await expect(page).toHaveURL(new RegExp(`/interview-practice/\\d+/record\\?prep=${w.a.id}$`));
   await expect(page.getByText(text).first()).toBeVisible();

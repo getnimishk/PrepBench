@@ -193,7 +193,9 @@ together, so a refresh, Back, a copied link or a new tab opens the same page for
 - The sidebar follows the active preparation; in a Domain with none open, a page one preparation has opens it, several
   ask, none disables it. While the address is checked it names no preparation.
 - E2E: `pickContext(page, name)` picks and asserts the landing on Home; `openIn(page, name, path)` picks, then opens
-  `path` (with `?prep=` written in for a preparation inside a Domain). Never a helper that restores the previous page.
+  `path` (with `?prep=` written in for a preparation inside a Domain). Never a helper that restores the previous page. Both
+  return once the page has its data (`waitForApiIdle`, which every test's `page` can use): a click aimed at a page that is
+  still loading can land on nothing when the content moves.
 
 **The learning journey (roadmap → topic → guide → practice → demonstration), 2026-10-28.** One rule names
 the next topic everywhere -- Home (skill tracks), the roadmap panel and phase rows, a finished topic's

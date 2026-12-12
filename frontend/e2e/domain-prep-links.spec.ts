@@ -78,8 +78,11 @@ const owners = async (request: APIRequestContext, w: World) => ({
 
 const NOTHING = { demonstrations: 0, chapters: [], scenarios: [], labs: [] };
 /** Soft, so a dropped preparation also shows where the work then goes. */
-const keeps = (page: Page, path: string, id: number) =>
-  expect.soft(page).toHaveURL((url) => url.pathname === path && url.searchParams.get('prep') === String(id));
+const keeps = async (page: Page, path: string, id: number) => {
+  await expect.soft(page).toHaveURL((url) => url.pathname === path && url.searchParams.get('prep') === String(id));
+  // Settled, so the next click goes where it is aimed (see pickContext).
+  await waitForApiIdle(page);
+};
 
 /** Domain Home → A's Home, by clicking. */
 async function openA(page: Page, w: World) {
@@ -148,8 +151,6 @@ test('a lab run started from the preparation\'s Home is the preparation\'s', asy
   await openA(page, w);
   await page.getByRole('link', { name: 'Open Behaviour Lab' }).first().click();
   await keeps(page, '/lab/adf', w.a.id);
-  // The rows move up when the progress line above them goes: a click in that instant hits nothing.
-  await expect(page.getByRole('list', { name: 'Experiments' }).getByText('Not started').first()).toBeVisible();
   await page.getByRole('link', { name: 'Open Watermark & Transient Failure' }).click();
   await keeps(page, '/lab/adf/watermark', w.a.id);
   await page.getByRole('button', { name: 'Continue to Predict' }).click();

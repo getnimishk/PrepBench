@@ -8,6 +8,7 @@ import { test as base, expect } from '@playwright/test';
 import {
   BACKEND_KEEP_ALIVE_S, BACKEND_PORT_BASE, FRONTEND_PORT_BASE, E2E_DATA_DIR, e2eDbPath, frontendDir, TEMPLATE_DB,
 } from './paths';
+import { trackApi } from './helpers';
 import { killTree, portInUse, startBackend, startServer } from './servers';
 
 /**
@@ -120,6 +121,12 @@ export const test = base.extend<
       killTree(backend);
     }
   }, { scope: 'worker', auto: true, timeout: 300_000 }],
+
+  // Counted from the first request, so any helper can wait for a page to have its data.
+  page: async ({ page }, provide) => {
+    await trackApi(page);
+    await provide(page);
+  },
 
   // Everything a test opens -- pages and the `request` fixture alike -- goes to this worker's app,
   // once its database is the one the test is meant to have.

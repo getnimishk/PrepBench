@@ -266,6 +266,10 @@ export async function createQuestion(
 /**
  * Pick where you work in the header -- a Domain or a standalone preparation -- the way a person
  * would. The pick opens its Home (navigation design §5.2), so this checks the landing too.
+ *
+ * It returns once Home has its data. A roadmap or a count arriving moves what is below it, and a
+ * click already on its way to a button there lands on nothing: the test then waits for a page that
+ * was never asked for.
  */
 export async function pickContext(page: Page, name: string): Promise<void> {
   await page.getByRole('button', { name: /^Working in:/ }).click();
@@ -273,15 +277,18 @@ export async function pickContext(page: Page, name: string): Promise<void> {
   await expect(page.getByRole('button', { name: `Working in: ${name}. Change where you work` }))
     .toBeVisible();
   await expect(page).toHaveURL(/\/$/);
+  await waitForApiIdle(page);
 }
 
 /**
  * Pick where you work in the header (which opens its Home, as for a person), then open `path`.
- * The destination is the test's own; nothing is carried over from the page before.
+ * The destination is the test's own; nothing is carried over from the page before. Like
+ * `pickContext`, it returns once the page has its data.
  */
 export async function openIn(page: Page, name: string, path: string): Promise<void> {
   await pickContext(page, name);
   await page.goto(path);
+  await waitForApiIdle(page);
 }
 
 export function escapeRegExp(value: string): string {

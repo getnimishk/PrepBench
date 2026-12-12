@@ -4,7 +4,7 @@
 
 import { type APIRequestContext, type Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { completedMockWithMisses, createCertification, createDomain, createQuestion, createSkillWithPack, openIn, pickContext, tag } from './helpers';
+import { completedMockWithMisses, createCertification, createDomain, createQuestion, createSkillWithPack, openIn, pickContext, tag, waitForApiIdle } from './helpers';
 
 // Every test here makes a world of its own.
 test.use({ freshDatabase: 'test' });
@@ -26,10 +26,14 @@ type Where = { prep: Prep; domain: Prep | null };
 
 /** The address is `path`, naming the preparation inside a Domain and nothing standalone. Soft, so a
  *  lost preparation also shows where the flow then leads. */
-const at = (page: Page, path: string | RegExp, w: Where) => expect.soft(page).toHaveURL((url) => {
-  const here = typeof path === 'string' ? url.pathname === path : path.test(url.pathname);
-  return here && url.searchParams.get('prep') === (w.domain ? String(w.prep.id) : null);
-});
+const at = async (page: Page, path: string | RegExp, w: Where) => {
+  await expect.soft(page).toHaveURL((url) => {
+    const here = typeof path === 'string' ? url.pathname === path : path.test(url.pathname);
+    return here && url.searchParams.get('prep') === (w.domain ? String(w.prep.id) : null);
+  });
+  // Settled, so the next click goes where it is aimed (see pickContext).
+  await waitForApiIdle(page);
+};
 
 /** Opens `path` in the preparation, as `openIn` does. */
 async function start(page: Page, w: Where, path: string) {
