@@ -32,7 +32,8 @@ test("Insights shows the picked preparation's areas only, and opens one to what 
   await expect(page.getByRole('region', { name: 'Why am I seeing this' }).first()).toContainText('What would change it');
 
   await row.click();
-  await expect(page).toHaveURL(new RegExp(`/analytics/area\\?subject=${mine.id}&domain=`));
+  // The link's old `subject` is rewritten in place: a standalone preparation's address carries none.
+  await expect(page).toHaveURL(/\/analytics\/area\?domain=/);
   await expect(page.getByRole('heading', { name: myArea })).toBeVisible();
   await expect(page.getByText('0 of 3 answers')).toBeVisible();
   await expect(page.getByText('answered wrong at least once')).toBeVisible();

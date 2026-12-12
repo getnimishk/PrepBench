@@ -5,7 +5,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { type APIRequestContext, type Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { type CreatedPreparation, createCertification, createDomain, createQuestion, escapeRegExp, openIn, pickContext, tag } from './helpers';
+import { type CreatedPreparation, createCertification, createDomain, createQuestion, escapeRegExp, openIn, pickContext, tag, trackApi, waitForApiIdle } from './helpers';
 
 /**
  * Domain navigation (docs/superpowers/specs/2026-12-11-domain-navigation-and-home-design.md):
@@ -212,6 +212,7 @@ test('8: a legacy ?subject= link is rewritten in place', async ({ page, request 
 
 test('9: the bar passes axe and fits a phone', async ({ page, request }) => {
   test.setTimeout(180_000);
+  await trackApi(page);
   const w = await world(request);
   await page.goto('/');
   await pickContext(page, w.d.name);
@@ -222,7 +223,9 @@ test('9: the bar passes axe and fits a phone', async ({ page, request }) => {
         await page.setViewportSize({ width: 1280, height: 900 });
         await page.goto(path);
         await expect(switcher(page, w.a.name)).toBeVisible();
-        await page.waitForLoadState('networkidle');
+        // The page itself, with its data: not the loading line the gate and Home show first.
+        await expect(page.locator('main h1').first()).toBeVisible();
+        await waitForApiIdle(page);
         const results = await new AxeBuilder({ page }).withTags(TAGS).analyze();
         expect(results.violations, `${theme} ${path}`).toEqual([]);
 
