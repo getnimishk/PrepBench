@@ -177,7 +177,7 @@ together, so a refresh, Back, a copied link or a new tab opens the same page for
   preparation?" in a Domain, the focus-area list otherwise). Pages don't render their own pickers for this. A `global`
   page is shown even when the address's preparation is unknown or elsewhere, so archiving it there never swaps the page out.
 - "All contexts at a glance" is a choice, stored as `none`: an address naming a preparation then asks. Only a profile
-  where nothing was ever chosen takes its header from an address.
+  where nothing was ever chosen, or whose choice no longer exists, takes its header from an address.
 - Links from a preparation's pages go through `usePrepLink()` (adds `?prep` inside a Domain, nothing for a standalone
   preparation; a page about one named preparation passes its id). **A link into a roadmap, guide, scenario or lab page
   that drops it records the work under the Domain**, because those pages also work for the Domain and never ask: wrap

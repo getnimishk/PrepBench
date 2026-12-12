@@ -8,11 +8,14 @@ import { describe, expect, it } from 'vitest';
  * Review finding C1 (Domain navigation, Phase 1). A roadmap, topic, guide, scenario or lab page
  * also works for a Domain, so a link there that drops `?prep` doesn't ask which preparation: it
  * opens the page as the Domain's, and the work is recorded under the Domain. Every such link in
- * the app therefore goes through `usePrepLink()`, or is listed here with why it doesn't.
+ * the app therefore goes through `usePrepLink()`, or is listed here with why it doesn't. One known
+ * exception is server data this can't see: a notification's "Edit plan" names a preparation of its
+ * own, not the open one, and is left for Phase 2.
  *
- * This reads each link where it is written. It can't see a target held in a variable or in data,
- * a query rewrite, or a `prepLink` with no preparation open: `e2e/domain-prep-links.spec.ts`
- * follows the rendered links, and checks whose record the work becomes.
+ * This reads a link whose target is written on the same line. It can't see a target held in a
+ * variable, in data or in a ternary, a query rewrite, or a `prepLink` with no preparation open.
+ * `e2e/domain-prep-links.spec.ts` follows the rendered links on one page of each kind and checks
+ * whose record the work becomes; the Lakehouse Lab's query and the editor have unit tests.
  */
 const sources = import.meta.glob<string>(['../**/*.tsx', '!../**/*.test.tsx'], { query: '?raw', import: 'default', eager: true });
 
