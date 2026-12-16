@@ -7,7 +7,7 @@ import React, {
 } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { getLearningDomains, getSubjects } from '../services/api';
-import { withPrep } from '../services/prepLinks';
+import { hrefForPreparation, withPrep } from '../services/prepLinks';
 import { parsePrepParam, resolvePreparation, type PrepState } from './resolvePreparation';
 import type { ContextRef, Scope } from '../services/scope';
 import { loadFailed } from '../services/apiError';
@@ -323,8 +323,7 @@ export const PreparationProvider: React.FC<{ children: React.ReactNode }> = ({ c
   // never carry `prep`. Any other preparation is named in the address, for the resolver.
   const headerRef = resolution.header;
   const openPreparation = useCallback((id: number, path = '/') => {
-    const ownStandalone = headerRef?.kind === 'track' && headerRef.id === id;
-    navigate(withPrep(path, ownStandalone ? null : id));
+    navigate(hrefForPreparation(headerRef, path, id));
   }, [navigate, headerRef]);
 
   // A standalone preparation's addresses never carry `prep`, so confirming one drops it.

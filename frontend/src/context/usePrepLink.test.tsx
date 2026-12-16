@@ -19,6 +19,19 @@ const link = (to: string, prepId?: number | null, here = '/') => {
 };
 
 describe('usePrepLink', () => {
+  // Phase 2, Task 1 (D1): under a standalone header a link that names another preparation names it.
+  it('under a standalone header, names another preparation and leaves its own plain', () => {
+    mockPrep = { selectedId: 5, context: { kind: 'track', id: 5 }, prepState: 'ok' };
+    expect(link('/learn', 7)).toBe('/learn?prep=7');
+    expect(link('/learn', 5)).toBe('/learn');
+    expect(link('/learn')).toBe('/learn');
+  });
+
+  it('an explicit null names no preparation, also while the address is checked', () => {
+    mockPrep = { selectedId: null, context: { kind: 'domain', id: 2 }, prepState: 'resolving' };
+    expect(link('/learn', null, '/x?prep=7')).toBe('/learn');
+  });
+
   it('inside a Domain keeps the open preparation, beside what the address already says', () => {
     mockPrep = { selectedId: 7, context: { kind: 'domain', id: 2 } };
     expect(link('/roadmaps/3/topics/9')).toBe('/roadmaps/3/topics/9?prep=7');

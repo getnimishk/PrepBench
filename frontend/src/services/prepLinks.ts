@@ -6,6 +6,7 @@ import { isNavKeySupported, sectionFor } from '../components/common/navigation';
 import { getSubjectCapabilities } from './capabilities';
 import { routeFor } from './routeContext';
 import type { Subject } from '../types/subject';
+import type { ContextRef } from './scope';
 
 /**
  * Links that carry the active preparation (navigation design §5.3).
@@ -24,6 +25,16 @@ export function withPrep(to: string, prepId: number | null): string {
   if (prepId === null) url.searchParams.delete('prep');
   else url.searchParams.set('prep', String(prepId));
   return `${url.pathname}${url.search}${url.hash}`;
+}
+
+/**
+ * A link to `to` for preparation `id`, under `header` (navigation design, Phase 2): it names the
+ * preparation, unless that preparation is the standalone header itself, whose addresses never carry
+ * `prep`. The resolver then decides: the header's own Domain opens it, another context prompts, an
+ * empty header adopts it. `openPreparation` and `usePrepLink(to, id)` both follow this one rule.
+ */
+export function hrefForPreparation(header: ContextRef | null, to: string, id: number): string {
+  return withPrep(to, header?.kind === 'track' && header.id === id ? null : id);
 }
 
 /** The pack a `pack` page belongs to: a guide's or scenario's `:packId`, or the lab's own name. */

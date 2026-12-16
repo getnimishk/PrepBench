@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { Subject } from '../types/subject';
-import { switchTarget, withPrep } from './prepLinks';
+import { hrefForPreparation, switchTarget, withPrep } from './prepLinks';
 import { routeFor } from './routeContext';
 import { ASSOCIATE, PLATFORM } from '../test/navFixtures';
 
@@ -30,6 +30,25 @@ describe('withPrep', () => {
   });
   it('removes prep when given none', () => {
     expect(withPrep('/question-bank?prep=4&x=1', null)).toBe('/question-bank?x=1');
+  });
+});
+
+// Phase 2, Task 1 (D1): the one rule for a link that names a preparation -- openPreparation's.
+describe('hrefForPreparation', () => {
+  const standalone = (id: number) => ({ kind: 'track' as const, id });
+  it("leaves the standalone header's own addresses plain", () => {
+    expect(hrefForPreparation(standalone(5), '/learn', 5)).toBe('/learn');
+  });
+  it('names another preparation under a standalone header', () => {
+    expect(hrefForPreparation(standalone(5), '/learn', 7)).toBe('/learn?prep=7');
+  });
+  it('names it under a Domain header, and with no header', () => {
+    expect(hrefForPreparation({ kind: 'domain', id: 2 }, '/learn', 7)).toBe('/learn?prep=7');
+    expect(hrefForPreparation(null, '/learn', 7)).toBe('/learn?prep=7');
+  });
+  it('always drops subject', () => {
+    expect(hrefForPreparation(standalone(5), '/x?subject=4', 7)).toBe('/x?prep=7');
+    expect(hrefForPreparation(standalone(5), '/x?subject=5', 5)).toBe('/x');
   });
 });
 
