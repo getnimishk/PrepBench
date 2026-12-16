@@ -64,6 +64,8 @@ export interface Question {
   topic: string;
   subtopic?: string | null;
   certification: string;
+  /** The preparation it belongs to, as the API returns it. */
+  subject_id?: number | null;
   source?: string | null;
   tags: string[];
   code_snippet?: string | null;

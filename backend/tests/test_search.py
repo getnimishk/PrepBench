@@ -142,6 +142,23 @@ def test_without_a_preparation_every_preparations_questions_are_searched(db):
     assert _search(token)["questions"]["total"] == 2
 
 
+def test_a_question_result_names_its_own_preparation(db):
+    """Navigation design, Phase 2 (D8): a question result says whose it is, so the link from it can
+    name that preparation. Ownership metadata only: which questions are found is unchanged."""
+    token = _token()
+    a, b = _subject(db, "Owner A"), _subject(db, "Owner B")
+    _question(a, f"A's question about {token}")
+    _question(b, f"B's question about {token}")
+
+    everywhere = _search(token)["questions"]
+    assert everywhere["total"] == 2
+    assert sorted(item["subject_id"] for item in everywhere["items"]) == sorted([a.id, b.id])
+
+    only_a = _search(token, a)["questions"]
+    assert only_a["total"] == 1
+    assert [item["subject_id"] for item in only_a["items"]] == [a.id]
+
+
 def test_what_was_typed_is_matched_literally(db):
     token = _token()
     subject = _subject(db, "Literal")

@@ -30,8 +30,10 @@ export const RecordOwnerCheck: React.FC<{
   owner: RecordOwner;
   /** Reads the owner again, offered when it couldn't be read. */
   onRetry?: () => void;
+  /** Inside a page of its own (a question opened from a link): the notice only, without a page title. */
+  inline?: boolean;
   children: React.ReactNode;
-}> = ({ what, owner, onRetry, children }) => {
+}> = ({ what, owner, onRetry, inline = false, children }) => {
   const { provided, selectedId, preparations, openPreparation } = usePreparation();
   const { pathname, search } = useLocation();
   const prepLink = usePrepLink();
@@ -78,6 +80,7 @@ export const RecordOwnerCheck: React.FC<{
       </>
     );
   }
+  if (inline) return <Note role="status" sx={{ mb: 2 }}>{body}</Note>;
   return (
     <Box>
       <PageHead title={title} />

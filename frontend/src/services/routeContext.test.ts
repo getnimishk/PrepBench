@@ -35,9 +35,10 @@ const SHELL_READERS = [
 const EMBEDDED_READERS: Record<string, string[]> = {
   'components/interview/AnswerConsole.tsx': ['/interview-practice/:questionId/record'],
   // Reads the active preparation only to compare it with the record's own (Phase 2, Task 2).
-  'components/common/RecordOwnerCheck.tsx': ['/exam-review/:sessionId', '/subjects/:subjectId'],
+  'components/common/RecordOwnerCheck.tsx': ['/exam-review/:sessionId', '/subjects/:subjectId', '/question-bank'],
 };
-/** The owner check is what protects an `owned` page, so it may sit only on those. */
+/** The owner check protects an `owned` page; on a page that already needs a preparation (the question
+ *  bank's linked question) it only compares. Never on a page that needs none. */
 const OWNER_CHECK = 'components/common/RecordOwnerCheck.tsx';
 
 function sourceFiles(dir: string): string[] {
@@ -108,7 +109,7 @@ describe('route classification', () => {
       .filter((file) => !SHELL_READERS.includes(file)
         && !(EMBEDDED_READERS[file] ?? []).length)
       .concat(Object.entries(EMBEDDED_READERS)
-        .filter(([file, paths]) => !paths.every((p) => (file === OWNER_CHECK ? needOf(p) === 'owned' : isProtected(p))))
+        .filter(([file, paths]) => !paths.every((p) => (file === OWNER_CHECK ? needOf(p) === 'owned' || isProtected(p) : isProtected(p))))
         .map(([file, paths]) => `${file} embedded in ${paths.join(', ')}`));
     expect(wrong).toEqual([]);
   });

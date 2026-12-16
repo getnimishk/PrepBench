@@ -450,6 +450,22 @@ describe('QuestionBankPage', () => {
     expect(screen.queryByText('Detail Panel: Who owns the Sprint Backlog?')).not.toBeInTheDocument();
   });
 
+  // Phase 2, Task 6: a stale or foreign link never opens another preparation's question under this one.
+  it("doesn't open another preparation's question, and names whose it is", async () => {
+    const B = { id: 8, name: 'Professional', is_archived: false };
+    mockPrep = { provided: true, selectedId: 7, selected: { id: 7, name: 'Associate' }, context: { kind: 'domain', id: 2 },
+      preparations: [{ id: 7, name: 'Associate' }, B], openPreparation: vi.fn(), loading: false, capabilities: {} } as never;
+    try {
+      mockGetQuestions.mockResolvedValue({ items: [], total: 0 });
+      mockGetQuestion.mockResolvedValue({ ...makeQuestion(42, 'Whose question is this?'), subject_id: 8 });
+      renderPage('/question-bank?question=42&prep=7');
+      expect(await screen.findByText('This question belongs to Professional.')).toBeInTheDocument();
+      expect(screen.queryByText('Detail Panel: Whose question is this?')).not.toBeInTheDocument();
+    } finally {
+      mockPrep = null;
+    }
+  });
+
   it("opens with global search's keyword already applied, so its count and the bank's agree", async () => {
     mockGetQuestions.mockResolvedValue({ items: [makeQuestion(1, 'Who owns the Sprint Goal?')], total: 1 });
     renderPage('/question-bank?keyword=Sprint%20Goal');

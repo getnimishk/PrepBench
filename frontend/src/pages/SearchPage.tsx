@@ -225,7 +225,7 @@ export const SearchPage: React.FC = () => {
           key={q.id}
           title={q.text}
           lines={[`${q.domain} · ${q.topic} · ${q.difficulty}`]}
-          to={prepLink(`/question-bank?question=${q.id}`)}
+          to={q.subject_id != null ? prepLink(`/question-bank?question=${q.id}`, q.subject_id) : prepLink(`/question-bank?question=${q.id}`)}
           openLabel={`Open question ${q.id}`}
         />
       ))}

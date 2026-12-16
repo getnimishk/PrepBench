@@ -8,6 +8,8 @@ export interface QuestionHit {
   domain: string;
   topic: string;
   difficulty: string;
+  /** Whose question it is (D8), so its link names that preparation. */
+  subject_id?: number | null;
 }
 
 export interface GuideSectionHit {

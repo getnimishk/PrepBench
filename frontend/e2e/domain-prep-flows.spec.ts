@@ -421,3 +421,58 @@ test("a notification's Edit plan saves the preparation's plan, not the Domain's"
   await expect(page.getByText('Plan saved.')).toBeVisible();
   await expect.poll(async () => ({ t: await budget({ subject_id: t.id }), d: await budget(domainParams) })).toEqual({ t: 7, d: 3 });
 });
+
+// Phase 2, Task 6 (D8): a Search result names its own preparation; the header never changes silently.
+test('a Search result opens in its own preparation, and one elsewhere asks first', async ({ page, request }) => {
+  test.setTimeout(150_000);
+  const a = await createCertification(request, 'Search A');
+  const b = await createCertification(request, 'Search B');
+  const c = await createCertification(request, 'Search C');
+  const d = await createDomain(request, 'Search D', [a.id, b.id], 'adf');
+  const e = await createDomain(request, 'Search E', [c.id], 'adf');
+  const token = `owned${tag()}`;
+  await createQuestion(request, a, `A asks about ${token}`);
+  await createQuestion(request, b, `B asks about ${token}`);
+  await createQuestion(request, c, `C asks about ${token}`);
+  const ownerOf = async (text: string) => {
+    const found = await (await request.get('/api/v1/questions', { params: { keyword: text } })).json();
+    return found.items[0] as { id: number; subject_id: number };
+  };
+  const header = () => page.getByRole('button', { name: /^Working in:/ });
+
+  await page.goto('/');
+  await pickContext(page, d.name);
+  await page.getByRole('banner').getByRole('link', { name: 'Search', exact: true }).click();
+  await page.getByRole('searchbox', { name: 'Search' }).fill(token);
+  const qb = await ownerOf(`B asks about ${token}`);
+  expect(qb.subject_id).toBe(b.id);
+  await page.getByRole('link', { name: `Open question ${qb.id}` }).click();
+  await expect(page).toHaveURL(new RegExp(`/question-bank\\?question=${qb.id}&prep=${b.id}$`));
+  await expect(page.getByText(`B asks about ${token}`).first()).toBeVisible();
+  await expect(header()).toHaveAccessibleName(new RegExp(`Working in: ${d.name}`));
+
+  // A result of C, in another Domain: the prompt, and the header stays until the click.
+  await page.goBack();
+  const qc = await ownerOf(`C asks about ${token}`);
+  await page.getByRole('link', { name: `Open question ${qc.id}` }).click();
+  await expect(page.getByText(`This page is for ${c.name}, in ${e.name}.`)).toBeVisible();
+  await expect(header()).toHaveAccessibleName(new RegExp(`Working in: ${d.name}`));
+  await page.getByRole('button', { name: `Open it in ${e.name}` }).click();
+  await expect(header()).toHaveAccessibleName(new RegExp(`Working in: ${e.name}`));
+  await expect(page.getByText(`C asks about ${token}`).first()).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/search\?q=/);
+  await expect(header()).toHaveAccessibleName(new RegExp(`Working in: ${e.name}`));
+});
+
+test('standalone, Search results keep plain addresses', async ({ page, request }) => {
+  const s = await createCertification(request, 'Search Alone');
+  const token = `alone${tag()}`;
+  await createQuestion(request, s, `S asks about ${token}`);
+  await page.goto('/');
+  await pickContext(page, s.name);
+  await page.getByRole('banner').getByRole('link', { name: 'Search', exact: true }).click();
+  await page.getByRole('searchbox', { name: 'Search' }).fill(token);
+  const link = page.getByRole('link', { name: /^Open question \d+$/ }).first();
+  await expect(link).toHaveAttribute('href', /^\/question-bank\?question=\d+$/);
+});

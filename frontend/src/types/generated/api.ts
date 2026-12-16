@@ -6577,6 +6577,8 @@ export interface components {
             domain: string;
             /** Id */
             id: number;
+            /** Subject Id */
+            subject_id?: number | null;
             /** Text */
             text: string;
             /** Topic */

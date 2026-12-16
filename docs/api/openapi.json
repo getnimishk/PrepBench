@@ -8188,6 +8188,17 @@
             "title": "Id",
             "type": "integer"
           },
+          "subject_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject Id"
+          },
           "text": {
             "title": "Text",
             "type": "string"
