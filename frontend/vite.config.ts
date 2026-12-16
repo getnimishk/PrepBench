@@ -85,6 +85,12 @@ export default defineConfig({
     // suite loses its credibility. Raised rather than papered over with
     // retries, so a genuine hang still fails instead of being retried away.
     testTimeout: 20000,
+    // Four test processes, not one per core. Each loads jsdom and MUI, and on this 8-thread, 16 GB
+    // machine Vitest's default of seven left a few hundred MB free: tests spent 1021 s between them,
+    // and a mocked screen could take longer than Testing Library's 1 s wait to draw. With four, the
+    // whole suite took the same wall-clock time (437 s against 440 s), the tests 616 s, and none timed
+    // out (2026-12-16). A busy machine is the cause; a longer wait would only have hidden it.
+    maxWorkers: 4,
     // Browser tests live in e2e/ and run under Playwright, not here. Without
     // this Vitest would try to execute them in jsdom and fail on the first
     // `page.goto`.
