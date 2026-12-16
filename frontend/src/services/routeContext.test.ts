@@ -34,7 +34,11 @@ const SHELL_READERS = [
 /** Components embedded in pages, with the routes that hold them. */
 const EMBEDDED_READERS: Record<string, string[]> = {
   'components/interview/AnswerConsole.tsx': ['/interview-practice/:questionId/record'],
+  // Reads the active preparation only to compare it with the record's own (Phase 2, Task 2).
+  'components/common/RecordOwnerCheck.tsx': ['/exam-review/:sessionId', '/subjects/:subjectId'],
 };
+/** The owner check is what protects an `owned` page, so it may sit only on those. */
+const OWNER_CHECK = 'components/common/RecordOwnerCheck.tsx';
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -75,6 +79,13 @@ const needOf = (path: string) => ROUTES.find((r) => r.path === path)?.need;
 const isProtected = (path: string) => ['preparation', 'unowned'].includes(needOf(path) ?? '');
 
 describe('route classification', () => {
+  it('pages about one record are owned (Phase 2, Task 2)', () => {
+    expect(routeFor('/exam-review/9')?.need).toBe('owned');
+    expect(routeFor('/subjects/7')?.need).toBe('owned');
+    // A sitting in progress is never interrupted by a prompt.
+    expect(routeFor('/exam/9')?.need).toBe('global');
+  });
+
   it('every route in App.tsx is classified, and nothing else is', () => {
     const inApp = appRoutes().map((r) => r.path).sort();
     expect(inApp.length).toBe(71);
@@ -97,7 +108,7 @@ describe('route classification', () => {
       .filter((file) => !SHELL_READERS.includes(file)
         && !(EMBEDDED_READERS[file] ?? []).length)
       .concat(Object.entries(EMBEDDED_READERS)
-        .filter(([, paths]) => !paths.every(isProtected))
+        .filter(([file, paths]) => !paths.every((p) => (file === OWNER_CHECK ? needOf(p) === 'owned' : isProtected(p))))
         .map(([file, paths]) => `${file} embedded in ${paths.join(', ')}`));
     expect(wrong).toEqual([]);
   });

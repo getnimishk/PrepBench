@@ -20,6 +20,7 @@ import { StructuredAnswerKey } from '../components/exam/StructuredAnswer';
 import {
   Detail, Eyebrow, Grid, PageHead, Panel, Pill, Section, Sub, type Tone,
 } from '../components/ui/primitives';
+import { RecordOwnerCheck } from '../components/common/RecordOwnerCheck';
 
 const DIFFICULTY_TONE: Record<string, Tone> = { easy: 'success', medium: 'warning', hard: 'danger' };
 
@@ -30,6 +31,8 @@ export const ExamReviewPage: React.FC = () => {
   // The subject, for the one thing the session row cannot be trusted on: the
   // bar this paper should be judged against.
   const [subject, setSubject] = useState<Subject | null>(null);
+  // Its preparation couldn't be read: the review then can't be shown as anyone's (RecordOwnerCheck).
+  const [subjectUnreadable, setSubjectUnreadable] = useState(false);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
 
@@ -42,13 +45,12 @@ export const ExamReviewPage: React.FC = () => {
     if (isNaN(sid) || sid <= 0) return;
     setLoading(true);
     setFetchError(null);
+    setSubjectUnreadable(false);
     getExamDetails(sid)
       .then((detail) => {
         setExam(detail);
         if (detail.subject_id) {
-          getSubject(detail.subject_id).then(setSubject).catch(() => {
-            /* the page still works; it just cannot name the exam's own bar */
-          });
+          getSubject(detail.subject_id).then(setSubject).catch(() => setSubjectUnreadable(true));
         }
       })
       .catch((err) => {
@@ -183,6 +185,7 @@ export const ExamReviewPage: React.FC = () => {
   const time = (exam.time_spent_seconds ?? 0) > 0 ? ` · ${minutes} minutes` : '';
 
   return (
+    <RecordOwnerCheck what={isMock ? 'mock review' : 'practice review'} owner={exam.subject_id == null ? null : subject ?? (subjectUnreadable ? 'unavailable' : undefined)}>
     <Box>
       {/* The result, interpreted: the number, what it clears, the evidence in
           one line -- then, for a mock, the verdict in the product's own
@@ -449,5 +452,6 @@ export const ExamReviewPage: React.FC = () => {
         )}
       </Section>
     </Box>
+    </RecordOwnerCheck>
   );
 };

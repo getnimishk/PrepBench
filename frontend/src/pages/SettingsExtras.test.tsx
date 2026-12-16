@@ -116,7 +116,8 @@ describe('Notifications', () => {
     render(<MemoryRouter><NotificationsPage /></MemoryRouter>);
 
     expect(await screen.findByText('Misses to review')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Review the mock' })).toHaveAttribute('href', '/exam-review/9');
+    // With nothing chosen, the review names the preparation that sat it, which the resolver adopts.
+    expect(screen.getByRole('link', { name: 'Review the mock' })).toHaveAttribute('href', '/exam-review/9?prep=1');
     expect(screen.getByText('Evidence moved')).toBeInTheDocument();
   });
 

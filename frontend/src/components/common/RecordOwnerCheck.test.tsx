@@ -1,0 +1,83 @@
+// PrepBench - Copyright (c) 2026 Nimish Kanungo
+// Licensed under the PolyForm Noncommercial License 1.0.0 (see LICENSE).
+// Commercial use requires a separate licence from the copyright holder.
+
+import React from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+import { RecordOwnerCheck, type RecordOwner } from './RecordOwnerCheck';
+import { ASSOCIATE, NAV_PREPARATIONS, PROFESSIONAL } from '../../test/navFixtures';
+import type { Subject } from '../../types/subject';
+
+const openPreparation = vi.fn();
+let mockPrep: Record<string, unknown>;
+vi.mock('../../context/PreparationContext', () => ({ usePreparation: () => mockPrep }));
+
+/**
+ * Phase 2, Task 2: a page about one record (a mock review, a preparation's overview) is shown only
+ * under the record's own preparation. One test per row of the plan's render table; T is Associate.
+ */
+/** The nav fixtures as the Subject records a page holds. */
+const s = (x: unknown) => x as Subject;
+const show = (owner: RecordOwner) => render(
+  <MemoryRouter initialEntries={['/exam-review/9?prep=8']}>
+    <RecordOwnerCheck what="mock review" owner={owner}><p data-testid="record">the record</p></RecordOwnerCheck>
+  </MemoryRouter>,
+);
+const recordShown = () => screen.queryByTestId('record') !== null;
+
+beforeEach(() => {
+  openPreparation.mockReset();
+  mockPrep = { selectedId: 8, preparations: NAV_PREPARATIONS, openPreparation, context: { kind: 'domain', id: 2 } };
+});
+
+describe('RecordOwnerCheck', () => {
+  it('while the owner is unknown, shows nothing of the record', () => {
+    show(undefined);
+    expect(recordShown()).toBe(false);
+    expect(screen.getByText(/Checking whose mock review this is/)).toBeInTheDocument();
+  });
+
+  it('a record of no preparation shows, and says so', () => {
+    show(null);
+    expect(recordShown()).toBe(true);
+    expect(screen.getByText('This mock review belongs to no preparation.')).toBeInTheDocument();
+  });
+
+  it("a record of an archived preparation isn't shown, and says so", () => {
+    // An archived preparation isn't among the live ones the provider lists.
+    mockPrep = { ...mockPrep, preparations: NAV_PREPARATIONS.filter((p) => p.id !== ASSOCIATE.id) };
+    show(s({ ...ASSOCIATE, is_archived: true }));
+    expect(recordShown()).toBe(false);
+    expect(screen.getByText('This mock review belongs to Associate, which is archived.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'My Preparations' })).toBeInTheDocument();
+  });
+
+  it("a record whose preparation can't be read isn't shown", () => {
+    show('unavailable');
+    expect(recordShown()).toBe(false);
+    expect(screen.getByText('This mock review belongs to a preparation that is no longer available.')).toBeInTheDocument();
+  });
+
+  it('a record of the active preparation shows', () => {
+    show(s(PROFESSIONAL));
+    expect(recordShown()).toBe(true);
+  });
+
+  it('a record of another preparation names it, and opens it there through openPreparation', async () => {
+    show(s(ASSOCIATE));
+    expect(recordShown()).toBe(false);
+    expect(screen.getByText('This mock review belongs to Associate.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Open it there' }));
+    expect(openPreparation).toHaveBeenCalledWith(ASSOCIATE.id, '/exam-review/9?prep=8');
+  });
+
+  it('a record of a preparation, with none open, names it', () => {
+    mockPrep = { ...mockPrep, selectedId: null };
+    show(s(ASSOCIATE));
+    expect(recordShown()).toBe(false);
+    expect(screen.getByText('This mock review belongs to Associate.')).toBeInTheDocument();
+  });
+});

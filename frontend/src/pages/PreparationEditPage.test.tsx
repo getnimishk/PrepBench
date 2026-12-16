@@ -198,11 +198,11 @@ describe('PreparationEditPage: guide versions (Domains spec §6.2)', () => {
     const user = userEvent.setup();
     renderPage();
 
-    expect(await screen.findByRole('link', { name: 'Preview version 3' })).toHaveAttribute('href', '/learn/guides/adf?preview=3');
+    expect(await screen.findByRole('link', { name: 'Preview version 3' })).toHaveAttribute('href', '/learn/guides/adf?preview=3&prep=6');
     await user.click(screen.getByRole('button', { name: 'Update to version 3' }));
     const dialog = await screen.findByRole('dialog', { name: 'Update Azure Data Factory to version 3?' });
     expect(within(dialog).getByText(/Scenario checks start fresh under version 3/)).toBeInTheDocument();
-    expect(within(dialog).getByRole('link', { name: 'Preview version 3 first' })).toHaveAttribute('href', '/learn/guides/adf?preview=3');
+    expect(within(dialog).getByRole('link', { name: 'Preview version 3 first' })).toHaveAttribute('href', '/learn/guides/adf?preview=3&prep=6');
     expect(api.upgradeContentPack).not.toHaveBeenCalled();
 
     await user.click(within(dialog).getByRole('button', { name: 'Update to version 3' }));

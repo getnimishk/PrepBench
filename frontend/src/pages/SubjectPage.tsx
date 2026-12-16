@@ -19,6 +19,7 @@ import {
   KIND_LABEL, ReadinessBlock, RecommendedBlock, learnSummary, useOverviewFacts,
 } from '../components/preparation/PreparationOverview';
 import { usePrepLink } from '../context/usePrepLink';
+import { RecordOwnerCheck } from '../components/common/RecordOwnerCheck';
 
 /**
  * One preparation's own page: the workspace behind its portfolio card.
@@ -97,6 +98,7 @@ export const SubjectPage: React.FC = () => {
   const learn = learnSummary(facts);
 
   return (
+    <RecordOwnerCheck what={'overview'} owner={subject}>
     <Box>
       <PageHead
         eyebrow={KIND_LABEL[subject.kind]}
@@ -164,6 +166,7 @@ export const SubjectPage: React.FC = () => {
       <Domains subject={subject} />
       <Formats coverage={coverage} subjectId={id} />
     </Box>
+    </RecordOwnerCheck>
   );
 };
 

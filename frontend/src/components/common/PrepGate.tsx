@@ -52,7 +52,8 @@ export const PrepGate: React.FC<{ children: React.ReactNode }> = ({ children }) 
   }
 
   // A page that needs no context (My Preparations, Settings…) is shown whatever the address's
-  // preparation turns out to be: archiving the open one there must not swap the page out.
+  // preparation turns out to be: archiving the open one there must not swap the page out. An `owned`
+  // page is not: it prompts and says "no longer exists" like any page, then checks its record's owner.
   const route = routeFor(pathname);
   if ((prepState === 'unknown' || prepState === 'elsewhere') && route?.need === 'global') return <>{children}</>;
   if (prepState === 'unknown') {

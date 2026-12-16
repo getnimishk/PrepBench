@@ -251,3 +251,88 @@ test('with only the Domain chosen, Search stays the Domain\'s and adds no prepar
   await page.getByRole('banner').getByRole('link', { name: 'Search', exact: true }).click();
   await expect(page).toHaveURL(/\/search$/);
 });
+
+// Phase 2, Task 2: a page about one record is shown only under its own preparation, whatever the
+// address says; and the work after it is that preparation's, read back through the API.
+test.describe('a mock review or overview reached by a stale or foreign address', () => {
+  /** T (a certification with a finished mock) and A in Domain D; C in Domain E; a roadmap T and D started. */
+  async function world(request: APIRequestContext) {
+    const t = await createCertification(request, 'Owned T');
+    await completedMockWithMisses(request, t, 3);
+    const a = await createCertification(request, 'Owned A');
+    const d = await createDomain(request, 'Owned D', [t.id, a.id], 'adf');
+    const history = await (await request.get(`/api/v1/subjects/${t.id}/mocks`)).json() as { session_id: number }[];
+    const { rid } = await startedRoadmap(request, { prep: t, domain: d }, 'Owned topic');
+    return { t, a, d, sid: history[0].session_id, rid };
+  }
+  const header = (page: Page) => page.getByRole('button', { name: /^Working in:/ });
+  const score = (page: Page) => page.getByText('0 of 3 correct');
+
+  /** From where the test stands, Roadmaps → the topic → In progress; then whose status moved. */
+  async function workAfter(page: Page, request: APIRequestContext, w: { t: Prep; d: Prep; rid: number }) {
+    await sidebar(page, 'Roadmaps').click();
+    await page.getByRole('link', { name: 'Flows Owned topic', exact: true }).first().click();
+    await page.getByRole('link', { name: 'Owned topic', exact: true }).first().click();
+    await page.getByRole('button', { name: 'In progress', exact: true }).click();
+    const status = async (params: Record<string, number>) =>
+      (await (await request.get(`/api/v1/roadmaps/${w.rid}`, { params })).json()).phases[0].topics[0].status as string;
+    await expect.poll(async () => ({ t: await status({ subject_id: w.t.id }), d: await status({ learning_domain_id: w.d.id }) }))
+      .toEqual({ t: 'in_progress', d: 'not_started' });
+  }
+
+  test('with a prep that exists nowhere, the review says so and shows none of it', async ({ page, request }) => {
+    const w = await world(request);
+    await page.goto('/');
+    await pickContext(page, w.d.name);
+    await page.goto(`/exam-review/${w.sid}?prep=999999`);
+    await expect(page.getByText(/no longer exists/).first()).toBeVisible();
+    await expect(score(page)).toHaveCount(0);
+  });
+
+  test('with a valid but mismatched prep, the review names its owner, then opens there', async ({ page, request }) => {
+    const w = await world(request);
+    await page.goto('/');
+    await pickContext(page, w.d.name);
+    await page.goto(`/exam-review/${w.sid}?prep=${w.a.id}`);
+    await expect(page.getByText(`This mock review belongs to ${w.t.name}.`)).toBeVisible();
+    await expect(score(page)).toHaveCount(0);
+    await page.getByRole('button', { name: 'Open it there' }).click();
+    await expect(page).toHaveURL(new RegExp(`/exam-review/${w.sid}\\?prep=${w.t.id}$`));
+    await expect(score(page)).toBeVisible();
+    await expect(header(page)).toHaveAccessibleName(new RegExp(`Working in: ${w.d.name}`));
+    await expect(sidebar(page, 'Study Library')).toHaveAttribute('href', `/learn?prep=${w.t.id}`);
+    await workAfter(page, request, w);
+  });
+
+  test("a review of another Domain's preparation prompts, and opens there only on the click", async ({ page, request }) => {
+    const w = await world(request);
+    const c = await createCertification(request, 'Owned Other');
+    const e = await createDomain(request, 'Owned E', [c.id], 'adf');
+    await page.goto('/');
+    await pickContext(page, e.name);
+    await page.goto('/practice?prep=' + c.id);
+    await page.goto(`/exam-review/${w.sid}?prep=${w.t.id}`);
+    await expect(page.getByText(`This page is for ${w.t.name}, in ${w.d.name}.`)).toBeVisible();
+    await expect(score(page)).toHaveCount(0);
+    await expect(header(page)).toHaveAccessibleName(new RegExp(`Working in: ${e.name}`));
+    await page.getByRole('button', { name: `Open it in ${w.d.name}` }).click();
+    await expect(header(page)).toHaveAccessibleName(new RegExp(`Working in: ${w.d.name}`));
+    await expect(score(page)).toBeVisible();
+    await expect(sidebar(page, 'Study Library')).toHaveAttribute('href', `/learn?prep=${w.t.id}`);
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`/practice\\?prep=${c.id}$`));
+    await expect(header(page)).toHaveAccessibleName(new RegExp(`Working in: ${w.d.name}`));
+  });
+
+  test('an overview addressed without prep names its preparation, then opens there', async ({ page, request }) => {
+    const w = await world(request);
+    await page.goto('/');
+    await pickContext(page, w.d.name);
+    await page.goto(`/subjects/${w.t.id}`);
+    await expect(page.getByText(`This overview belongs to ${w.t.name}.`)).toBeVisible();
+    await page.getByRole('button', { name: 'Open it there' }).click();
+    await expect(page).toHaveURL(new RegExp(`/subjects/${w.t.id}\\?prep=${w.t.id}$`));
+    await expect(sidebar(page, 'Roadmaps')).toHaveAttribute('href', `/roadmaps?prep=${w.t.id}`);
+    await workAfter(page, request, w);
+  });
+});

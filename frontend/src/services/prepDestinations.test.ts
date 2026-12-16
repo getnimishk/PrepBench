@@ -60,7 +60,7 @@ function needsPrep(target: string): boolean {
   // "/" is Domain Home, on purpose: what "Home" opens inside a Domain.
   if (address === null || address === '/' || OVERVIEW.test(address)) return false;
   const need = routeFor(address)?.need;
-  return need === 'domain' || need === 'global';
+  return need === 'domain' || need === 'global' || need === 'owned';
 }
 
 function unkept(source: string): string[] {

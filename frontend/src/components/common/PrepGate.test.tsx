@@ -200,6 +200,40 @@ describe('PrepGate', () => {
     expect(mounts).toBe(1);
   });
 
+  // Phase 2, Task 2: a page about one record is never shown under a context the address doesn't support.
+  describe('an owned page', () => {
+    it('for a preparation elsewhere shows the prompt, and the page never mounts', () => {
+      state = inDatabricks({ prepState: 'elsewhere', elsewhere: { prep: CCDAK, domain: KAFKA, inDomain: true } });
+      renderGate('/exam-review/9?prep=4');
+      expect(screen.getByText('This page is for CCDAK, in Apache Kafka.')).toBeInTheDocument();
+      expect(mounts).toBe(0);
+    });
+
+    it('whose prep exists nowhere shows the notice, and the page never mounts', () => {
+      state = inDatabricks({ prepState: 'unknown' });
+      renderGate('/exam-review/9?prep=999');
+      expect(screen.getByText(/no longer exists/)).toBeInTheDocument();
+      expect(mounts).toBe(0);
+    });
+
+    it('renders with no preparation open, and with its own', () => {
+      const first = renderGate('/subjects/7');
+      expect(mounts).toBe(1);
+      first.unmount();
+      state = inDatabricks({ prepState: 'ok', selectedId: 7, selected: ASSOCIATE });
+      renderGate('/exam-review/9?prep=7');
+      expect(mounts).toBe(2);
+    });
+
+    it('is never unmounted by a refresh that keeps the resolution', () => {
+      state = inDatabricks({ prepState: 'ok', selectedId: 7, selected: ASSOCIATE });
+      renderGate('/exam-review/9?prep=7');
+      act(() => setPrep({ loading: true }));
+      act(() => setPrep({ loading: false, preparations: [...NAV_PREPARATIONS] }));
+      expect(mounts).toBe(1);
+    });
+  });
+
   it('a refresh never unmounts the page', () => {
     state = inDatabricks({ prepState: 'ok', selectedId: 7, selected: ASSOCIATE });
     renderGate('/question-bank?prep=7');

@@ -15,9 +15,12 @@ import { matchRoutes } from 'react-router-dom';
  *   which preparation, as `preparation` does.
  * - `domain`: works in a Domain with no preparation open (the Domain's own work) and has its own
  *   unassigned state.
+ * - `owned`: a page about one record that belongs to a preparation (a mock review, a preparation's
+ *   overview). The gate prompts for one elsewhere and says so for one that doesn't exist; otherwise
+ *   the page shows its record only under that preparation (`RecordOwnerCheck`), never another's.
  * - `global`: reads no working context.
  */
-export type RouteNeed = 'preparation' | 'unowned' | 'domain' | 'global';
+export type RouteNeed = 'preparation' | 'unowned' | 'domain' | 'owned' | 'global';
 
 /**
  * What the header switcher may keep when the context changes: `page` keeps the page, `pack` keeps
@@ -62,10 +65,11 @@ export const ROUTES: ReadonlyArray<RouteContext> = [
     '/notifications', '/search', '/recordings', '/system-design', '/design-reviews', '/chart-sandbox',
     '/databricks-sandbox', '/lab', '/profile', '/onboarding',
   ]),
+  ...group('owned', null, ['/subjects/:subjectId', '/exam-review/:sessionId']),
   ...group('global', null, [
-    '/subjects/:subjectId', '/preparations/new', '/preparations/:subjectId/edit', '/preparations/roles/new',
+    '/preparations/new', '/preparations/:subjectId/edit', '/preparations/roles/new',
     '/preparations/roles/:roleId', '/preparations/roles/:roleId/diagnostic', '/system-design/attempts/:attemptId',
-    '/design-reviews/:reviewId', '/exam-review/:sessionId', '*',
+    '/design-reviews/:reviewId', '*',
     // Focus layout.
     '/exam/:sessionId', '/system-design/:promptId/answer',
   ]),
