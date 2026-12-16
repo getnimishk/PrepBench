@@ -299,9 +299,7 @@ export const PreparationProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const header = resolution.header;
   useEffect(() => {
     if (fromSubject === null || !listRead) return;
-    const ownStandalone = header?.kind === 'track' && header.id === fromSubject;
-    const here = location.pathname + location.search + location.hash;
-    navigate(withPrep(here, ownStandalone ? null : fromSubject), { replace: true });
+    navigate(hrefForPreparation(header, location.pathname + location.search + location.hash, fromSubject), { replace: true });
   }, [fromSubject, listRead, header, location.pathname, location.search, location.hash, navigate]);
 
   /**

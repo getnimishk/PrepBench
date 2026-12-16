@@ -296,9 +296,15 @@ test.describe('a mock review or overview reached by a stale or foreign address',
     await page.goto(`/exam-review/${w.sid}?prep=${w.a.id}`);
     await expect(page.getByText(`This mock review belongs to ${w.t.name}.`)).toBeVisible();
     await expect(score(page)).toHaveCount(0);
+    // A review not shown records nothing: all three misses are still unread (checkpoint 1).
+    const unreviewed = async () => (await (await request.get(`/api/v1/exams/${w.sid}/unreviewed`)).json()).count as number;
+    await waitForApiIdle(page);
+    expect(await unreviewed()).toBe(3);
     await page.getByRole('button', { name: 'Open it there' }).click();
     await expect(page).toHaveURL(new RegExp(`/exam-review/${w.sid}\\?prep=${w.t.id}$`));
     await expect(score(page)).toBeVisible();
+    // Read under its own preparation, the first miss on screen is.
+    await expect.poll(unreviewed).toBe(2);
     await expect(header(page)).toHaveAccessibleName(new RegExp(`Working in: ${w.d.name}`));
     await expect(sidebar(page, 'Study Library')).toHaveAttribute('href', `/learn?prep=${w.t.id}`);
     await workAfter(page, request, w);

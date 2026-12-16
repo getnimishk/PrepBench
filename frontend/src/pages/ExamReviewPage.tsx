@@ -26,7 +26,6 @@ const DIFFICULTY_TONE: Record<string, Tone> = { easy: 'success', medium: 'warnin
 
 export const ExamReviewPage: React.FC = () => {
   const { sessionId } = useParams<{ sessionId: string }>();
-  const navigate = useNavigate();
   const [exam, setExam] = useState<ExamDetail | null>(null);
   // The subject, for the one thing the session row cannot be trusted on: the
   // bar this paper should be judged against.
@@ -36,8 +35,6 @@ export const ExamReviewPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
 
-  const [filter, setFilter] = useState<'all' | 'incorrect' | 'correct' | 'flagged'>('all');
-  const [currentIndex, setCurrentIndex] = useState(0);
 
   const sid = sessionId ? parseInt(sessionId, 10) : 0;
 
@@ -46,6 +43,7 @@ export const ExamReviewPage: React.FC = () => {
     setLoading(true);
     setFetchError(null);
     setSubjectUnreadable(false);
+    setSubject(null);
     getExamDetails(sid)
       .then((detail) => {
         setExam(detail);
@@ -66,6 +64,50 @@ export const ExamReviewPage: React.FC = () => {
     // would refetch on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sid]);
+
+
+  if (isNaN(sid) || sid <= 0) {
+    return (
+      <Box sx={{ maxWidth: 800, mt: 4 }}>
+        <Alert severity="error">Invalid Exam Session ID.</Alert>
+      </Box>
+    );
+  }
+
+  if (loading) return <LoadingState label="Loading this review…" />;
+
+  if (fetchError) {
+    return (
+      <Box sx={{ maxWidth: 800, mt: 4 }}>
+        <Alert severity="error" action={<Button color="inherit" size="small" onClick={fetchExamDetails}>Retry</Button>}>
+          {fetchError}
+        </Alert>
+      </Box>
+    );
+  }
+
+  if (!exam) return <Alert severity="error">Exam session #{sid} not found in database.</Alert>;
+
+  const isMock = exam.session_kind === 'mock';
+  // Its own preparation, once read: a preparation read for another sitting never counts.
+  const owner = exam.subject_id == null
+    ? null
+    : subject?.id === exam.subject_id ? subject : subjectUnreadable ? 'unavailable' : undefined;
+
+  // The review mounts only once the owner check passes, so a review not shown records nothing
+  // (it marks misses as reviewed when they are on screen).
+  return (
+    <RecordOwnerCheck what={isMock ? 'mock review' : 'practice review'} owner={owner} onRetry={fetchExamDetails}>
+      <ExamReview exam={exam} subject={subject?.id === exam.subject_id ? subject : null} sid={sid} />
+    </RecordOwnerCheck>
+  );
+};
+
+/** One sitting's review, shown under its own preparation. */
+const ExamReview: React.FC<{ exam: ExamDetail; subject: Subject | null; sid: number }> = ({ exam, subject, sid }) => {
+  const navigate = useNavigate();
+  const [filter, setFilter] = useState<'all' | 'incorrect' | 'correct' | 'flagged'>('all');
+  const [currentIndex, setCurrentIndex] = useState(0);
 
   // How many were actually got wrong, independent of the current filter --
   // the result screen needs the number before anything has been filtered.
@@ -133,28 +175,6 @@ export const ExamReviewPage: React.FC = () => {
     }
   }, [filteredQuestions.length, currentIndex]);
 
-  if (isNaN(sid) || sid <= 0) {
-    return (
-      <Box sx={{ maxWidth: 800, mt: 4 }}>
-        <Alert severity="error">Invalid Exam Session ID.</Alert>
-      </Box>
-    );
-  }
-
-  if (loading) return <LoadingState label="Loading this review…" />;
-
-  if (fetchError) {
-    return (
-      <Box sx={{ maxWidth: 800, mt: 4 }}>
-        <Alert severity="error" action={<Button color="inherit" size="small" onClick={fetchExamDetails}>Retry</Button>}>
-          {fetchError}
-        </Alert>
-      </Box>
-    );
-  }
-
-  if (!exam) return <Alert severity="error">Exam session #{sid} not found in database.</Alert>;
-
   const currentQData = filteredQuestions[currentIndex];
 
   // Which bar this paper is actually measured against.
@@ -185,7 +205,6 @@ export const ExamReviewPage: React.FC = () => {
   const time = (exam.time_spent_seconds ?? 0) > 0 ? ` · ${minutes} minutes` : '';
 
   return (
-    <RecordOwnerCheck what={isMock ? 'mock review' : 'practice review'} owner={exam.subject_id == null ? null : subject ?? (subjectUnreadable ? 'unavailable' : undefined)}>
     <Box>
       {/* The result, interpreted: the number, what it clears, the evidence in
           one line -- then, for a mock, the verdict in the product's own
@@ -452,6 +471,5 @@ export const ExamReviewPage: React.FC = () => {
         )}
       </Section>
     </Box>
-    </RecordOwnerCheck>
   );
 };

@@ -55,10 +55,17 @@ describe('RecordOwnerCheck', () => {
     expect(screen.getByRole('link', { name: 'My Preparations' })).toBeInTheDocument();
   });
 
-  it("a record whose preparation can't be read isn't shown", () => {
-    show('unavailable');
+  it("a record whose preparation can't be read isn't shown, and can be retried", async () => {
+    const retry = vi.fn();
+    render(
+      <MemoryRouter initialEntries={['/exam-review/9?prep=8']}>
+        <RecordOwnerCheck what="mock review" owner="unavailable" onRetry={retry}><p data-testid="record">the record</p></RecordOwnerCheck>
+      </MemoryRouter>,
+    );
     expect(recordShown()).toBe(false);
-    expect(screen.getByText('This mock review belongs to a preparation that is no longer available.')).toBeInTheDocument();
+    expect(screen.getByText('Whose mock review this is could not be read.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(retry).toHaveBeenCalled();
   });
 
   it('a record of the active preparation shows', () => {

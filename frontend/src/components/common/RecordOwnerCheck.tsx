@@ -13,8 +13,8 @@ import type { Subject } from '../../types/subject';
 
 /**
  * Whose a record is, as far as the page knows it: the record's preparation; null for a record that
- * belongs to none (an old sitting); undefined while it is still being read; 'unavailable' when it is
- * not a live preparation and could not be read either.
+ * belongs to none (an old sitting); undefined while it is still being read; 'unavailable' when it
+ * could not be read.
  */
 export type RecordOwner = Subject | null | undefined | 'unavailable';
 
@@ -25,9 +25,13 @@ export type RecordOwner = Subject | null | undefined | 'unavailable';
  * this handles the rest: a valid preparation that isn't the record's, or none. It never sets the
  * context: "Open it there" goes through `openPreparation`, and the resolver decides as for any link.
  */
-export const RecordOwnerCheck: React.FC<{ what: string; owner: RecordOwner; children: React.ReactNode }> = ({
-  what, owner, children,
-}) => {
+export const RecordOwnerCheck: React.FC<{
+  what: string;
+  owner: RecordOwner;
+  /** Reads the owner again, offered when it couldn't be read. */
+  onRetry?: () => void;
+  children: React.ReactNode;
+}> = ({ what, owner, onRetry, children }) => {
   const { provided, selectedId, preparations, openPreparation } = usePreparation();
   const { pathname, search } = useLocation();
   const prepLink = usePrepLink();
@@ -48,7 +52,14 @@ export const RecordOwnerCheck: React.FC<{ what: string; owner: RecordOwner; chil
   const title = what.charAt(0).toUpperCase() + what.slice(1);
   const live = owner !== 'unavailable' && preparations.some((p) => p.id === owner.id);
   let body: React.ReactNode;
-  if (owner === 'unavailable' || (!live && !owner.is_archived)) {
+  if (owner === 'unavailable') {
+    body = (
+      <>
+        <Typography sx={{ fontWeight: 700, mb: onRetry ? 1 : 0 }}>{`Whose ${what} this is could not be read.`}</Typography>
+        {onRetry && <Button variant="outlined" size="small" onClick={onRetry}>Retry</Button>}
+      </>
+    );
+  } else if (!live && !owner.is_archived) {
     body = <Typography sx={{ fontWeight: 700 }}>{`This ${what} belongs to a preparation that is no longer available.`}</Typography>;
   } else if (!live) {
     body = (
