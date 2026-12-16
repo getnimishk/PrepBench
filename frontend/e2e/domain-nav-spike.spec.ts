@@ -397,3 +397,25 @@ test("17: an interview round opened from A in a Domain stays A's", async ({ page
   await expect(page).toHaveURL(new RegExp(`/interview-practice/\\d+/record\\?prep=${w.a.id}$`));
   await expect(page.getByText(text).first()).toBeVisible();
 });
+
+// Phase 2, Task 7 (D3): a sitting says where you are, and offers nothing to leave by.
+test('15: the exam runner names the Domain, the preparation and the page, with nothing to click', async ({ page, request }) => {
+  const w = await world(request);
+  const drill = await request.post('/api/v1/exams', { data: { subject_id: w.a.id, session_kind: 'drill', total_questions: 1 } });
+  expect(drill.status(), await drill.text()).toBe(201);
+  const route = `/exam/${(await drill.json()).id}?prep=${w.a.id}`;
+  await page.goto('/');
+  await openIn(page, w.d.name, route);
+  const bar = breadcrumb(page);
+  await expect(bar).toContainText(w.d.name);
+  await expect(bar).toContainText(w.a.name);
+  await expect(bar).toContainText('Mock Exam');
+  await expect(bar.getByRole('link')).toHaveCount(0);
+  await expect(bar.getByRole('button')).toHaveCount(0);
+  await expect(mainNav(page)).toHaveCount(0);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(bar).toBeVisible();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow, 'no sideways scroll at 390px').toBeLessThanOrEqual(0);
+});

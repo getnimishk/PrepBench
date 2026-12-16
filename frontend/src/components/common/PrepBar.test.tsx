@@ -129,6 +129,7 @@ describe('PrepBar in a focus page', () => {
     const bar = screen.getByRole('navigation', { name: 'Where you are' });
     expect(bar).toHaveTextContent('Databricks');
     expect(bar).toHaveTextContent('Associate');
+    expect(bar).toHaveTextContent('Mock Exam');
     expect(within(bar).queryAllByRole('link')).toHaveLength(0);
     expect(within(bar).queryAllByRole('button')).toHaveLength(0);
   });
@@ -137,6 +138,8 @@ describe('PrepBar in a focus page', () => {
     await renderAt('/exam/9', 't:5', true);
     const bar = screen.getByRole('navigation', { name: 'Where you are' });
     expect(bar).toHaveTextContent('Agentic AI');
+    expect(bar).toHaveTextContent('Mock Exam');
+    expect(bar).not.toHaveTextContent('Databricks');
     expect(within(bar).queryAllByRole('link')).toHaveLength(0);
   });
 });
