@@ -220,7 +220,7 @@ const ExamReview: React.FC<{ exam: ExamDetail; subject: Subject | null; sid: num
           : `${evidence}, ${isPassed ? 'above' : 'under'} the ${Math.round(passMark)}% pass mark${time}.`}
         actions={(
           <>
-            <Button component={RouterLink} to={isMock ? '/exam-setup' : '/practice'} variant="outlined">
+            <Button component={RouterLink} to={prepLink(isMock ? '/exam-setup' : '/practice')} variant="outlined">
               ← {isMock ? 'Mock exam' : 'Back to practice'}
             </Button>
             <Button variant="outlined" onClick={() => navigate(prepLink('/practice'))}>Practise again</Button>

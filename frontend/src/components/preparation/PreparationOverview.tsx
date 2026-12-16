@@ -169,21 +169,21 @@ export const InsideRows: React.FC<{ subject: Subject; facts: OverviewFacts | nul
       <Row
         title="Practice"
         detail="Weak topics, spaced repetition, custom practice and the full mock"
-        action={open('/practice', 'Practice')}
+        action={open(prepLink('/practice', subject.id), 'Practice')}
       />
-      <Row title="Review" detail={reviewDetail} action={open('/review', 'Review')} />
+      <Row title="Review" detail={reviewDetail} action={open(prepLink('/review', subject.id), 'Review')} />
       <Row
         title="Assessment"
         detail={subject.has_exam_profile
           ? `${r.mock_count} full mock${r.mock_count === 1 ? '' : 's'} · performance and readiness`
           : 'Performance by area'}
-        action={open('/analytics', 'Insights')}
+        action={open(prepLink('/analytics', subject.id), 'Insights')}
       />
       <Row
         title="Question Bank"
         detail={`${subject.question_count} question${subject.question_count === 1 ? '' : 's'}`
           + (facts?.bank ? ` · ${facts.bank.missed_at_least_once} missed at least once` : '')}
-        action={open('/question-bank', 'Question Bank')}
+        action={open(prepLink('/question-bank', subject.id), 'Question Bank')}
       />
     </>
   );

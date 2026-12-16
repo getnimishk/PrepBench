@@ -8,6 +8,7 @@ import { Link as RouterLink } from 'react-router-dom';
 import { Box, Button } from '@mui/material';
 import type { ExamDetail } from '../../types/exam';
 import { Bar, BigFigure, Detail, Eyebrow, Grid, Panel, Section, Sub } from '../ui/primitives';
+import { usePrepLink } from '../../context/usePrepLink';
 
 /**
  * What this one session showed, by area -- counted from its own answers.
@@ -91,6 +92,7 @@ const Figure: React.FC<{ label: string; value: React.ReactNode; detail?: React.R
 );
 
 export const SessionBreakdown: React.FC<{ exam: ExamDetail }> = ({ exam }) => {
+  const prepLink = usePrepLink();
   const summary = useMemo(() => {
     const answers = new Map(exam.answers.map((a) => [a.question_id, a]));
     const answered: { domain: string; topic: string; correct: boolean }[] = [];
@@ -167,7 +169,7 @@ export const SessionBreakdown: React.FC<{ exam: ExamDetail }> = ({ exam }) => {
                 {/* Outlined: the page's one filled action is reading the misses. */}
                 <Button
                   component={RouterLink}
-                  to={isMock ? '/review' : '/practice?tab=spaced'}
+                  to={prepLink(isMock ? '/review' : '/practice?tab=spaced')}
                   variant="outlined"
                 >
                   {isMock ? 'Open review' : 'Spaced repetition'}

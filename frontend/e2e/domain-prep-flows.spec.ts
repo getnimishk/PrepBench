@@ -439,6 +439,15 @@ test('a Search result opens in its own preparation, and one elsewhere asks first
     return found.items[0] as { id: number; subject_id: number };
   };
   const header = () => page.getByRole('button', { name: /^Working in:/ });
+  // Checkpoint 2, Important 2: where the question opened, not only the address. The review is a
+  // modal (the page behind it is hidden from the accessibility tree), so the bar is read after it closes.
+  const opensUnder = async (text: string, owner: { name: string }) => {
+    const review = page.getByRole('dialog', { name: 'Question review' });
+    await expect(review).toContainText(text);
+    await review.getByRole('button', { name: /close/i }).first().click();
+    await expect(review).toHaveCount(0);
+    await expect(page.getByRole('navigation', { name: 'Where you are' })).toContainText(owner.name);
+  };
 
   await page.goto('/');
   await pickContext(page, d.name);
@@ -448,18 +457,30 @@ test('a Search result opens in its own preparation, and one elsewhere asks first
   expect(qb.subject_id).toBe(b.id);
   await page.getByRole('link', { name: `Open question ${qb.id}` }).click();
   await expect(page).toHaveURL(new RegExp(`/question-bank\\?question=${qb.id}&prep=${b.id}$`));
-  await expect(page.getByText(`B asks about ${token}`).first()).toBeVisible();
+  await opensUnder(`B asks about ${token}`, b);
+  await expect(page.getByRole('button', { name: `Switch preparation, current: ${b.name}` })).toBeVisible();
   await expect(header()).toHaveAccessibleName(new RegExp(`Working in: ${d.name}`));
 
+  // A stale link to B's question under A: B is named, nothing opens, and "Open it there" leads to B.
+  await page.goto(`/question-bank?question=${qb.id}&prep=${a.id}`);
+  await expect(page.getByText(`This question belongs to ${b.name}.`)).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Question review' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: `Switch preparation, current: ${a.name}` })).toBeVisible();
+  await page.getByRole('button', { name: 'Open it there' }).click();
+  await expect(page).toHaveURL(new RegExp(`/question-bank\\?question=${qb.id}&prep=${b.id}$`));
+  await opensUnder(`B asks about ${token}`, b);
+  await expect(header()).toHaveAccessibleName(new RegExp(`Working in: ${d.name}`));
+  await page.goto(`/search?q=${token}`);
+
   // A result of C, in another Domain: the prompt, and the header stays until the click.
-  await page.goBack();
   const qc = await ownerOf(`C asks about ${token}`);
   await page.getByRole('link', { name: `Open question ${qc.id}` }).click();
   await expect(page.getByText(`This page is for ${c.name}, in ${e.name}.`)).toBeVisible();
   await expect(header()).toHaveAccessibleName(new RegExp(`Working in: ${d.name}`));
   await page.getByRole('button', { name: `Open it in ${e.name}` }).click();
+  // C's review opens as a modal, which hides the header: read it once the review is closed.
+  await opensUnder(`C asks about ${token}`, c);
   await expect(header()).toHaveAccessibleName(new RegExp(`Working in: ${e.name}`));
-  await expect(page.getByText(`C asks about ${token}`).first()).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(/\/search\?q=/);
   await expect(header()).toHaveAccessibleName(new RegExp(`Working in: ${e.name}`));

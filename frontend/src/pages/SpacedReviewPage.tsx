@@ -56,10 +56,10 @@ export const SpacedReviewPage: React.FC = () => {
   const domain = searchParams.get('domain');
   const from = searchParams.get('from');
   const exitTo = from === 'review'
-    ? '/review'
+    ? prepLink('/review')
     : from === 'area' && domain && selectedId
       ? prepLink(`/analytics/area?domain=${encodeURIComponent(domain)}`, selectedId)
-      : '/practice?tab=spaced';
+      : prepLink('/practice?tab=spaced');
 
   const [deck, setDeck] = useState<SpacedDeck | null>(null);
   const [loading, setLoading] = useState(true);

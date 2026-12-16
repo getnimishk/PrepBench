@@ -91,7 +91,7 @@ describe('InsightsDomainPage', () => {
     const practise = await screen.findByRole('link', { name: /Practise this area/ });
     expect(practise).toHaveAttribute('href', '/exam-setup?kind=drill&domain=Scrum+Events&prep=1');
     expect(screen.getByRole('link', { name: 'Verify 3 due' })).toHaveAttribute(
-      'href', '/practice/spaced?domain=Scrum%20Events&from=area',
+      'href', '/practice/spaced?domain=Scrum+Events&from=area&prep=1',
     );
     expect(screen.queryByRole('link', { name: /Review \d+ miss/ })).not.toBeInTheDocument();
   });

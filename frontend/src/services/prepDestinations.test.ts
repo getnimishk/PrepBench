@@ -17,10 +17,12 @@ import { routeFor } from './routeContext';
  * - A `preparation` or `unowned` page asks "Which preparation?" without it: an extra question,
  *   nothing recorded wrongly. Phase 2 (Task 5) holds those links to the helper too.
  *
- * This reads a link whose target is written on the same line. It can't see a target held in a
- * variable, in data or in a ternary, a query rewrite, or a `prepLink` with no preparation open:
- * `e2e/domain-prep-links.spec.ts` and `e2e/domain-prep-flows.spec.ts` follow the rendered links and
- * check whose record the work becomes.
+ * This reads a link's whole target (a `to={…}`, `href`, `navigate(…)` or the overview's `open(…)`,
+ * over as many lines as it takes), every arm of a ternary in it, and a `const` it names in the same
+ * file, with every `prepLink(…)` call taken out first (checkpoint 2, Important 1). It can't see a
+ * target held in data or built in a `.ts` helper, a query rewrite, or a `prepLink` with no
+ * preparation open: `e2e/domain-prep-links.spec.ts` and `e2e/domain-prep-flows.spec.ts` follow the
+ * rendered links and check whose record the work becomes.
  */
 const sources = import.meta.glob<string>(['../**/*.tsx', '!../**/*.test.tsx'], { query: '?raw', import: 'default', eager: true });
 
@@ -39,27 +41,92 @@ const PLAIN = [
   "../pages/PreparationNewPage.tsx: '/preparations'", // after creating one, which becomes the header
   '../pages/DomainsPage.tsx: guidePreviewPath(cp.pack_id', // a preview of the Domain's own pin
   '../pages/SearchPage.tsx: `/recordings/', // a take names no preparation (recordings are unscoped, an open product decision)
+  "../pages/PreparationEditPage.tsx: '/preparations'", // after deleting the open preparation: there is none to name
 ];
 
-const LINK = /(?:\b(?:to|href)=(?:\{|(?="))|\bnavigate\()([^\n]*)/g;
+const LINK = /\b(?:to|href)=(?=[{"'])|\bnavigate\(|\bopen\(/g;
 const BUILT = /^\s*(?:(?:withPreview|guideChapterPath|guidePreviewPath|scenarioPath)\(|[`$\w{?!.]*\.basePath\b)/;
+const PAIRS: Record<string, string> = { '{': '}', '(': ')', '[': ']' };
 
-/** The address a link's target spells out, its `${…}` parts as ids; null when it isn't spelled out. */
-function addressOf(target: string): string | null {
-  const written = /^\s*(["'`])(\/.*?)\1/.exec(target)?.[2];
+/** From an opening bracket at `start`, the text up to its partner (strings and templates skipped). */
+function balanced(source: string, start: number): string {
+  const stack: string[] = [];
+  for (let i = start; i < source.length; i += 1) {
+    const c = source[i];
+    if (c === '"' || c === "'" || c === '`') {
+      const end = source.indexOf(c, i + 1);
+      if (end < 0) break;
+      // A template's `${…}` can hold brackets; it is skipped whole, like any string.
+      i = end;
+    } else if (c in PAIRS) stack.push(PAIRS[c]);
+    else if (c === stack[stack.length - 1]) {
+      stack.pop();
+      if (stack.length === 0) return source.slice(start + 1, i);
+    }
+  }
+  return source.slice(start + 1);
+}
+
+/** The expression a link names: the braces' or call's contents, or the quoted address after `to=`. */
+function targetAt(source: string, at: number, token: string): string {
+  const open = at + token.length - (token.endsWith('(') ? 1 : 0);
+  const c = source[open];
+  if (c === '{' || c === '(') return balanced(source, open);
+  const quoted = /^(["'])[^"'\n]*\1/.exec(source.slice(open));
+  return quoted ? quoted[0] : '';
+}
+
+/** A target that is a bare name: the `const` it names in the same file, else itself. */
+function resolved(source: string, target: string): string {
+  const name = /^\s*([A-Za-z_]\w*)\s*$/.exec(target)?.[1];
+  if (!name) return target;
+  const at = new RegExp(`\\bconst ${name}\\s*(?::[^=]+)?=\\s*`).exec(source);
+  if (!at) return target;
+  const from = at.index + at[0].length;
+  const end = source.indexOf(';', from);
+  return source.slice(from, end < 0 ? undefined : end);
+}
+
+/** The expression with every `prepLink(…)` call taken out: what is left drops the preparation. */
+function withoutPrepLinks(expr: string): string {
+  let out = expr;
+  for (let at = out.indexOf('prepLink('); at >= 0; at = out.indexOf('prepLink(')) {
+    const inner = balanced(out, at + 'prepLink'.length);
+    out = `${out.slice(0, at)}KEPT${out.slice(at + 'prepLink('.length + inner.length + 1)}`;
+  }
+  return out;
+}
+
+/** Every address the expression can produce: its start and every ternary or fallback arm. */
+function arms(expr: string): string[] {
+  const found: string[] = [];
+  const ARM = /(?:^|\?|:|\|\||\?\?|,)\s*('\/[^'\n]*'|"\/[^"\n]*"|`\/[^`]*`)/g;
+  if (BUILT.test(expr)) found.push(expr.trim());
+  for (const m of expr.matchAll(ARM)) found.push(m[1]);
+  return found;
+}
+
+/** The address a quoted arm spells out, its `${…}` parts as ids. */
+function addressOf(arm: string): string | null {
+  const written = /^(["'`])(\/.*?)\1$/s.exec(arm.trim())?.[2];
   return written === undefined ? null : written.replace(/\$\{[^}]*\}/g, '1').replace(/[?#].*$/, '');
 }
 
-function needsPrep(target: string): boolean {
-  if (BUILT.test(target)) return true;
-  const address = addressOf(target);
+function needsPrep(arm: string): boolean {
+  if (BUILT.test(arm)) return true;
+  const address = addressOf(arm);
   // "/" is Domain Home, on purpose: what "Home" opens inside a Domain.
   if (address === null || address === '/') return false;
   return routeFor(address) !== null;
 }
 
 function unkept(source: string): string[] {
-  return [...source.matchAll(LINK)].map((m) => m[1]).filter(needsPrep).map((t) => t.trim().slice(0, 90));
+  return [...source.matchAll(LINK)].flatMap((m) => {
+    const target = resolved(source, targetAt(source, m.index, m[0]));
+    // A call's first argument is the address; `open('/x', 'Label')`'s label is not.
+    const expr = m[0].endsWith('(') ? target.split(/,(?![^(]*\))/)[0] : target;
+    return arms(withoutPrepLinks(expr)).filter(needsPrep).map((t) => t.replace(/\s+/g, ' ').trim().slice(0, 90));
+  });
 }
 
 describe('every internal link keeps the open preparation', () => {
@@ -85,7 +152,12 @@ describe('every internal link keeps the open preparation', () => {
       '<Link to={lab.basePath}>', '<Link to={`${lab.basePath}/${e.slug}`}>', '<Link to={guideChapterPath(p, c)}>',
       '<Button to="/settings/ai">', '<Box component="a" href="/settings/ai">', "navigate('/system-design')", '<Link to={`/exam-review/${id}`}>', '<Link to="/recordings">', '<Link to={`/subjects/${id}`}>', '<Link to="/practice">', '<Link to="/question-bank?x=1">',
     ]) expect(unkept(link), link).toHaveLength(1);
-    for (const link of ["<Link to={prepLink('/learn')}>", '<Link to="/">']) {
+    // Checkpoint 2, Important 1: a ternary's arms, a target on the next line, a named const, the overview's helper.
+    expect(unkept("<Button to={isMock ? '/exam-setup' : '/practice'}>")).toHaveLength(2);
+    expect(unkept("<Button to={\n  isMock\n    ? prepLink('/review')\n    : '/practice?tab=spaced'\n}>")).toEqual(["'/practice?tab=spaced'"]);
+    expect(unkept("const exitTo = from ? '/review' : prepLink(`/analytics/area?d=${x}`, id);\n<Button to={exitTo}>")).toEqual(["'/review'"]);
+    expect(unkept("action={open('/practice', 'Practice')}")).toEqual(["'/practice'"]);
+    for (const link of ["<Link to={prepLink('/learn')}>", '<Link to="/">', "<Link to={prepLink(a ? '/review' : '/practice', id)}>", "action={open(prepLink('/learn', id), 'Learn')}"]) {
       expect(unkept(link), link).toHaveLength(0);
     }
   });

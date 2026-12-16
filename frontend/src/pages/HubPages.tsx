@@ -221,7 +221,7 @@ const RecommendedPractice: React.FC<{
   onChooseTab: (tab: PracticeTab) => void;
 }> = ({ loadFailed, onRetry, primary, resumable, weak, spacedDue, onChooseTab }) => {
   const prepLink = usePrepLink();
-  const mockHref = primary ? prepLink(`/exam-setup?kind=mock`, primary.id) : '/exam-setup?kind=mock';
+  const mockHref = prepLink('/exam-setup?kind=mock', primary?.id);
   const mockIsRecommendation = !!primary && !resumable && !weak;
 
   let recommended: React.ReactNode;

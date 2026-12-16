@@ -130,7 +130,7 @@ export const InsightsDomainPage: React.FC = () => {
 
   const reading = explainArea(detail, subject?.readiness ?? null);
   const practise = subject ? prepLink(drillHref(detail.domain), subject.id) : null;
-  const reviewDue = `/practice/spaced?domain=${encodeURIComponent(detail.domain)}&from=area`;
+  const reviewDue = prepLink(`/practice/spaced?domain=${encodeURIComponent(detail.domain)}&from=area`, subject?.id);
 
   return (
     <Box>
