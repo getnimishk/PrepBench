@@ -36,8 +36,7 @@ test('switching preparation changes what the Question Bank shows, and switching 
   await expect(page.getByText(betaQuestion)).toBeVisible();
   await expect(page.getByText(alphaQuestion)).toHaveCount(0);
 
-  // Back to the first: its state must be intact, not merely re-fetched into
-  // something that happens to look similar.
+  // Back to the first: its own questions again, and none of the second's.
   await openIn(page, alpha.name, '/question-bank');
   await expect(page.getByText(alphaQuestion)).toBeVisible();
   await expect(page.getByText(betaQuestion)).toHaveCount(0);

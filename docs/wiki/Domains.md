@@ -27,6 +27,8 @@ A Domain's name is never another live Domain's or a preparation's, ignoring case
 
 The header picker ("Working in") lists the Domains, then the standalone preparations. A preparation inside a Domain isn't listed: you open it from its Domain's Home, and the address then names it (`?prep=<id>`), so a refresh, Back or a copied link opens the same page for the same preparation. Picking in the header opens that Domain's or preparation's Home. Your choice is remembered as `prepbench.selectedContext`.
 
+Under the header, a bar says where you are: the Domain, the open preparation (a switcher to the Domain's other preparations, which never changes the header) and the page. Every link inside a preparation keeps it. A link to another preparation's page names that preparation. If it is in another Domain, or stands alone, the page asks before opening it, and the header changes only when you click. A mock review, a preparation's overview or a linked question that belongs to another preparation isn't shown under the open one: the page names whose it is, with **Open it there**. During a sitting or a recording, the bar is plain text with nothing to click.
+
 ## What a Domain has
 
 - **Its own Home.** It shows the Domain's roadmaps with its own progress and next topic, the guides it pins with the scenarios, labs and Say-it answers they open, and each preparation as itself: its own roadmap progress, and a certification's own readiness verdict. Nothing is added up across preparations: a Domain has no percentage and no readiness.
@@ -40,7 +42,7 @@ The header picker ("Working in") lists the Domains, then the standalone preparat
 
 A Domain has no question bank, no mock exams, no readiness and no Insights. Insights and Agile Metrics are disabled in the sidebar while a Domain is chosen. A certification's readiness stays its own, computed from its own mocks.
 
-Adding a preparation to a Domain moves nothing into the Domain: its questions, mocks, verdict, roadmaps and guides stay its own. To reach a certification's practice from the Domain, use its card on the Domain's Home. The card shows how many questions and mocks it has, and buttons for its **Question bank**, **Mock exam** (once it has questions and an exam format) and, for Scrum, **Agile Metrics**. Each button switches the header to that certification first, so the screen you land on is the certification's own.
+Adding a preparation to a Domain moves nothing into the Domain: its questions, mocks, verdict, roadmaps and guides stay its own. To reach a certification's practice from the Domain, use its card on the Domain's Home. The card shows how many questions and mocks it has, and buttons for its **Question bank**, **Mock exam** (once it has questions and an exam format) and, for Scrum, **Agile Metrics**. Each button opens that screen for the certification inside the Domain: the header stays the Domain, and the screen is the certification's own.
 
 ## Leaving and deleting
 

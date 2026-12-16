@@ -145,8 +145,9 @@ is stored as `prepbench.selectedContext` (`t:<id>` / `d:<id>`).
   certification. `/say-it` lists the Domain's saved answers; Insights and Agile Metrics are disabled in a Domain.
   Joining a Domain moves nothing (decisions 2, 6, 12; the learner confirmed this on 2026-12-10). Instead a certification's card
   on Domain Home shows its question and mock counts and its own practice: Question bank, Mock exam (only with questions
-  loaded and an exam profile) and Agile Metrics, each by the sidebar's `isNavKeySupported` rule for that certification. Each button makes the
-  certification the context first (the learner's click), then opens the screen; none of it becomes the Domain's.
+  loaded and an exam profile) and Agile Metrics, each by the sidebar's `isNavKeySupported` rule for that certification. Each button opens
+  the screen for that certification inside the Domain (`?prep=<id>`; the header stays the Domain, since Domain navigation
+  phase 1); none of it becomes the Domain's.
 - Workspace and Evidence show a Domain only its own rows, with a read-only Deleted Domains group.
 - Tests mocking `usePreparation` wrap the mock in `withActive()` (`src/test/activeContext.ts`), which derives `active`,
   `scope` and capabilities from `selected`.
@@ -163,33 +164,52 @@ is stored as `prepbench.selectedContext` (`t:<id>` / `d:<id>`).
   release (`docs/wiki/Domains.md`, `docs/releases/domains.md`).
 - The legacy columns and `subject_content_packs` stay, unread, until a later clean-up release (spec §4.1, principle 5).
 
-**Domain navigation (phases 0-1, 2026-12-11/12).** Spec: `docs/superpowers/specs/2026-12-11-domain-navigation-and-home-design.md`.
+**Domain navigation (phases 0-2, 2026-12-11 to 16).** Spec: `docs/superpowers/specs/2026-12-11-domain-navigation-and-home-design.md`.
+Phase 1 was signed off on 2026-12-16. Phase 2 (2026-12-16; plan `docs/superpowers/plans/2026-12-16-domain-navigation-phase2.md`,
+decisions D1-D8) adds the `owned` pages, one link rule for every page, Search's owner and the focus bar.
 The header is where the learner works (a Domain or a standalone preparation); the address is the page, and inside a
 Domain it names the open preparation as `?prep=<id>`. One resolver (`context/resolvePreparation.ts`) decides both
 together, so a refresh, Back, a copied link or a new tab opens the same page for the same preparation.
 - A header pick opens the picked context's Home and drops `?prep`. Back returns to the old address, where a page for a
   preparation elsewhere asks before reopening it ("This page is for A, in D"); Back never changes the header.
-- Every route is classified in `services/routeContext.ts` (`preparation | unowned | domain | global`, and whether the
-  preparation switcher may keep it); its test fails on any `App.tsx` route left out, and on a page that reads the
+- Every route is classified in `services/routeContext.ts` (`preparation | unowned | domain | owned | global`, and whether
+  the preparation switcher may keep it); its test fails on any `App.tsx` route left out, and on a page that reads the
   active preparation while classified as needing none. Classify every new route there.
+- An `owned` page shows one preparation's record (the overview `/subjects/:id`, a mock review `/exam-review/:id`; phase 2).
+  An address naming another preparation asks, as anywhere; then `components/common/RecordOwnerCheck.tsx` compares the
+  record's owner with the active preparation and shows the record only to its owner. Otherwise it names the owner, with
+  "Open it there" (`openPreparation`). A mock review mounts nothing (and marks nothing reviewed) until the check passes.
+  The Question Bank uses the same check, `inline`, for a linked question (`?question=<id>`) of another preparation.
 - One gate (`components/common/PrepGate.tsx`, in both layouts) decides what a page shows while the address is checked,
   for an unknown or elsewhere preparation, and for a page that needs a preparation with none open ("Which
   preparation?" in a Domain, the focus-area list otherwise). Pages don't render their own pickers for this. A `global`
   page is shown even when the address's preparation is unknown or elsewhere, so archiving it there never swaps the page out.
 - "All contexts at a glance" is a choice, stored as `none`: an address naming a preparation then asks. Only a profile
   where nothing was ever chosen, or whose choice no longer exists, takes its header from an address.
-- Links from a preparation's pages go through `usePrepLink()` (adds `?prep` inside a Domain, nothing for a standalone
-  preparation; a page about one named preparation passes its id). **Every link to a page that opens without
-  asking must use it** (the learner's rule, 2026-12-12), except "Home" links to `/` and the Domain's own pages: a
-  `domain` page also works for the Domain, and a `global` page's writes (Settings, System Design, Recordings, a sitting)
-  don't depend on the open preparation, but it shows the sidebar, so without `?prep` the next page is the Domain's and the
-  work is recorded under it. A link from a page about something else names it, or `null` for a Domain's own. `services/prepDestinations.test.ts` checks this from
-  the route table; `e2e/domain-prep-links.spec.ts` and `e2e/domain-prep-flows.spec.ts` check whose record the work
-  becomes. Plain only where the open preparation is no longer the one to name (just created or deleted one). Left for
-  Phase 2 by the learner: the preparation overview page, Evidence and Workspace to each other, and a notification's
-  "Edit plan". Not covered either: links to pages that ask "Which preparation?", which record nothing wrongly.
+- One rule writes a link that names a preparation: `hrefForPreparation(header, to, id)` (`services/prepLinks.ts`). The
+  standalone header's own preparation keeps a plain address; any other carries `?prep=<id>`. `openPreparation`,
+  `usePrepLink()(to, id)` and the provider's `?subject=` rewrite all use it. Links from a preparation's pages go through
+  `usePrepLink()` (adds `?prep` inside a Domain, nothing for a standalone preparation). A link about another named
+  preparation passes its id: a notification's `subject_id`, a Search question result's `subject_id`, the overview's own
+  id, a daily goal's. `null` is for a Domain's own. **Every internal link uses it**, for every route need (the
+  learner's rule, 2026-12-12, extended to every page in phase 2). The exceptions are "Home" (`/`) and the test's
+  `EXEMPT` files: the Domain's own pages, where no preparation is open, and a role page, which is about none. Without `?prep`, a `domain` or `global`
+  page opens as the Domain's and the next page's work is recorded under it, and a `preparation` page asks "Which
+  preparation?". `services/prepDestinations.test.ts` checks this from the route table. It reads a link's whole target
+  over lines, every ternary arm, a `const` it names in the same file and the overview's `open(…)`; its `PLAIN` list holds
+  the plain-on-purpose ones (just created or deleted the open preparation). It can't see targets built in `.ts` helpers
+  or held in data: `e2e/domain-prep-links.spec.ts`, `domain-prep-flows.spec.ts` and `preparation-home-walk.spec.ts`
+  follow the rendered links and check through the API whose record the work becomes.
+- No internal link writes `?subject=` (`services/noSubjectLinks.test.ts`). The provider still reads it from an old
+  bookmark and rewrites it to `?prep=` (decision D4, until a later release).
+- Search's question results carry `subject_id`: ownership only, so the link can name the preparation. Which questions
+  are found is unchanged (phase 2, D8; `test_a_question_result_names_its_own_preparation`).
   `openPreparation(id, path)` is the one way to open a preparation; `selectContext` is called only by the header picker
   and the focus-area list (`selectContextCallers.test.ts`).
+- A focus page (`FocusLayout`, not `bare`: the exam runner, the system design answer, a recording) shows `<PrepBar plain />`:
+  Domain, preparation and page as text, with nothing to click.
+- The picker and the focus-area list pass `domainsRead ? domains : null` to `headerEntries`, as the resolver does, so
+  with the Domains unread a preparation inside one is never offered alone.
 - The sidebar follows the active preparation; in a Domain with none open, a page one preparation has opens it, several
   ask, none disables it. While the address is checked it names no preparation.
 - E2E: `pickContext(page, name)` picks and asserts the landing on Home; `openIn(page, name, path)` picks, then opens
@@ -410,7 +430,7 @@ retry default is never stated, because the notes record a conflict (§19). Scope
   - `ExamEngine._select()` resolves a subject from `req.subject_id` (direct FK lookup) or, for legacy `certification`-string-only callers, via `SubjectRepository.get_by_certification(cert.strip())` — never via token/ILIKE domain matching. The "no questions" refusal checks `QuestionRepository.count_for_subject(subject.id)` **before** the global `count() == 0` check, so Kafka (0 questions) returns a correct refusal even when PSM I questions exist globally.
   - `ReviewService.pick_check_question()` → inner `candidates()` filters by `Question.subject_id == missed.subject_id` (or `Question.certification == missed.certification` as a legacy fallback). A check question can never cross subject boundaries.
   - `?subject=` is a compatibility input, read once by the provider on every page and rewritten in place to `?prep=` (or dropped, for the standalone header's own preparation), once the preparations are read; on `/certification` and `/interview` a slug wins over an id. Pages (Question Bank, Exam setup, the hubs) read only the resolved active preparation, never the address (Domain navigation phase 1, replacing the earlier `effectiveSubjectId` and exam-setup precedence rules).
-  - Regression suites: `backend/tests/test_subject_isolation_hardening.py` (8 tests — Kafka refuses with 0 questions, no PSM→Kafka token overlap, Kafka mock/drill refused with 400, review queue subject boundary, PSM I positive control, certification-string-only refusal for Kafka, Kafka spaced-review deck/count/drill empty while PSM I cards are due) and `backend/tests/test_preparation_isolation.py` (17 tests). Both must pass green at all times. Frontend: `CertificationHubPage.test.tsx` subject-switch isolation test and `QuestionBankPage.test.tsx` `?subject=` URL param test also pin these invariants.
+  - Regression suites: `backend/tests/test_subject_isolation_hardening.py` (8 tests — Kafka refuses with 0 questions, no PSM→Kafka token overlap, Kafka mock/drill refused with 400, review queue subject boundary, PSM I positive control, certification-string-only refusal for Kafka, Kafka spaced-review deck/count/drill empty while PSM I cards are due) and `backend/tests/test_preparation_isolation.py` (17 tests). Both must pass green at all times. Frontend: `CertificationHubPage.test.tsx` subject-switch isolation test and `QuestionBankPage.test.tsx`'s 'takes its preparation from the resolver, not the address' test also pin these invariants.
 - **Phase 4 stabilization (2026-10-07 -- do not reopen)**:
   - **No silent PSM I default.** `PreparationProvider` resolves a missing, invalid or deleted
     stored choice to `null` (and clears the stale id); it never selects `list[0]`. ExamSetup,

@@ -58,7 +58,7 @@ test("Insights shows the picked preparation's areas only, and opens one to what 
   await expect(page.getByText(first.text).first()).toBeVisible();
 });
 
-test('picking another preparation on an area page goes back to Insights for that preparation', async ({ page, request }) => {
+test("opening another preparation's Insights from an area page shows only that preparation's areas", async ({ page, request }) => {
   const one = await createCertification(request, 'Area One');
   const two = await createCertification(request, 'Area Two');
   const oneArea = `One Area ${tag()}`;
