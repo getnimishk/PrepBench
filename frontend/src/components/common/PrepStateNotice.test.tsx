@@ -10,6 +10,8 @@ import { MemoryRouter } from 'react-router-dom';
 import { PreparationProvider, usePreparation } from '../../context/PreparationContext';
 import { PrepStateNotice, WhichPreparation } from './PrepStateNotice';
 import { CONTEXT_KEY, NAV_DOMAINS, NAV_PREPARATIONS } from '../../test/navFixtures';
+import { sectionFor } from './navigation';
+import { ROUTES } from '../../services/routeContext';
 
 const mockGetSubjects = vi.fn();
 const mockGetDomains = vi.fn();
@@ -91,5 +93,20 @@ describe('WhichPreparation', () => {
     mockGetSubjects.mockResolvedValue(NAV_PREPARATIONS.filter((p) => p.kind !== 'certification'));
     await renderAt(<WhichPreparation navKey="bank" path="/question-bank" />, '/question-bank', 'd:2');
     expect(screen.getByText('No preparation in Databricks has this page.')).toBeInTheDocument();
+  });
+
+  // Phase 2, Task 8 (Phase 1 minor 6). The minor's premise didn't hold: a session report is under
+  // the Rounds entry, so it is filtered by `interview` like every page that can ask. Both are pinned.
+  it('Which preparation on a session report lists only members with interview', async () => {
+    mockGetSubjects.mockResolvedValue(NAV_PREPARATIONS.map((p) => (p.id === 7 ? { ...p, lab_interview_question_count: 1 } : p)));
+    const path = '/interview-practice/sessions/3/report';
+    await renderAt(<WhichPreparation navKey={sectionFor(path).key} path={path} />, path, 'd:2');
+    expect(screen.getAllByRole('link').map((l) => l.textContent)).toEqual(['Associate']);
+  });
+
+  it('every page that can ask "Which preparation?" has a rail entry to filter by', () => {
+    const asking = ROUTES.filter((r) => r.need === 'preparation' || r.need === 'unowned');
+    expect(asking.length).toBeGreaterThan(5);
+    for (const r of asking) expect(sectionFor(r.path.replace(/:\w+/g, '1')).key, r.path).not.toBeNull();
   });
 });

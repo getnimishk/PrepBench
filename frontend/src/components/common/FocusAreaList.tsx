@@ -10,8 +10,8 @@ import { Detail } from '../ui/primitives';
 
 /** The header's choices as a list: choosing one makes it where the learner works and opens its Home. */
 export const FocusAreaList: React.FC = () => {
-  const { preparations, domains, selectContext } = usePreparation();
-  const entries = headerEntries(preparations, domains);
+  const { preparations, domains, domainsRead, selectContext } = usePreparation();
+  const entries = headerEntries(preparations, domainsRead ? domains : null);
   const countIn = (id: number) => preparations.filter((p) => p.learning_domain_id === id).length;
   const kindOf = (entry: HeaderEntry) => {
     if (entry.ref.kind === 'domain') {

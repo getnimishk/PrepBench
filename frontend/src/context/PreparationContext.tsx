@@ -70,6 +70,9 @@ export interface PreparationContextValue {
   preparations: Subject[];
   /** Selectable Domains: live ones only. */
   domains: LearningDomain[];
+  /** Whether the Domains were read. Unread, a preparation naming one is still in it: pass
+   *  `domainsRead ? domains : null` to `headerEntries`, as the resolver does. */
+  domainsRead: boolean;
   /** The chosen Track. Null when nothing, or a Domain, is chosen. */
   selected: Subject | null;
   /** The chosen Track's id. Null when nothing, or a Domain, is chosen. */
@@ -112,6 +115,7 @@ export interface PreparationContextValue {
 const PreparationContext = createContext<PreparationContextValue>({
   preparations: [],
   domains: [],
+  domainsRead: false,
   selected: null,
   selectedId: null,
   context: null,
@@ -392,6 +396,7 @@ export const PreparationProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const value = useMemo<PreparationContextValue>(() => ({
     preparations,
     domains,
+    domainsRead,
     selected,
     selectedId,
     context,
@@ -409,7 +414,7 @@ export const PreparationProvider: React.FC<{ children: React.ReactNode }> = ({ c
     elsewhere,
     openPreparation,
     confirmElsewhere,
-  }), [preparations, domains, selected, selectedId, context, selectContext, selectCreatedPreparation,
+  }), [preparations, domains, domainsRead, selected, selectedId, context, selectContext, selectCreatedPreparation,
     active, domain, scope,
     load, loading, error, capabilities, prepState, elsewhere, openPreparation, confirmElsewhere]);
 

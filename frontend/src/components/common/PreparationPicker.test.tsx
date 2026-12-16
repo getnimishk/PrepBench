@@ -6,7 +6,7 @@ import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { PreparationProvider } from '../../context/PreparationContext';
 import { PreparationPicker } from './PreparationPicker';
 import { CONTEXT_KEY, NAV_DOMAINS, NAV_PREPARATIONS } from '../../test/navFixtures';
@@ -18,11 +18,18 @@ vi.mock('../../services/api', () => ({
   getLearningDomains: (...a: unknown[]) => mockGetDomains(...a),
 }));
 
-const renderPicker = (stored: string | null) => {
+/** Where the router is, and Back, as a person presses it. */
+const History: React.FC = () => {
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  return <><span data-testid="where">{pathname}</span><button type="button" onClick={() => navigate(-1)}>Back</button></>;
+};
+
+const renderPicker = (stored: string | null, at = '/') => {
   if (stored) localStorage.setItem(CONTEXT_KEY, stored);
   render(
-    <MemoryRouter initialEntries={['/']}>
-      <PreparationProvider><PreparationPicker /></PreparationProvider>
+    <MemoryRouter initialEntries={[at]}>
+      <PreparationProvider><PreparationPicker /><History /></PreparationProvider>
     </MemoryRouter>,
   );
 };
@@ -51,5 +58,27 @@ describe('PreparationPicker', () => {
   it('is named for where you work', async () => {
     renderPicker('d:2');
     expect(await screen.findByRole('button', { name: 'Working in: Databricks. Change where you work' })).toBeInTheDocument();
+  });
+
+  // Phase 2, Task 8 (Phase 1 minor 1): the picker lists what the resolver resolves.
+  it('with the Domains unread, no preparation inside one is listed as standalone', async () => {
+    mockGetDomains.mockRejectedValue(new Error('offline'));
+    renderPicker('t:5');
+    await userEvent.click(await screen.findByRole('button', { name: 'Working in: Agentic AI. Change where you work' }));
+    const names = screen.getAllByRole('menuitem').map((item) => item.textContent ?? '');
+    expect(names.some((n) => n.startsWith('Agentic AI'))).toBe(true);
+    for (const member of ['Associate', 'Professional', 'Data Platform', 'CCDAK']) {
+      expect(names.some((n) => n.startsWith(member)), member).toBe(false);
+    }
+  });
+
+  // Phase 2, Task 8 (Phase 1 minor 2): one press of Back undoes it.
+  it('All contexts at a glance adds one history entry', async () => {
+    renderPicker('t:5', '/practice');
+    await userEvent.click(await screen.findByRole('button', { name: 'Working in: Agentic AI. Change where you work' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: /All contexts at a glance/ }));
+    expect(screen.getByTestId('where')).toHaveTextContent(/^\/$/);
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByTestId('where')).toHaveTextContent('/practice');
   });
 });

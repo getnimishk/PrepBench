@@ -31,7 +31,7 @@ const refresh = vi.fn();
 
 /** Databricks chosen in the header, no preparation open. */
 const inDatabricks = (patch: Prep = {}): Prep => ({
-  provided: true, loading: false, error: null, preparations: NAV_PREPARATIONS, domains: NAV_DOMAINS,
+  provided: true, loading: false, error: null, preparations: NAV_PREPARATIONS, domains: NAV_DOMAINS, domainsRead: true,
   selected: null, selectedId: null, context: { kind: 'domain', id: 2 }, domain: DATABRICKS,
   capabilities: UNASSIGNED_CAPABILITIES, prepState: 'none', elsewhere: null,
   selectContext, refresh, confirmElsewhere: vi.fn(),

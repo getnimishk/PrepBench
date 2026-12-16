@@ -16,8 +16,9 @@ const PREPS = NAV_PREPARATIONS as unknown as Subject[];
 const DOMAINS = NAV_DOMAINS as unknown as LearningDomain[];
 
 const selectContext = vi.fn();
+const read = { domains: NAV_DOMAINS as unknown[], domainsRead: true };
 vi.mock('../../context/PreparationContext', () => ({
-  usePreparation: () => ({ preparations: NAV_PREPARATIONS, domains: NAV_DOMAINS, selectContext }),
+  usePreparation: () => ({ preparations: NAV_PREPARATIONS, ...read, selectContext }),
 }));
 
 describe('FocusAreaList', () => {
@@ -40,5 +41,16 @@ describe('FocusAreaList', () => {
     render(<MemoryRouter><FocusAreaList /></MemoryRouter>);
     await userEvent.click(screen.getByRole('button', { name: 'Agentic AI' }));
     expect(selectContext).toHaveBeenCalledWith({ kind: 'track', id: 5 });
+  });
+
+  // Phase 2, Task 8 (Phase 1 minor 1): the list offers what the resolver resolves.
+  it('with the Domains unread, no preparation inside one is offered alone', () => {
+    Object.assign(read, { domains: [], domainsRead: false });
+    try {
+      render(<MemoryRouter><FocusAreaList /></MemoryRouter>);
+      expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Agentic AI']);
+    } finally {
+      Object.assign(read, { domains: NAV_DOMAINS, domainsRead: true });
+    }
   });
 });

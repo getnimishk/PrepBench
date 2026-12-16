@@ -58,7 +58,7 @@ function summarise(prep: Subject): string {
 
 export const PreparationPicker: React.FC = () => {
   const prepLink = usePrepLink();
-  const { preparations, domains, active, context, selectContext, loading, error, refresh } = usePreparation();
+  const { preparations, domains, domainsRead, active, context, selectContext, loading, error, refresh } = usePreparation();
   // Not "No preparation": with the list unread, that is a claim about data the
   // picker does not have.
   const unread = !loading && error !== null && preparations.length === 0;
@@ -68,7 +68,7 @@ export const PreparationPicker: React.FC = () => {
   const close = () => setAnchor(null);
 
   // One rule for what the header lists: the resolver's own (`headerEntries`).
-  const entries = headerEntries(preparations, domains);
+  const entries = headerEntries(preparations, domainsRead ? domains : null);
   const standaloneIds = new Set(entries.filter((e) => e.ref.kind === 'track').map((e) => e.ref.id));
   const standalone = preparations.filter((p) => standaloneIds.has(p.id));
   const certifications = standalone.filter((p) => p.kind === 'certification');
@@ -215,9 +215,9 @@ export const PreparationPicker: React.FC = () => {
           <MenuItem
             selected={context === null}
             onClick={() => {
+              // selectContext opens Home itself: a second navigate would make Back need two presses.
               selectContext(null);
               close();
-              navigate('/');
             }}
             sx={{ gap: 1, fontWeight: 700 }}
           >
