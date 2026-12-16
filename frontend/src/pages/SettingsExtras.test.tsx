@@ -197,7 +197,7 @@ describe('Getting started', () => {
     expect(screen.getByRole('listitem', { name: 'Pick what you are preparing for: done' })).toBeInTheDocument();
     expect(screen.getByRole('listitem', { name: 'Add questions: done' })).toHaveTextContent('709 questions');
     const mock = screen.getByRole('listitem', { name: 'Take a baseline mock: not done' });
-    expect(within(mock).getByRole('link', { name: 'Set up a mock' })).toHaveAttribute('href', '/exam-setup?kind=mock&subject=1');
+    expect(within(mock).getByRole('link', { name: 'Set up a mock' })).toHaveAttribute('href', '/exam-setup?kind=mock&prep=1');
     expect(screen.getByRole('listitem', { name: 'Connect an AI model: not done' })).toHaveTextContent('Optional');
     expect(screen.getByText(/1 of 4 steps to go/)).toBeInTheDocument();
   });

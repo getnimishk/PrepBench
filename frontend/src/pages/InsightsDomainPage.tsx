@@ -17,6 +17,7 @@ import { LoadingState } from '../components/common/States';
 import {
   Bar, BigFigure, Detail, Eyebrow, Grid, PageHead, Panel, Pill, Row, Section, Sub, type Tone,
 } from '../components/ui/primitives';
+import { usePrepLink } from '../context/usePrepLink';
 
 /**
  * One area of one preparation, read in full.
@@ -48,6 +49,7 @@ const Stat: React.FC<{ label: string; value: string; detail: string; color?: str
 );
 
 export const InsightsDomainPage: React.FC = () => {
+  const prepLink = usePrepLink();
   const [params] = useSearchParams();
   const { selectedId } = usePreparation();
   const domain = params.get('domain') ?? '';
@@ -88,7 +90,7 @@ export const InsightsDomainPage: React.FC = () => {
   }, [subjectId, domain, attempt]);
 
   const back = (
-    <Button component={RouterLink} to="/analytics" variant="outlined">← Back to Insights</Button>
+    <Button component={RouterLink} to={prepLink('/analytics')} variant="outlined">← Back to Insights</Button>
   );
 
   if (!subjectId || !domain) {
@@ -127,7 +129,7 @@ export const InsightsDomainPage: React.FC = () => {
   }
 
   const reading = explainArea(detail, subject?.readiness ?? null);
-  const practise = subject ? drillHref(subject, detail.domain) : null;
+  const practise = subject ? prepLink(drillHref(detail.domain), subject.id) : null;
   const reviewDue = `/practice/spaced?domain=${encodeURIComponent(detail.domain)}&from=area`;
 
   return (
@@ -142,7 +144,7 @@ export const InsightsDomainPage: React.FC = () => {
           <>
             {back}
             {detail.unreviewed_misses > 0 && (
-              <Button component={RouterLink} to="/review" variant="outlined">
+              <Button component={RouterLink} to={prepLink('/review')} variant="outlined">
                 Review {detail.unreviewed_misses} {detail.unreviewed_misses === 1 ? 'miss' : 'misses'}
               </Button>
             )}
@@ -254,7 +256,7 @@ export const InsightsDomainPage: React.FC = () => {
                   action={(
                     <Button
                       component={RouterLink}
-                      to={`/question-bank?question=${q.id}`}
+                      to={prepLink(`/question-bank?question=${q.id}`)}
                       variant="outlined"
                       aria-label={`Open question: ${q.text.slice(0, 60)}`}
                     >

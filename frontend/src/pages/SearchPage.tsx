@@ -214,7 +214,7 @@ export const SearchPage: React.FC = () => {
       footer={current.questions.total > current.questions.items.length && (
         <Detail sx={{ mt: '10px' }}>
           Showing {current.questions.items.length} of {current.questions.total}.{' '}
-          <Link component={RouterLink} to={`/question-bank?keyword=${encodeURIComponent(current.query)}`}>
+          <Link component={RouterLink} to={prepLink(`/question-bank?keyword=${encodeURIComponent(current.query)}`)}>
             See all {current.questions.total} in the Question Bank
           </Link>
         </Detail>
@@ -225,7 +225,7 @@ export const SearchPage: React.FC = () => {
           key={q.id}
           title={q.text}
           lines={[`${q.domain} · ${q.topic} · ${q.difficulty}`]}
-          to={`/question-bank?question=${q.id}`}
+          to={prepLink(`/question-bank?question=${q.id}`)}
           openLabel={`Open question ${q.id}`}
         />
       ))}

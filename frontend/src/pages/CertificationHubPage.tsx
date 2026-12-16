@@ -223,7 +223,7 @@ export const CertificationHubPage: React.FC = () => {
                 variant="contained"
                 color="primary"
                 component={RouterLink}
-                to={`/exam-setup?kind=mock&subject=${targetSubject.id}`}
+                to={prepLink(`/exam-setup?kind=mock`, targetSubject.id)}
               >
                 Start Mock Exam
               </Button>
@@ -235,7 +235,7 @@ export const CertificationHubPage: React.FC = () => {
             <Button
               variant="outlined"
               component={RouterLink}
-              to={`/question-bank?subject=${targetSubject.id}`}
+              to={prepLink(`/question-bank`, targetSubject.id)}
             >
               Question Bank ({questionCount})
             </Button>
@@ -445,7 +445,7 @@ export const CertificationHubPage: React.FC = () => {
                       size="small"
                       variant="outlined"
                       component={RouterLink}
-                      to={`/exam-setup?kind=drill&subject=${targetSubject.id}`}
+                      to={prepLink(`/exam-setup?kind=drill`, targetSubject.id)}
                     >
                       Start Drill
                     </Button>
@@ -460,7 +460,7 @@ export const CertificationHubPage: React.FC = () => {
                       size="small"
                       variant="outlined"
                       component={RouterLink}
-                      to={`/practice/spaced?subject=${targetSubject.id}`}
+                      to={prepLink(`/practice/spaced`, targetSubject.id)}
                     >
                       Review Queue
                     </Button>
@@ -474,7 +474,7 @@ export const CertificationHubPage: React.FC = () => {
                       size="small"
                       variant="outlined"
                       component={RouterLink}
-                      to={`/question-bank?subject=${targetSubject.id}`}
+                      to={prepLink(`/question-bank`, targetSubject.id)}
                     >
                       Open Bank
                     </Button>
@@ -490,7 +490,7 @@ export const CertificationHubPage: React.FC = () => {
                   size="small"
                   variant="outlined"
                   component={RouterLink}
-                  to={`/question-bank?subject=${targetSubject.id}`}
+                  to={prepLink(`/question-bank`, targetSubject.id)}
                   sx={{ mt: 1.5 }}
                 >
                   Import Questions in Question Bank
@@ -521,7 +521,7 @@ export const CertificationHubPage: React.FC = () => {
                   variant="contained"
                   color="primary"
                   component={RouterLink}
-                  to={`/exam-setup?kind=mock&subject=${targetSubject.id}`}
+                  to={prepLink(`/exam-setup?kind=mock`, targetSubject.id)}
                 >
                   Configure & Start Mock Exam
                 </Button>
@@ -564,7 +564,7 @@ export const CertificationHubPage: React.FC = () => {
                 <Button
                   variant="outlined"
                   component={RouterLink}
-                  to={`/question-bank?subject=${targetSubject.id}`}
+                  to={prepLink(`/question-bank`, targetSubject.id)}
                 >
                   Open Question Bank to Import
                 </Button>

@@ -409,7 +409,7 @@ const InMotion: React.FC<{
         title="Review due today"
         detail={parts.join(' · ') || 'Misses from your mocks waiting to be read'}
         middle={<Pill tone="warning">{dueToday > 0 ? `${dueToday} due` : `${unreviewed} to read`}</Pill>}
-        action={<Button variant="outlined" component={RouterLink} to="/review">Review</Button>}
+        action={<Button variant="outlined" component={RouterLink} to={prepLink('/review')}>Review</Button>}
       />,
     );
   }
@@ -499,6 +499,7 @@ const FOCUS_LIMIT = 4;
  * Focus topics panel for weak areas.
  */
 const FocusTopics: React.FC<{ topics: FocusTopic[]; subject: Subject }> = ({ topics, subject }) => {
+  const prepLink = usePrepLink();
   const theme = useTheme();
   if (topics.length === 0) return null;
   const shown = topics.slice(0, FOCUS_LIMIT);
@@ -517,7 +518,7 @@ const FocusTopics: React.FC<{ topics: FocusTopic[]; subject: Subject }> = ({ top
             <Box
               key={t.topic}
               component={RouterLink}
-              to={`/exam-setup?kind=drill&subject=${subject.id}&topic=${encodeURIComponent(t.topic)}`}
+              to={prepLink(`/exam-setup?kind=drill&topic=${encodeURIComponent(t.topic)}`, subject.id)}
               aria-label={`Practise ${t.topic} — ${t.correct} of ${t.answered} correct in your mocks`}
               sx={{
                 display: 'grid',
@@ -553,7 +554,7 @@ const FocusTopics: React.FC<{ topics: FocusTopic[]; subject: Subject }> = ({ top
       </Stack>
 
       {topics.length > shown.length && (
-        <Button variant="text" component={RouterLink} to="/analytics" sx={{ mt: 1.5, ml: '-6px' }}>
+        <Button variant="text" component={RouterLink} to={prepLink('/analytics')} sx={{ mt: 1.5, ml: '-6px' }}>
           {topics.length - shown.length} more in Insights
         </Button>
       )}
@@ -799,7 +800,7 @@ export const HomePage: React.FC = () => {
       <PageHead
         title="Nothing to measure yet"
         sub="Import a question bank and PrepBench will start keeping track of where you stand."
-        actions={<Button variant="contained" onClick={() => navigate('/question-bank')}>Import questions</Button>}
+        actions={<Button variant="contained" onClick={() => navigate(prepLink('/question-bank'))}>Import questions</Button>}
       />
     );
   }
@@ -906,7 +907,7 @@ export const HomePage: React.FC = () => {
         <Button
           variant="contained"
           component={RouterLink}
-          to={`/exam-setup?subject=${primary.id}`}
+          to={prepLink(`/exam-setup`, primary.id)}
         >
           Start Practice Exam
         </Button>
@@ -914,7 +915,7 @@ export const HomePage: React.FC = () => {
     }
     if (capabilities.interview) {
       return (
-        <Button variant="contained" component={RouterLink} to="/interview-practice">
+        <Button variant="contained" component={RouterLink} to={prepLink('/interview-practice')}>
           Practice Interview
         </Button>
       );
@@ -1150,7 +1151,7 @@ export const HomePage: React.FC = () => {
                         0 Qs Loaded
                       </Button>
                     ) : (
-                      <Button size="small" variant="outlined" component={RouterLink} to={`/exam-setup?subject=${primary.id}`}>
+                      <Button size="small" variant="outlined" component={RouterLink} to={prepLink(`/exam-setup`, primary.id)}>
                         Start Mock
                       </Button>
                     )
@@ -1160,7 +1161,7 @@ export const HomePage: React.FC = () => {
                   title="Spaced Repetition Queue"
                   detail="Review misses and spaced repetition cards powered by SuperMemo SM-2 algorithm"
                   action={
-                    <Button size="small" variant="outlined" component={RouterLink} to="/review">
+                    <Button size="small" variant="outlined" component={RouterLink} to={prepLink('/review')}>
                       Review Queue
                     </Button>
                   }
@@ -1239,7 +1240,7 @@ export const HomePage: React.FC = () => {
                   title="Verbal Interview Practice"
                   detail="Speech-recorded diagnostic questions with automated AI rubric analysis"
                   action={
-                    <Button size="small" variant="outlined" component={RouterLink} to="/interview-practice">
+                    <Button size="small" variant="outlined" component={RouterLink} to={prepLink('/interview-practice')}>
                       Practice Rounds
                     </Button>
                   }
@@ -1292,7 +1293,7 @@ export const HomePage: React.FC = () => {
                 </Button>
               )}
               {capabilities.interview && (
-                <Button variant="outlined" component={RouterLink} to="/interview-practice">
+                <Button variant="outlined" component={RouterLink} to={prepLink('/interview-practice')}>
                   Interview Practice
                 </Button>
               )}

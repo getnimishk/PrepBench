@@ -194,22 +194,22 @@ describe('CertificationHubPage — Phase 4 Certification Integration', () => {
     const q4 = screen.getByRole('region', { name: '4. What should I practice next?' });
     expect(within(q4).getByRole('link', { name: 'Start Drill' })).toHaveAttribute(
       'href',
-      '/exam-setup?kind=drill&subject=1'
+      '/exam-setup?kind=drill&prep=1'
     );
     expect(within(q4).getByRole('link', { name: 'Review Queue' })).toHaveAttribute(
       'href',
-      '/practice/spaced?subject=1'
+      '/practice/spaced?prep=1'
     );
     expect(within(q4).getByRole('link', { name: 'Open Bank' })).toHaveAttribute(
       'href',
-      '/question-bank?subject=1'
+      '/question-bank?prep=1'
     );
 
     // 5. Can I start an exam now?
     const q5 = screen.getByRole('region', { name: '5. Can I start an exam now?' });
     const startMockBtn = within(q5).getByRole('link', { name: 'Configure & Start Mock Exam' });
     expect(startMockBtn).toBeInTheDocument();
-    expect(startMockBtn).toHaveAttribute('href', '/exam-setup?kind=mock&subject=1');
+    expect(startMockBtn).toHaveAttribute('href', '/exam-setup?kind=mock&prep=1');
   });
 
   it('renders Kafka CCDAK with honest question-unavailability warning and disabled mock exam simulator', async () => {
@@ -268,10 +268,10 @@ describe('CertificationHubPage — Phase 4 Certification Integration', () => {
     expect(screen.queryByText(/Verdict:/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Start Mock Exam/)).not.toBeInTheDocument();
 
-    // Provides transparent button to switch to PSM I -- by its slug, from the live list
+    // Provides transparent button to switch to PSM I -- by its live record, from the live list
     expect(
       screen.getByRole('link', { name: /Switch to Scrum \/ PSM I \(Certification\)/ })
-    ).toHaveAttribute('href', '/certification?subject=psm-i');
+    ).toHaveAttribute('href', '/certification?prep=1');
   });
 
   // Phase 1: PrepGate offers the focus areas before this page mounts with nothing open, so the
@@ -475,7 +475,7 @@ describe('CertificationHubPage -- following its links keeps the certification it
 
     const q5 = await screen.findByRole('region', { name: '5. Can I start an exam now?' });
     const mock = within(q5).getByRole('link', { name: 'Configure & Start Mock Exam' });
-    expect(mock).toHaveAttribute('href', '/exam-setup?kind=mock&subject=1');
+    expect(mock).toHaveAttribute('href', '/exam-setup?kind=mock&prep=1');
     expect(screen.queryByText(/Confluent Certified Developer for Apache Kafka/)).not.toBeInTheDocument();
     await userEvent.click(mock);
     expect(openPreparation).not.toHaveBeenCalled();

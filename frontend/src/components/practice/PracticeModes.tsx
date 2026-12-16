@@ -185,6 +185,7 @@ export const WeakTopicFocus: React.FC<{ subject: Subject }> = ({ subject }) => {
 // ---- spaced repetition --------------------------------------------------------
 
 export const SpacedRepetition: React.FC<{ subject: Subject }> = ({ subject }) => {
+  const prepLink = usePrepLink();
   const navigate = useNavigate();
   const [deck, setDeck] = useState<SpacedDeck | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -214,7 +215,7 @@ export const SpacedRepetition: React.FC<{ subject: Subject }> = ({ subject }) =>
           <Note sx={{ mt: '14px' }}>Reading an explanation alone does not count as verified learning.</Note>
           {deck.cards.length > 0 ? (
             <Actions sx={{ mt: '16px' }}>
-              <Button variant="contained" onClick={() => navigate('/practice/spaced')}>
+              <Button variant="contained" onClick={() => navigate(prepLink('/practice/spaced'))}>
                 Review {deck.cards.length} now
               </Button>
             </Actions>
@@ -369,6 +370,7 @@ export const CustomPractice: React.FC<{ subject: Subject }> = ({ subject }) => {
 // ---- full mock ------------------------------------------------------------------
 
 export const FullMock: React.FC<{ subject: Subject }> = ({ subject }) => {
+  const prepLink = usePrepLink();
   const req = useMemo(() => (subject.has_exam_profile ? mockRequest(subject) : null), [subject]);
   const { preview, loading, error } = usePreview(req);
   const { start, starting, error: startError } = useStart();
@@ -405,7 +407,7 @@ export const FullMock: React.FC<{ subject: Subject }> = ({ subject }) => {
       {preview && !preview.can_start && <Alert severity="info" sx={{ mt: 2 }}>{preview.reason}</Alert>}
 
       <Actions sx={{ mt: '14px' }}>
-        <Button component={RouterLink} to={`/exam-setup?kind=mock&subject=${subject.id}`} variant="outlined">
+        <Button component={RouterLink} to={prepLink(`/exam-setup?kind=mock`, subject.id)} variant="outlined">
           Exam setup
         </Button>
         <Button

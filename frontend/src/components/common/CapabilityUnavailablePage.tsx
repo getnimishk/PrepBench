@@ -114,9 +114,9 @@ export const CapabilityUnavailablePage: React.FC<CapabilityUnavailablePageProps>
               component={RouterLink}
               to={
                 capability === 'Certification'
-                  ? `/certification?subject=${encodeURIComponent(other.slug)}`
+                  ? prepLink('/certification', other.id)
                   : capability === 'Interview'
-                  ? `/interview?subject=${encodeURIComponent(other.slug)}`
+                  ? prepLink('/interview', other.id)
                   : prepLink(`/subjects/${other.id}`, other.id)
               }
               endIcon={<ArrowRight size={16} />}

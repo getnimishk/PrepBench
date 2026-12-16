@@ -93,7 +93,7 @@ const OwnEmpty: React.FC<{ name: string; capabilities: SubjectCapabilityProfile 
   if (capabilities.learningLabStatus === 'AVAILABLE') actions.push({ to: prepLink('/lab'), label: 'Open the Learning Lab' });
   if (capabilities.scenarios) actions.push({ to: prepLink('/scenarios'), label: 'Work a scenario' });
   if (capabilities.roadmap) actions.push({ to: prepLink('/roadmaps'), label: 'Write a topic guide' });
-  if (capabilities.interview) actions.push({ to: '/interview', label: 'Prepare an interview answer' });
+  if (capabilities.interview) actions.push({ to: prepLink('/interview'), label: 'Prepare an interview answer' });
   return (
     <EmptyState
       icon={<FolderOpen size={28} />}

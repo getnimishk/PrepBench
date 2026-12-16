@@ -107,7 +107,7 @@ export const OnboardingPage: React.FC = () => {
             : `${selected.name} has no questions yet. Import a file or write your own.`
           : 'Once a preparation is picked, import a bank for it or write your own questions.',
       state: unread ? 'unchecked' : doneOrTodo(!!selected && selected.question_count > 0),
-      action: { label: 'Open Question Bank', to: '/question-bank' },
+      action: { label: 'Open Question Bank', to: prepLink('/question-bank') },
     },
     {
       title: 'Take a baseline mock',
@@ -121,7 +121,7 @@ export const OnboardingPage: React.FC = () => {
               ? `${readiness.mock_count} ${readiness.mock_count === 1 ? 'mock' : 'mocks'} sat. Recommendations now come from your evidence.`
               : 'Until there is one, Home cannot recommend a focus from evidence. Skipping is allowed.',
       state: unread ? 'unchecked' : doneOrTodo(!!selected && (!needsMock || (readiness?.mock_count ?? 0) > 0)),
-      action: selected && needsMock ? { label: 'Set up a mock', to: `/exam-setup?kind=mock&subject=${selected.id}` } : undefined,
+      action: selected && needsMock ? { label: 'Set up a mock', to: prepLink(`/exam-setup?kind=mock`, selected.id) } : undefined,
     },
     {
       title: 'Connect an AI model',

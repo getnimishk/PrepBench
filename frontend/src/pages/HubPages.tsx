@@ -221,7 +221,7 @@ const RecommendedPractice: React.FC<{
   onChooseTab: (tab: PracticeTab) => void;
 }> = ({ loadFailed, onRetry, primary, resumable, weak, spacedDue, onChooseTab }) => {
   const prepLink = usePrepLink();
-  const mockHref = primary ? `/exam-setup?kind=mock&subject=${primary.id}` : '/exam-setup?kind=mock';
+  const mockHref = primary ? prepLink(`/exam-setup?kind=mock`, primary.id) : '/exam-setup?kind=mock';
   const mockIsRecommendation = !!primary && !resumable && !weak;
 
   let recommended: React.ReactNode;
@@ -257,7 +257,7 @@ const RecommendedPractice: React.FC<{
           <Button
             variant="contained"
             component={RouterLink}
-            to={`/exam-setup?kind=drill&subject=${primary.id}&domain=${encodeURIComponent(weak.domain ?? '')}`}
+            to={prepLink(`/exam-setup?kind=drill&domain=${encodeURIComponent(weak.domain ?? '')}`, primary.id)}
           >
             Start focused drill
           </Button>
@@ -287,7 +287,7 @@ const RecommendedPractice: React.FC<{
             The credential profile for {primary.name} is configured ({primary.pass_mark}% pass threshold), but 0 questions are currently loaded in the database. Questions must be imported before starting a mock exam.
           </Sub>
           <Actions sx={{ mt: '15px' }}>
-            <Button variant="contained" component={RouterLink} to={`/question-bank?subject=${primary.id}`}>Open Question Bank</Button>
+            <Button variant="contained" component={RouterLink} to={prepLink(`/question-bank`, primary.id)}>Open Question Bank</Button>
           </Actions>
         </>
       );
@@ -323,7 +323,7 @@ const RecommendedPractice: React.FC<{
   const alternatives = [
     { key: 'design-review', label: 'Design Review', detail: 'Two defensible architectures; name the deciding axis', href: prepLink('/design-reviews'), verb: 'Start' },
     { key: 'system-design', label: 'System Design', detail: 'Blank-page design, graded against a rubric', href: prepLink('/system-design'), verb: 'Start' },
-    { key: 'interview', label: 'Interview Answer', detail: 'Answer out loud and have the delivery analysed', href: '/interview-practice', verb: 'Start' },
+    { key: 'interview', label: 'Interview Answer', detail: 'Answer out loud and have the delivery analysed', href: prepLink('/interview-practice'), verb: 'Start' },
     { key: 'sandbox', label: 'Chart Sandbox', detail: 'Change one thing and see what moves', href: prepLink('/chart-sandbox'), verb: 'Explore' },
   ];
 

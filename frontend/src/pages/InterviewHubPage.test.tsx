@@ -292,10 +292,10 @@ describe('InterviewHubPage — Phase 4 Interview Integration', () => {
       screen.getByText(/timed mock exam simulator, and spaced repetition queue/)
     ).toBeInTheDocument();
 
-    // Provides explicit link to switch to System Design or ADF -- by its slug, from the live list
+    // Provides explicit link to switch to System Design or ADF -- by its live record, from the live list
     expect(
       screen.getByRole('link', { name: /Switch to System Design \(Interview\)/ })
-    ).toHaveAttribute('href', '/interview?subject=system-design');
+    ).toHaveAttribute('href', '/interview?prep=3');
   });
 
   // Phase 1: PrepGate offers the focus areas before this page mounts with nothing open, so the
@@ -347,7 +347,7 @@ describe('InterviewHubPage -- tracks are offered from the live preparations, by 
 
     expect(await screen.findByText('Interview Unavailable')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Switch to System Design \(Interview\)/ }))
-      .toHaveAttribute('href', '/interview?subject=system-design');
+      .toHaveAttribute('href', '/interview?prep=33');
     expect(screen.queryByText(/Kafka Streams/)).not.toBeInTheDocument();
     noLinkTo(/subject=3(\D|$)/);
   });

@@ -106,9 +106,9 @@ describe('StudyLibraryPage', () => {
     expect(await within(panel).findByText(/63% across 63 answers in this area, under the 80% floor/)).toBeInTheDocument();
     expect(within(panel).getByText('misses to read')).toBeInTheDocument();
     expect(within(panel).getByRole('link', { name: 'Start learning' }))
-      .toHaveAttribute('href', '/analytics/area?subject=1&domain=Scrum%20Events');
+      .toHaveAttribute('href', '/analytics/area?domain=Scrum+Events');
     expect(within(panel).getByRole('link', { name: 'Practise instead' }))
-      .toHaveAttribute('href', '/exam-setup?kind=drill&subject=1&domain=Scrum%20Events');
+      .toHaveAttribute('href', '/exam-setup?kind=drill&domain=Scrum+Events');
   });
 
   it('calls the lowest area the lowest area when it is not under the floor', async () => {
@@ -139,11 +139,11 @@ describe('StudyLibraryPage', () => {
 
     // Quick 5-question diagnostic CTA
     const diagBtn = within(panel).getByRole('link', { name: 'Take a quick diagnostic (5 questions)' });
-    expect(diagBtn).toHaveAttribute('href', '/exam-setup?kind=drill&subject=1&limit=5');
+    expect(diagBtn).toHaveAttribute('href', '/exam-setup?kind=drill&limit=5');
 
     // Full mock CTA
     const mockBtn = within(panel).getByRole('link', { name: 'Take a full mock' });
-    expect(mockBtn).toHaveAttribute('href', '/exam-setup?kind=mock&subject=1');
+    expect(mockBtn).toHaveAttribute('href', '/exam-setup?kind=mock');
 
     expect(mockGetDomainDetail).not.toHaveBeenCalled();
   });

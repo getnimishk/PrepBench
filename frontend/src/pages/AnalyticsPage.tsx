@@ -220,7 +220,7 @@ export const AnalyticsPage: React.FC = () => {
             domains={domains}
             trends={trends}
             onPractise={(domain) => navigate(
-              `/exam-setup?kind=drill&subject=${primary?.id}&domain=${encodeURIComponent(domain)}`
+              prepLink(`/exam-setup?kind=drill&domain=${encodeURIComponent(domain)}`, primary?.id)
             )}
           />
         )
@@ -422,6 +422,7 @@ const ExamsInsights: React.FC<{
   trends: ScoreTrendPoint[];
   onPractise: (domain: string) => void;
 }> = ({ subject, domains, trends, onPractise }) => {
+  const prepLink = usePrepLink();
   const r = subject?.readiness ?? null;
   const blocker = r?.blockers[0] ?? null;
   const scored = (r?.domains ?? []).filter((d) => d.score_pct != null);
@@ -450,7 +451,7 @@ const ExamsInsights: React.FC<{
           <Typography variant="h5" component="h2" sx={{ mt: '4px' }}>Nothing measured yet</Typography>
           <Sub sx={{ mb: 0 }}>Sit a full mock and this page will have something to interpret.</Sub>
           {subject?.has_exam_profile && (
-            <Button component={RouterLink} to="/exam-setup" variant="contained" color="ink" sx={{ mt: '12px' }}>
+            <Button component={RouterLink} to={prepLink('/exam-setup')} variant="contained" color="ink" sx={{ mt: '12px' }}>
               Take a mock
             </Button>
           )}
@@ -525,7 +526,7 @@ const ExamsInsights: React.FC<{
                       value={d.score_pct ?? 0}
                       detail={`${d.answered} answered`}
                       threshold={floor}
-                      to={subject ? areaHref(subject.id, d.domain) : undefined}
+                      to={subject ? prepLink(areaHref(d.domain), subject.id) : undefined}
                     />
                   ))}
               </>
@@ -570,7 +571,7 @@ const ExamsInsights: React.FC<{
                       label={d.domain}
                       value={d.accuracy_percentage}
                       detail={`${d.correct_count} of ${d.total_attempted}`}
-                      to={areaHref(subject.id, d.domain)}
+                      to={prepLink(areaHref(d.domain), subject.id)}
                     />
                   ))}
               </Box>

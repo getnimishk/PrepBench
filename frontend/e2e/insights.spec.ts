@@ -38,7 +38,8 @@ test("Insights shows the picked preparation's areas only, and opens one to what 
   await expect(page.getByText('0 of 3 answers')).toBeVisible();
   await expect(page.getByText('answered wrong at least once')).toBeVisible();
   await expect(page.getByRole('link', { name: /Practise this area/ })).toHaveAttribute(
-    'href', `/exam-setup?kind=drill&subject=${mine.id}&domain=${encodeURIComponent(myArea)}`,
+    // Standalone, the preparation is the header: its addresses carry no prep (Phase 2).
+    'href', `/exam-setup?kind=drill&domain=${encodeURIComponent(myArea).replace(/%20/g, '+')}`,
   );
 
   // The server said the same thing the page shows.

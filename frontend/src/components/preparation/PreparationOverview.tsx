@@ -104,6 +104,7 @@ export const ReadinessBlock: React.FC<{ subject: Subject; size?: number }> = ({ 
 
 /** The one recommended next step, from the verdict's own figures. */
 export const RecommendedBlock: React.FC<{ subject: Subject; eyebrow?: string }> = ({ subject, eyebrow = 'Recommended' }) => {
+  const prepLink = usePrepLink();
   const r = subject.readiness;
   const weakest = r.weakest_domain ? r.domains.find((d) => d.domain === r.weakest_domain) : null;
 
@@ -117,7 +118,7 @@ export const RecommendedBlock: React.FC<{ subject: Subject; eyebrow?: string }> 
   } else if (weakest && weakest.score_pct != null) {
     title = weakest.domain;
     detail = `${pct(weakest.score_pct)} · clearest gap`;
-    to = drillHref(subject, weakest.domain);
+    to = drillHref(weakest.domain);
   } else if (subject.has_exam_profile && r.mock_count === 0) {
     title = 'A first full mock';
     detail = 'Nothing is measured until one is sat.';
@@ -133,7 +134,7 @@ export const RecommendedBlock: React.FC<{ subject: Subject; eyebrow?: string }> 
       <Eyebrow>{eyebrow}</Eyebrow>
       <Typography variant="h6" component="h3" sx={{ mt: '4px' }}>{title}</Typography>
       <Detail>{detail}</Detail>
-      <Button component={RouterLink} to={to} variant="contained" sx={{ mt: '9px' }}>Start</Button>
+      <Button component={RouterLink} to={prepLink(to, subject.id)} variant="contained" sx={{ mt: '9px' }}>Start</Button>
     </Box>
   );
 };

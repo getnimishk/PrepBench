@@ -459,7 +459,7 @@ export const ExamRunnerPage: React.FC = () => {
     if (currentQuestion) {
       await persistAnswer(currentQuestion.id, selectedOptionIds);
     }
-    navigate('/practice');
+    navigate(prepLink('/practice'));
   };
 
   const nextAfterExplanation = () => {

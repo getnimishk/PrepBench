@@ -233,7 +233,7 @@ export const InterviewPracticeSetupPage: React.FC = () => {
               {interviewTracks.map((p, i) => (
                 <React.Fragment key={p.id}>
                   {i > 0 && (i === interviewTracks.length - 1 ? ' or ' : ', ')}
-                  <Box component={RouterLink} to={`/interview?subject=${encodeURIComponent(p.slug)}`} sx={{ color: 'primary.main', fontWeight: 600 }}>
+                  <Box component={RouterLink} to={prepLink('/interview', p.id)} sx={{ color: 'primary.main', fontWeight: 600 }}>
                     {p.name}
                   </Box>
                 </React.Fragment>

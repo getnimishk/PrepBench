@@ -18,6 +18,7 @@ import { SPACED_SHORTCUTS } from '../services/shortcuts';
 import { Explanation } from '../components/common/Explanation';
 import type { SpacedCard, SpacedDeck, SpacedGrade } from '../types/spaced';
 import { LoadingState } from '../components/common/States';
+import { usePrepLink } from '../context/usePrepLink';
 
 /**
  * Spaced repetition: recall, reveal, grade.
@@ -45,6 +46,7 @@ const days = (n: number) => (n === 1 ? '1 day' : `${n} days`);
 interface Graded { card: SpacedCard; grade: SpacedGrade; interval: number }
 
 export const SpacedReviewPage: React.FC = () => {
+  const prepLink = usePrepLink();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { selectedId, selected } = usePreparation();
@@ -56,7 +58,7 @@ export const SpacedReviewPage: React.FC = () => {
   const exitTo = from === 'review'
     ? '/review'
     : from === 'area' && domain && selectedId
-      ? `/analytics/area?subject=${selectedId}&domain=${encodeURIComponent(domain)}`
+      ? prepLink(`/analytics/area?domain=${encodeURIComponent(domain)}`, selectedId)
       : '/practice?tab=spaced';
 
   const [deck, setDeck] = useState<SpacedDeck | null>(null);
@@ -130,7 +132,7 @@ export const SpacedReviewPage: React.FC = () => {
   const narrowed = domain && (
     <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.5 }}>
       Only questions in {domain}.{' '}
-      <Link component={RouterLink} to="/practice/spaced">Review everything due</Link>
+      <Link component={RouterLink} to={prepLink('/practice/spaced')}>Review everything due</Link>
     </Typography>
   );
 

@@ -367,7 +367,7 @@ export const TopicDemonstratePage: React.FC = () => {
                         <Button
                           variant="outlined"
                           component={RouterLink}
-                          to={`/question-bank?keyword=${encodeURIComponent(q.text.slice(0, 60))}`}
+                          to={prepLink(`/question-bank?keyword=${encodeURIComponent(q.text.slice(0, 60))}`)}
                           aria-label={`Open the question: ${q.text.slice(0, 60)}`}
                         >
                           Open

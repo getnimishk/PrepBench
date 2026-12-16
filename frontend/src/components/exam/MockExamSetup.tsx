@@ -66,32 +66,35 @@ const daysAgo = (iso?: string | null): string | null => {
 };
 
 /** A preparation with no exam: nothing to mirror, and the page says where to go instead. */
-const NoExam: React.FC<{ subject: Subject }> = ({ subject }) => (
-  <Box>
-    <PageHead
-      eyebrow={subject.name}
-      title="Exam Setup"
-      sub="This preparation has no certification exam behind it, so there is nothing to mirror."
-    />
-    <Section>
-      <Grid columns={2}>
-        <Panel>
-          <Eyebrow>Why there is no mock</Eyebrow>
-          <Typography variant="h5" component="h2">{subject.name} is a skill, not an exam</Typography>
-          <Sub sx={{ mb: 0 }}>
-            A pass mark only means something when an external body sets it. Progress here is
-            measured by practice and analysed answers instead.
-          </Sub>
-        </Panel>
-        <Panel soft>
-          <Eyebrow>Use instead</Eyebrow>
-          <Row title="Practice" action={<Button component={RouterLink} to="/practice" variant="outlined">Open</Button>} />
-          <Row title="Insights" action={<Button component={RouterLink} to="/analytics" variant="outlined">Open</Button>} />
-        </Panel>
-      </Grid>
-    </Section>
-  </Box>
-);
+const NoExam: React.FC<{ subject: Subject }> = ({ subject }) => {
+  const prepLink = usePrepLink();
+  return (
+    <Box>
+      <PageHead
+        eyebrow={subject.name}
+        title="Exam Setup"
+        sub="This preparation has no certification exam behind it, so there is nothing to mirror."
+      />
+      <Section>
+        <Grid columns={2}>
+          <Panel>
+            <Eyebrow>Why there is no mock</Eyebrow>
+            <Typography variant="h5" component="h2">{subject.name} is a skill, not an exam</Typography>
+            <Sub sx={{ mb: 0 }}>
+              A pass mark only means something when an external body sets it. Progress here is
+              measured by practice and analysed answers instead.
+            </Sub>
+          </Panel>
+          <Panel soft>
+            <Eyebrow>Use instead</Eyebrow>
+            <Row title="Practice" action={<Button component={RouterLink} to={prepLink('/practice')} variant="outlined">Open</Button>} />
+            <Row title="Insights" action={<Button component={RouterLink} to={prepLink('/analytics')} variant="outlined">Open</Button>} />
+          </Panel>
+        </Grid>
+      </Section>
+    </Box>
+  );
+};
 
 export const MockExamSetup: React.FC<{ subject: Subject }> = ({ subject }) => {
   if (!subject.has_exam_profile) return <NoExam subject={subject} />;
@@ -230,7 +233,7 @@ const CertificationSetup: React.FC<{ subject: Subject }> = ({ subject }) => {
         actions={(
           <>
             <Detail component="span">{total} questions · {subject.exam_minutes} minutes</Detail>
-            <Button component={RouterLink} to="/practice" variant="outlined">Back to practice</Button>
+            <Button component={RouterLink} to={prepLink('/practice')} variant="outlined">Back to practice</Button>
             <Button
               variant="contained"
               color="ink"
@@ -310,7 +313,7 @@ const CertificationSetup: React.FC<{ subject: Subject }> = ({ subject }) => {
             {reviewDebt != null && reviewDebt > 0 && (
               <Note sx={{ mt: '12px' }}>
                 Nothing here blocks you. But misses you have not read tend to come back —{' '}
-                <Box component={RouterLink} to="/review" sx={{ color: 'primary.main', fontWeight: 700 }}>review them first</Box>.
+                <Box component={RouterLink} to={prepLink('/review')} sx={{ color: 'primary.main', fontWeight: 700 }}>review them first</Box>.
               </Note>
             )}
           </Panel>
@@ -413,7 +416,7 @@ const CertificationSetup: React.FC<{ subject: Subject }> = ({ subject }) => {
             eyebrow="History"
             title="Previous mocks"
             titleId="mock-history"
-            aside={<Button component={RouterLink} to="/analytics" variant="outlined">See trend</Button>}
+            aside={<Button component={RouterLink} to={prepLink('/analytics')} variant="outlined">See trend</Button>}
           />
           {history == null && <Detail>Could not load your mocks.</Detail>}
           {history && history.length === 0 && <Detail>No mocks sat for {subject.name} yet.</Detail>}

@@ -14,8 +14,8 @@ import { routeFor } from './routeContext';
  * - A `global` page's writes don't depend on the open preparation (a sitting writes to its own), but
  *   it shows the sidebar, or leads to a page that does, and the next page follows the address:
  *   without `?prep` that is the Domain's too.
- * - A `preparation` or `unowned` page asks "Which preparation?", so a link there records nothing
- *   wrongly. Those are not checked here, and are left for Phase 2.
+ * - A `preparation` or `unowned` page asks "Which preparation?" without it: an extra question,
+ *   nothing recorded wrongly. Phase 2 (Task 5) holds those links to the helper too.
  *
  * This reads a link whose target is written on the same line. It can't see a target held in a
  * variable, in data or in a ternary, a query rewrite, or a `prepLink` with no preparation open:
@@ -28,6 +28,7 @@ const EXEMPT: Record<string, string> = {
   '../App.tsx': 'the routes themselves',
   '../components/home/DomainHome.tsx': "the Domain's own Home: no preparation is open, and its work is the Domain's",
   '../pages/DomainSayItPage.tsx': "the Domain's own answers, and the Domain's own scenarios",
+  '../pages/RolePreparationPage.tsx': 'a role page is about no preparation; its one link opens the shared library',
 };
 
 /** Links that still drop the preparation. None since Phase 2 (Task 4); kept so a new one is listed
@@ -37,6 +38,7 @@ const KNOWN_GAPS: string[] = [];
 const PLAIN = [
   "../pages/PreparationNewPage.tsx: '/preparations'", // after creating one, which becomes the header
   '../pages/DomainsPage.tsx: guidePreviewPath(cp.pack_id', // a preview of the Domain's own pin
+  '../pages/SearchPage.tsx: `/recordings/', // a take names no preparation (recordings are unscoped, an open product decision)
 ];
 
 const LINK = /(?:\b(?:to|href)=(?:\{|(?="))|\bnavigate\()([^\n]*)/g;
@@ -53,15 +55,14 @@ function needsPrep(target: string): boolean {
   const address = addressOf(target);
   // "/" is Domain Home, on purpose: what "Home" opens inside a Domain.
   if (address === null || address === '/') return false;
-  const need = routeFor(address)?.need;
-  return need === 'domain' || need === 'global' || need === 'owned';
+  return routeFor(address) !== null;
 }
 
 function unkept(source: string): string[] {
   return [...source.matchAll(LINK)].map((m) => m[1]).filter(needsPrep).map((t) => t.trim().slice(0, 90));
 }
 
-describe("links to pages that open without asking keep the open preparation", () => {
+describe('every internal link keeps the open preparation', () => {
   it('every one written as an address goes through prepLink', () => {
     const dropped = Object.entries(sources)
       .filter(([file]) => !(file in EXEMPT))
@@ -82,9 +83,9 @@ describe("links to pages that open without asking keep the open preparation", ()
     for (const link of [
       '<Button to="/learn">', '<Button to={`/roadmaps/${id}`}>', 'onClick={() => navigate(`/roadmaps/${id}/topics/${t}`)}',
       '<Link to={lab.basePath}>', '<Link to={`${lab.basePath}/${e.slug}`}>', '<Link to={guideChapterPath(p, c)}>',
-      '<Button to="/settings/ai">', '<Box component="a" href="/settings/ai">', "navigate('/system-design')", '<Link to={`/exam-review/${id}`}>', '<Link to="/recordings">', '<Link to={`/subjects/${id}`}>',
+      '<Button to="/settings/ai">', '<Box component="a" href="/settings/ai">', "navigate('/system-design')", '<Link to={`/exam-review/${id}`}>', '<Link to="/recordings">', '<Link to={`/subjects/${id}`}>', '<Link to="/practice">', '<Link to="/question-bank?x=1">',
     ]) expect(unkept(link), link).toHaveLength(1);
-    for (const link of ["<Link to={prepLink('/learn')}>", '<Link to="/">', '<Link to="/practice">', '<Link to="/question-bank?x=1">']) {
+    for (const link of ["<Link to={prepLink('/learn')}>", '<Link to="/">']) {
       expect(unkept(link), link).toHaveLength(0);
     }
   });

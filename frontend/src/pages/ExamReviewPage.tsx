@@ -21,6 +21,7 @@ import {
   Detail, Eyebrow, Grid, PageHead, Panel, Pill, Section, Sub, type Tone,
 } from '../components/ui/primitives';
 import { RecordOwnerCheck } from '../components/common/RecordOwnerCheck';
+import { usePrepLink } from '../context/usePrepLink';
 
 const DIFFICULTY_TONE: Record<string, Tone> = { easy: 'success', medium: 'warning', hard: 'danger' };
 
@@ -105,6 +106,7 @@ export const ExamReviewPage: React.FC = () => {
 
 /** One sitting's review, shown under its own preparation. */
 const ExamReview: React.FC<{ exam: ExamDetail; subject: Subject | null; sid: number }> = ({ exam, subject, sid }) => {
+  const prepLink = usePrepLink();
   const navigate = useNavigate();
   const [filter, setFilter] = useState<'all' | 'incorrect' | 'correct' | 'flagged'>('all');
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -221,7 +223,7 @@ const ExamReview: React.FC<{ exam: ExamDetail; subject: Subject | null; sid: num
             <Button component={RouterLink} to={isMock ? '/exam-setup' : '/practice'} variant="outlined">
               ← {isMock ? 'Mock exam' : 'Back to practice'}
             </Button>
-            <Button variant="outlined" onClick={() => navigate('/practice')}>Practise again</Button>
+            <Button variant="outlined" onClick={() => navigate(prepLink('/practice'))}>Practise again</Button>
             {wrongCount > 0 ? (
               <Button variant="contained" color="ink" onClick={readTheMisses}>
                 Read the {wrongCount} you got wrong

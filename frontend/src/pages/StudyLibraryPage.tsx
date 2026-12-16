@@ -93,6 +93,7 @@ const RecommendedPanel: React.FC<{
 }> = ({
   preparation, loadingPreparation, activeRoadmap, domainName = null,
 }) => {
+  const prepLink = usePrepLink();
   const area = preparation?.readiness.weakest_domain ?? null;
   const [detail, setDetail] = useState<DomainDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -130,7 +131,7 @@ const RecommendedPanel: React.FC<{
             <Button
               variant="contained"
               component={RouterLink}
-              to={`/exam-setup?kind=drill&subject=${preparation.id}&limit=5`}
+              to={prepLink(`/exam-setup?kind=drill&limit=5`, preparation.id)}
             >
               Take a quick diagnostic (5 questions)
             </Button>
@@ -138,7 +139,7 @@ const RecommendedPanel: React.FC<{
               <Button
                 variant="outlined"
                 component={RouterLink}
-                to={`/exam-setup?kind=mock&subject=${preparation.id}`}
+                to={prepLink(`/exam-setup?kind=mock`, preparation.id)}
               >
                 Take a full mock
               </Button>
@@ -157,8 +158,8 @@ const RecommendedPanel: React.FC<{
   const matchedTopic = activeRoadmap?.phases.flatMap((ph) => ph.topics.map((t) => ({ topic: t, phase: ph })))
     .find((x) => x.topic.title.toLowerCase().includes(area.toLowerCase()) || area.toLowerCase().includes(x.topic.title.toLowerCase()));
 
-  const areaHref = `/analytics/area?subject=${preparation.id}&domain=${encodeURIComponent(area)}`;
-  const drillHref = `/exam-setup?kind=drill&subject=${preparation.id}&domain=${encodeURIComponent(area)}`;
+  const areaHref = prepLink(`/analytics/area?domain=${encodeURIComponent(area)}`, preparation.id);
+  const drillHref = prepLink(`/exam-setup?kind=drill&domain=${encodeURIComponent(area)}`, preparation.id);
 
   return (
     <Panel component="section" aria-labelledby="recommended-title">
@@ -528,15 +529,15 @@ const PracticeSection: React.FC<{
   if (exam) {
     cards.push({
       to: weakestArea
-        ? `/exam-setup?kind=drill&subject=${preparation.id}&domain=${encodeURIComponent(weakestArea)}`
-        : `/exam-setup?kind=drill&subject=${preparation.id}`,
+        ? prepLink(`/exam-setup?kind=drill&domain=${encodeURIComponent(weakestArea)}`, preparation.id)
+        : prepLink(`/exam-setup?kind=drill`, preparation.id),
       eyebrow: 'Targeted Drill',
       title: weakestArea ? `Drill ${weakestArea}` : 'Weak area drill',
       detail: 'Focus on questions in your lowest-scoring area',
     });
-    cards.push({ to: '/practice/spaced', eyebrow: 'Memory Retrieval', title: 'Spaced Review', detail: 'Review questions scheduled for memory retention' });
-    cards.push({ to: '/question-bank', eyebrow: 'Question Bank', title: 'Browse by Topic', detail: 'Filter questions by curriculum topics and keywords' });
-    cards.push({ to: `/exam-setup?kind=mock&subject=${preparation.id}`, eyebrow: 'Full Simulation', title: 'Mock Exam', detail: 'Simulate full exam conditions and update readiness' });
+    cards.push({ to: prepLink('/practice/spaced'), eyebrow: 'Memory Retrieval', title: 'Spaced Review', detail: 'Review questions scheduled for memory retention' });
+    cards.push({ to: prepLink('/question-bank'), eyebrow: 'Question Bank', title: 'Browse by Topic', detail: 'Filter questions by curriculum topics and keywords' });
+    cards.push({ to: prepLink(`/exam-setup?kind=mock`, preparation.id), eyebrow: 'Full Simulation', title: 'Mock Exam', detail: 'Simulate full exam conditions and update readiness' });
   }
   if (caps.scenarios) {
     cards.push({ to: prepLink('/scenarios'), eyebrow: 'Scenarios', title: 'Work a scenario', detail: 'Answer its checks and write your case notes' });
@@ -554,7 +555,7 @@ const PracticeSection: React.FC<{
           eyebrow="Practice"
           title="Practise what you are learning"
           titleId="study-practice-title"
-          aside={exam ? <Button variant="outlined" component={RouterLink} to="/practice">All practice formats</Button> : undefined}
+          aside={exam ? <Button variant="outlined" component={RouterLink} to={prepLink('/practice')}>All practice formats</Button> : undefined}
         >
           <Detail>
             {exam

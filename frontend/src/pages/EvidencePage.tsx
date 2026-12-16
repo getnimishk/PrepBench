@@ -56,7 +56,7 @@ export const EvidencePage: React.FC = () => {
           <>
             <Button variant="outlined" component={RouterLink} to={prepLink('/workspace')}>Open your workspace</Button>
             {capabilities.certification && (
-              <Button variant="outlined" component={RouterLink} to="/certification">Check exam readiness</Button>
+              <Button variant="outlined" component={RouterLink} to={prepLink('/certification')}>Check exam readiness</Button>
             )}
           </>
         )}
@@ -126,7 +126,7 @@ const OwnEmpty: React.FC<{ name: string; capabilities: SubjectCapabilityProfile 
   const actions: { to: string; label: string }[] = [];
   if (capabilities.learningLabStatus === 'AVAILABLE') actions.push({ to: prepLink('/lab'), label: 'Run an experiment' });
   if (capabilities.scenarios) actions.push({ to: prepLink('/scenarios'), label: 'Answer a scenario’s checks' });
-  if (capabilities.certification && capabilities.questionAvailability) actions.push({ to: '/exam-setup', label: 'Sit a full mock' });
+  if (capabilities.certification && capabilities.questionAvailability) actions.push({ to: prepLink('/exam-setup'), label: 'Sit a full mock' });
   return (
     <EmptyState
       icon={<ShieldCheck size={28} />}

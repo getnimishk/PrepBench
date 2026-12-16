@@ -530,7 +530,7 @@ export const ScenarioPage: React.FC = () => {
                   {inLibrary ? 'Update it in my interview question library' : 'Add to my interview question library'}
                 </Button>
                 {inLibrary && (
-                  <Button variant="text" component={RouterLink} to="/interview-practice/library">Open the question library</Button>
+                  <Button variant="text" component={RouterLink} to={prepLink('/interview-practice/library')}>Open the question library</Button>
                 )}
               </Actions>
               {libraryNote

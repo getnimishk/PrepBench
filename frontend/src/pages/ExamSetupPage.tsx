@@ -198,7 +198,7 @@ const DrillSetup: React.FC<{ subject: Subject }> = ({ subject }) => {
         {subject.has_exam_profile && (
           <Typography variant="body2" sx={{ color: 'text.secondary' }}>
             Want the measurement instead?{' '}
-            <Box component={RouterLink} to="/exam-setup" sx={{ color: 'primary.main' }}>Set up a mock</Box>.
+            <Box component={RouterLink} to={prepLink('/exam-setup')} sx={{ color: 'primary.main' }}>Set up a mock</Box>.
           </Typography>
         )}
       </Stack>
