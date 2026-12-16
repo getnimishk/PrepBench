@@ -219,7 +219,7 @@ export const PreparationsPage: React.FC = () => {
                   aside={(
                     <Actions sx={{ flexWrap: 'nowrap' }}>
                       <Button variant="outlined" component={RouterLink} to={prepLink(`/preparations/${current.id}/edit`)}>Settings</Button>
-                      <Button variant="contained" color="ink" component={RouterLink} to={`/subjects/${current.id}`}>Open overview</Button>
+                      <Button variant="contained" color="ink" component={RouterLink} to={prepLink(`/subjects/${current.id}`, current.id)}>Open overview</Button>
                     </Actions>
                   )}
                 >

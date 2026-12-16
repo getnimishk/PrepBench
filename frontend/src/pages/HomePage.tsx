@@ -356,7 +356,7 @@ const NextUsefulAction: React.FC<{
         {next.cta && next.to && (
           <Button variant="contained" onClick={() => navigate(prepLink(next.to!))}>{next.cta}</Button>
         )}
-        <Button variant="outlined" component={RouterLink} to={`/subjects/${subject.id}`}>Open preparation</Button>
+        <Button variant="outlined" component={RouterLink} to={prepLink(`/subjects/${subject.id}`, subject.id)}>Open preparation</Button>
       </Actions>
       {r.mock_count > 0 && (plateau || blocker ? (
         <Note sx={{ mt: (t) => t.typography.pxToRem(14) }}>
@@ -465,6 +465,7 @@ const ATTENTION: Partial<Record<Blocker['kind'], { label: string; tone: Tone; or
  * Needs Attention across other subjects.
  */
 const NeedsAttention: React.FC<{ subjects: Subject[] }> = ({ subjects }) => {
+  const prepLink = usePrepLink();
   const items = subjects
     .filter((s) => s.readiness.mock_count > 0)
     .map((s) => {
@@ -485,7 +486,7 @@ const NeedsAttention: React.FC<{ subjects: Subject[] }> = ({ subjects }) => {
           title={subject.name}
           detail={blockerSentence(blocker, subject.readiness.rules)}
           middle={<Pill tone={meta.tone}>{meta.label}</Pill>}
-          action={<Button variant="outlined" component={RouterLink} to={`/subjects/${subject.id}`}>Open</Button>}
+          action={<Button variant="outlined" component={RouterLink} to={prepLink(`/subjects/${subject.id}`, subject.id)}>Open</Button>}
         />
       ))}
     </Panel>
@@ -919,7 +920,7 @@ export const HomePage: React.FC = () => {
       );
     }
     return (
-      <Button variant="contained" component={RouterLink} to={`/subjects/${primary.id}`}>
+      <Button variant="contained" component={RouterLink} to={prepLink(`/subjects/${primary.id}`, primary.id)}>
         Explore Preparation
       </Button>
     );
@@ -931,7 +932,7 @@ export const HomePage: React.FC = () => {
         eyebrow={(
           <Box
             component={RouterLink}
-            to={`/subjects/${primary.id}`}
+            to={prepLink(`/subjects/${primary.id}`, primary.id)}
             sx={{
               color: 'inherit', textDecoration: 'none',
               '&:hover': { color: 'primary.main' },
@@ -947,7 +948,7 @@ export const HomePage: React.FC = () => {
           : `${description ? `${description}. ` : ''}Learn each roadmap topic, practise it, and demonstrate it against its success criterion.`}
         actions={
           <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-            <Button variant="outlined" component={RouterLink} to={`/subjects/${primary.id}`}>
+            <Button variant="outlined" component={RouterLink} to={prepLink(`/subjects/${primary.id}`, primary.id)}>
               Subject Overview
             </Button>
             {primaryCta}

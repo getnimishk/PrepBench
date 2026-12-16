@@ -28,22 +28,16 @@ const EXEMPT: Record<string, string> = {
   '../App.tsx': 'the routes themselves',
   '../components/home/DomainHome.tsx': "the Domain's own Home: no preparation is open, and its work is the Domain's",
   '../pages/DomainSayItPage.tsx': "the Domain's own answers, and the Domain's own scenarios",
-  '../pages/SubjectPage.tsx': 'the preparation overview page: left for Phase 2 by the learner',
 };
 
-/** Links that still drop the preparation, left for Phase 2 by the learner (2026-12-12). A
- *  notification's "Edit plan" is the other one: its address comes from the server. */
-const KNOWN_GAPS = [
-  '../pages/WorkspacePage.tsx: "/evidence"',
-  '../pages/EvidencePage.tsx: "/workspace"',
-];
+/** Links that still drop the preparation. None since Phase 2 (Task 4); kept so a new one is listed
+ *  here with its reason, never left unseen. */
+const KNOWN_GAPS: string[] = [];
 /** Plain on purpose: the open preparation is not the one to name any more. */
 const PLAIN = [
   "../pages/PreparationNewPage.tsx: '/preparations'", // after creating one, which becomes the header
   '../pages/DomainsPage.tsx: guidePreviewPath(cp.pack_id', // a preview of the Domain's own pin
 ];
-/** Every link to the preparation overview page is part of the first gap. */
-const OVERVIEW = /^\/subjects\//;
 
 const LINK = /(?:\b(?:to|href)=(?:\{|(?="))|\bnavigate\()([^\n]*)/g;
 const BUILT = /^\s*(?:(?:withPreview|guideChapterPath|guidePreviewPath|scenarioPath)\(|[`$\w{?!.]*\.basePath\b)/;
@@ -58,7 +52,7 @@ function needsPrep(target: string): boolean {
   if (BUILT.test(target)) return true;
   const address = addressOf(target);
   // "/" is Domain Home, on purpose: what "Home" opens inside a Domain.
-  if (address === null || address === '/' || OVERVIEW.test(address)) return false;
+  if (address === null || address === '/') return false;
   const need = routeFor(address)?.need;
   return need === 'domain' || need === 'global' || need === 'owned';
 }
@@ -88,9 +82,9 @@ describe("links to pages that open without asking keep the open preparation", ()
     for (const link of [
       '<Button to="/learn">', '<Button to={`/roadmaps/${id}`}>', 'onClick={() => navigate(`/roadmaps/${id}/topics/${t}`)}',
       '<Link to={lab.basePath}>', '<Link to={`${lab.basePath}/${e.slug}`}>', '<Link to={guideChapterPath(p, c)}>',
-      '<Button to="/settings/ai">', '<Box component="a" href="/settings/ai">', "navigate('/system-design')", '<Link to={`/exam-review/${id}`}>', '<Link to="/recordings">',
+      '<Button to="/settings/ai">', '<Box component="a" href="/settings/ai">', "navigate('/system-design')", '<Link to={`/exam-review/${id}`}>', '<Link to="/recordings">', '<Link to={`/subjects/${id}`}>',
     ]) expect(unkept(link), link).toHaveLength(1);
-    for (const link of ["<Link to={prepLink('/learn')}>", '<Link to="/">', '<Link to="/practice">', '<Link to="/question-bank?x=1">', '<Link to={`/subjects/${id}`}>']) {
+    for (const link of ["<Link to={prepLink('/learn')}>", '<Link to="/">', '<Link to="/practice">', '<Link to="/question-bank?x=1">']) {
       expect(unkept(link), link).toHaveLength(0);
     }
   });

@@ -38,6 +38,7 @@ const SOURCE_LABEL: Record<PortfolioSource, string> = {
 };
 
 export const EvidencePage: React.FC = () => {
+  const prepLink = usePrepLink();
   const { active, scope, loading, capabilities } = usePreparation();
   const { own, unowned, retry } = usePortfolioScopes(getEvidence, loading ? null : scope, 'Your evidence');
 
@@ -53,7 +54,7 @@ export const EvidencePage: React.FC = () => {
         sub="What your saved work shows you have demonstrated, and how strongly. Each item says exactly what supports it and who judged it. Nothing is added for show."
         actions={(
           <>
-            <Button variant="outlined" component={RouterLink} to="/workspace">Open your workspace</Button>
+            <Button variant="outlined" component={RouterLink} to={prepLink('/workspace')}>Open your workspace</Button>
             {capabilities.certification && (
               <Button variant="outlined" component={RouterLink} to="/certification">Check exam readiness</Button>
             )}

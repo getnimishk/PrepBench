@@ -403,7 +403,7 @@ const RecommendedPractice: React.FC<{
  * 7.10) -- never from its id, so a preparation created with the same content gets
  * the same doors. Its overview when it has none of them.
  */
-function skillActions(primary: Parameters<typeof getSubjectCapabilities>[0], prepLink: (to: string) => string): { to: string; label: string }[] {
+function skillActions(primary: Parameters<typeof getSubjectCapabilities>[0], prepLink: (to: string, prepId?: number | null) => string): { to: string; label: string }[] {
   const caps = getSubjectCapabilities(primary);
   const out: { to: string; label: string }[] = [];
   if (caps.lakehouseLab) out.push({ to: prepLink('/databricks-sandbox'), label: 'Open Lakehouse Lab' });
@@ -411,6 +411,6 @@ function skillActions(primary: Parameters<typeof getSubjectCapabilities>[0], pre
   if (caps.scenarios) out.push({ to: prepLink('/scenarios'), label: 'Explore Scenarios' });
   if (caps.interview) out.push({ to: prepLink('/system-design'), label: 'Open System Design Studio' });
   const id = typeof primary === 'object' && primary ? (primary as { id?: number }).id : undefined;
-  if (out.length === 0 && id != null) out.push({ to: `/subjects/${id}`, label: 'Open Overview' });
+  if (out.length === 0 && id != null) out.push({ to: prepLink(`/subjects/${id}`, id), label: 'Open Overview' });
   return out;
 }

@@ -27,6 +27,7 @@ import { usePrepLink } from '../context/usePrepLink';
  * merged in. Evidence is a different question and a different page.
  */
 export const WorkspacePage: React.FC = () => {
+  const prepLink = usePrepLink();
   const { active, scope, loading, capabilities } = usePreparation();
   const { own, unowned, retry } = usePortfolioScopes(getWorkspace, loading ? null : scope, 'Your workspace');
 
@@ -40,7 +41,7 @@ export const WorkspacePage: React.FC = () => {
         eyebrow="Workspace"
         title="Workspace"
         sub="Your own work, where you can find it again: lab runs, case notes, prepared answers, recordings, topic guides and notes. Each opens where you made it, to carry on there."
-        actions={<Button variant="outlined" component={RouterLink} to="/evidence">See your evidence</Button>}
+        actions={<Button variant="outlined" component={RouterLink} to={prepLink('/evidence')}>See your evidence</Button>}
       />
 
       {active === null || name === null ? (

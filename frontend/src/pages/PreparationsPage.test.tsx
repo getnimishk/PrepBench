@@ -26,7 +26,8 @@ const refresh = vi.fn();
 const openPreparation = vi.fn();
 const chosen: { id: number | null } = { id: 1 };
 vi.mock('../context/PreparationContext', () => ({
-  usePreparation: () => ({ selectedId: chosen.id, openPreparation, refresh }),
+  // A chosen standalone preparation, as the provider gives it.
+  usePreparation: () => ({ selectedId: chosen.id, context: { kind: 'track', id: chosen.id }, openPreparation, refresh }),
 }));
 
 const READINESS = {

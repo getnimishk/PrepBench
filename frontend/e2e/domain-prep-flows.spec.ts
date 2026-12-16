@@ -185,6 +185,47 @@ for (const inside of [true, false]) {
 
   // The learner's audit rule (2026-12-12): these pages write nothing of the preparation's, but they
   // open without asking and show the sidebar, so the next page follows whatever address they have.
+  // Phase 2, Task 4: the overview page, Evidence and Workspace keep the preparation, and what is
+  // done after them is the preparation's, read back through the API.
+  test(`${where}: the overview, Evidence and Workspace keep the preparation, and the work after them is its own`, async ({ page, request }) => {
+    test.setTimeout(150_000);
+    const w = await certification(request);
+    const { rid } = await startedRoadmap(request, w, 'Overview topic');
+    await start(page, w, '/');
+    await page.getByRole('link', { name: 'Open preparation' }).first().click();
+    await at(page, `/subjects/${w.prep.id}`, w);
+    await expect(page.getByRole('heading', { name: w.prep.name, level: 1 })).toBeVisible();
+    await sidebar(page, 'Roadmaps').click();
+    await at(page, '/roadmaps', w);
+    await page.getByRole('link', { name: 'Flows Overview topic', exact: true }).first().click();
+    await page.getByRole('link', { name: 'Overview topic', exact: true }).first().click();
+    await page.getByRole('button', { name: 'In progress', exact: true }).click();
+    const status = async (params: Record<string, number>) =>
+      (await (await request.get(`/api/v1/roadmaps/${rid}`, { params })).json()).phases[0].topics[0].status as string;
+    await expect.poll(async () => ({
+      preparation: await status({ subject_id: w.prep.id }),
+      domain: w.domain ? await status({ learning_domain_id: w.domain.id }) : null,
+    })).toEqual({ preparation: 'in_progress', domain: w.domain ? 'not_started' : null });
+
+    // A lab attempt of the preparation's own, then Workspace ↔ Evidence.
+    const uid = `ab:${w.prep.id}:watermark:r1:predict`;
+    expect((await request.post('/api/v1/learning/attempts', { data: {
+      attempt_uid: uid, challenge_id: 'adf.lab.watermark.predict', concept_id: 'adf.lab.watermark',
+      scenario_fingerprint: 'adf-lab=watermark;run=1;model=semiconductor-v1', mode: 'guided', hint_count: 0, subject_id: w.prep.id,
+    } })).status()).toBe(201);
+    for (const data of [{ prediction: 'missing' }, { manipulation: { retries: { from: 0, to: 1 } }, observed: { source: 'simulation' }, completed: true, correct: true }]) {
+      expect((await request.patch(`/api/v1/learning/attempts/${encodeURIComponent(uid)}`, { params: { subject_id: w.prep.id }, data })).status()).toBe(200);
+    }
+    const run = 'Watermark & Transient Failure · Predict · run 1';
+    await start(page, w, '/workspace');
+    await page.getByRole('link', { name: 'See your evidence' }).click();
+    await at(page, '/evidence', w);
+    await expect(page.getByRole('region', { name: w.prep.name }).getByRole('heading', { level: 3, name: run })).toBeVisible();
+    await page.getByRole('link', { name: 'Open your workspace' }).click();
+    await at(page, '/workspace', w);
+    await expect(page.getByRole('region', { name: w.prep.name }).getByRole('heading', { level: 3, name: 'Watermark & Transient Failure', exact: true })).toBeVisible();
+  });
+
   test(`${where}: pages that need no preparation keep it, and so does the sidebar after them`, async ({ page, request }) => {
     test.setTimeout(180_000);
     const w = await certification(request);

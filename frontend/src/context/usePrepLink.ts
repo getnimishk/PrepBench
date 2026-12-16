@@ -24,13 +24,15 @@ import { hrefForPreparation, withPrep } from '../services/prepLinks';
  * `usePreparation` gets links built from its mock.
  */
 export function usePrepLink(): (to: string, prepId?: number | null) => string {
-  const { context, selectedId, prepState } = usePreparation();
+  const { provided, context, selectedId, prepState } = usePreparation();
   const { search } = useLocation();
   const named = prepState === 'resolving' ? parsePrepParam(new URLSearchParams(search).get('prep')) : null;
   return useCallback((to: string, prepId?: number | null) => {
+    // Outside a provider (a page's unit test alone), as the gate does: addresses as they were.
+    if (provided === false) return to;
     if (prepId === null) return withPrep(to, null);
     if (prepId !== undefined) return hrefForPreparation(context, to, prepId);
     if (named !== null) return withPrep(to, named);
     return context?.kind === 'domain' && selectedId !== null ? withPrep(to, selectedId) : to;
-  }, [context, selectedId, named]);
+  }, [provided, context, selectedId, named]);
 }

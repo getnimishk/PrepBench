@@ -8,7 +8,7 @@ import { MemoryRouter } from 'react-router-dom';
 import React from 'react';
 import { usePrepLink } from './usePrepLink';
 
-let mockPrep: { selectedId: number | null; context: { kind: 'track' | 'domain'; id: number } | null; prepState?: string };
+let mockPrep: { provided?: boolean; selectedId: number | null; context: { kind: 'track' | 'domain'; id: number } | null; prepState?: string };
 vi.mock('./PreparationContext', () => ({ usePreparation: () => mockPrep }));
 
 const link = (to: string, prepId?: number | null, here = '/') => {
@@ -24,6 +24,13 @@ describe('usePrepLink', () => {
     mockPrep = { selectedId: 5, context: { kind: 'track', id: 5 }, prepState: 'ok' };
     expect(link('/learn', 7)).toBe('/learn?prep=7');
     expect(link('/learn', 5)).toBe('/learn');
+    expect(link('/learn')).toBe('/learn');
+  });
+
+  // As the gate and the owner check do: outside a provider (a page's unit test), addresses as before.
+  it('outside a provider, leaves every address as it is', () => {
+    mockPrep = { provided: false, selectedId: null, context: null } as typeof mockPrep;
+    expect(link('/subjects/1', 1)).toBe('/subjects/1');
     expect(link('/learn')).toBe('/learn');
   });
 

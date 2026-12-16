@@ -106,8 +106,8 @@ export const SubjectPage: React.FC = () => {
         sub={subject.description || 'Everything this preparation holds: its readiness, its next step, and the ways into learning, practice and review.'}
         actions={(
           <>
-            <Button component={RouterLink} to="/preparations" variant="outlined">← My Preparations</Button>
-            <Button component={RouterLink} to={`/preparations/${subject.id}/edit`} variant="outlined">Settings</Button>
+            <Button component={RouterLink} to={prepLink('/preparations', subject.id)} variant="outlined">← My Preparations</Button>
+            <Button component={RouterLink} to={prepLink(`/preparations/${subject.id}/edit`, subject.id)} variant="outlined">Settings</Button>
           </>
         )}
       />
@@ -131,14 +131,14 @@ export const SubjectPage: React.FC = () => {
                 ? `${r.mock_count} mock${r.mock_count === 1 ? '' : 's'}`
                 : `${subject.question_count} question${subject.question_count === 1 ? '' : 's'}`}
             </Typography>
-            <Button component={RouterLink} to="/practice" variant="outlined" sx={{ mt: '10px' }} aria-label="Open Practice">Open</Button>
+            <Button component={RouterLink} to={prepLink('/practice', id)} variant="outlined" sx={{ mt: '10px' }} aria-label="Open Practice">Open</Button>
           </Panel>
           <Panel component="section" aria-label="Review">
             <Eyebrow>Review</Eyebrow>
             <Typography variant="h6" component="h3" sx={{ mt: '4px' }}>
               {facts?.counts ? `${facts.counts.spaced_due} due today` : '—'}
             </Typography>
-            <Button component={RouterLink} to="/review" variant="outlined" sx={{ mt: '10px' }} aria-label="Open Review">Open</Button>
+            <Button component={RouterLink} to={prepLink('/review', id)} variant="outlined" sx={{ mt: '10px' }} aria-label="Open Review">Open</Button>
           </Panel>
         </Grid>
       </Section>
@@ -233,6 +233,7 @@ const Evidence: React.FC<{ subject: Subject }> = ({ subject }) => {
 /** Which areas, on how much evidence. */
 const Domains: React.FC<{ subject: Subject }> = ({ subject }) => {
   const navigate = useNavigate();
+  const prepLink = usePrepLink();
   const r = subject.readiness;
   if (r.domains.length === 0) return null;
 
@@ -252,7 +253,7 @@ const Domains: React.FC<{ subject: Subject }> = ({ subject }) => {
               <Button
                 variant="outlined"
                 onClick={() => navigate(
-                  `/exam-setup?kind=drill&subject=${subject.id}&domain=${encodeURIComponent(d.domain)}`
+                  prepLink(`/exam-setup?kind=drill&domain=${encodeURIComponent(d.domain)}`, subject.id),
                 )}
                 aria-label={`Practise ${d.domain}`}
               >
@@ -286,7 +287,7 @@ const Formats: React.FC<{ coverage: FormatCoverage[]; subjectId: number }> = ({ 
             title={c.label}
             detail={`${c.detail}${c.available && c.completed > 0 ? ` · ${c.completed} done` : ''}`}
             action={c.available ? (
-              <Button variant="outlined" onClick={() => navigate(c.key === 'roadmap' ? prepLink(ROUTES.roadmap, subjectId) : ROUTES[c.key] ?? '/')} aria-label={`${c.label} — ${c.detail}`}>
+              <Button variant="outlined" onClick={() => navigate(prepLink(ROUTES[c.key] ?? '/', subjectId))} aria-label={`${c.label} — ${c.detail}`}>
                 Open
               </Button>
             ) : <Detail component="span">Nothing yet</Detail>}
