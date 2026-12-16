@@ -45,10 +45,28 @@ describe('NotificationsPage: "Review the mock" (Domain navigation, Phase 1)', ()
     expect(await href('Review the mock')).toBe('/exam-review/41');
   });
 
-  it('leaves "Edit plan" as it is: a gap kept for Phase 2 by the learner', async () => {
-    mockNotifications.mockResolvedValue([notification({ trigger: 'roadmap_slipping', action_label: 'Edit plan', action_path: '/roadmaps/3/edit' })]);
-    mockPrep = { selectedId: null, context: { kind: 'domain', id: 2 } };
-    renderPage();
-    expect(await href('Edit plan')).toBe('/roadmaps/3/edit');
-  });
+  // Phase 2, Task 3: every notification opens the preparation it is about, under any header.
+  const TRIGGERS: [string, string, string][] = [
+    ['Review', '/review', '/review'],
+    ['Start review', '/practice/spaced', '/practice/spaced'],
+    ['Review the mock', '/exam-review/41', '/exam-review/41'],
+    ['Take a mock', '/exam-setup?kind=mock&subject=8', '/exam-setup?kind=mock'],
+    ['Open Question Bank', '/question-bank', '/question-bank'],
+    ['Edit plan', '/roadmaps/3/edit', '/roadmaps/3/edit'],
+  ];
+  const HEADERS: [string, typeof mockPrep, (plain: string) => string][] = [
+    ['a Domain holding it', { selectedId: 7, context: { kind: 'domain', id: 2 } }, (p) => `${p}${p.includes('?') ? '&' : '?'}prep=8`],
+    ['a Domain without it', { selectedId: null, context: { kind: 'domain', id: 3 } }, (p) => `${p}${p.includes('?') ? '&' : '?'}prep=8`],
+    ['its own standalone header', { selectedId: 8, context: { kind: 'track', id: 8 } }, (p) => p],
+    ['another standalone header', { selectedId: 5, context: { kind: 'track', id: 5 } }, (p) => `${p}${p.includes('?') ? '&' : '?'}prep=8`],
+    ['no header', { selectedId: null, context: null }, (p) => `${p}${p.includes('?') ? '&' : '?'}prep=8`],
+  ];
+  for (const [where, header, expected] of HEADERS) {
+    it(`under ${where}, every notification opens its own preparation's page`, async () => {
+      mockPrep = header;
+      mockNotifications.mockResolvedValue(TRIGGERS.map(([label, path], i) => notification({ id: `n${i}`, action_label: label, action_path: path })));
+      renderPage();
+      for (const [label, , plain] of TRIGGERS) expect(await href(label), `${where}: ${label}`).toBe(expected(plain));
+    });
+  }
 });

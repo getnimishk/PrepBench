@@ -336,3 +336,41 @@ test.describe('a mock review or overview reached by a stale or foreign address',
     await workAfter(page, request, w);
   });
 });
+
+// Phase 2, Task 3 (F2): "Edit plan" from a notification edits the preparation's plan, never its Domain's.
+test("a notification's Edit plan saves the preparation's plan, not the Domain's", async ({ page, request }) => {
+  const t = await createCertification(request, 'Slipping T');
+  const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+  const today = new Date().toISOString().slice(0, 10);
+  expect((await request.put(`/api/v1/subjects/${t.id}`, { data: { target_exam_date: tomorrow } })).status()).toBe(200);
+  const d = await createDomain(request, 'Slipping D', [t.id], 'adf');
+  const roadmap = await (await request.post('/api/v1/roadmaps', { data: { title: `Slipping plan ${tag()}`, subject_id: t.id } })).json();
+  const phase = await (await request.post(`/api/v1/roadmaps/${roadmap.id}/phases`, { data: { name: 'Basics' } })).json();
+  await request.post(`/api/v1/roadmaps/${roadmap.id}/topics`, { data: { phase_id: phase.id, title: 'Long topic', estimated_hours: 100 } });
+  const dates = async (enrolment: number, params: Record<string, number>, weekly: number) => {
+    const r = await request.put(`/api/v1/roadmaps/${roadmap.id}/enrolments/${enrolment}/plan-dates`, {
+      params, data: { start_date: today, weekly_hours_budget: weekly },
+    });
+    expect(r.status(), await r.text()).toBe(200);
+  };
+  await dates(roadmap.enrolment_id, { subject_id: t.id }, 1);
+  const domainParams = { learning_domain_id: d.id };
+  expect((await request.post(`/api/v1/roadmaps/${roadmap.id}/associations`, { params: domainParams })).status()).toBe(201);
+  const enrolled = await request.post(`/api/v1/roadmaps/${roadmap.id}/enrolments`, { params: domainParams });
+  expect(enrolled.status(), await enrolled.text()).toBe(200);
+  await dates((await enrolled.json()).id, domainParams, 3);
+  const budget = async (params: Record<string, number>) =>
+    (await (await request.get(`/api/v1/roadmaps/${roadmap.id}`, { params })).json()).weekly_hours_budget as number;
+
+  await page.goto('/');
+  await pickContext(page, d.name);
+  await page.getByRole('banner').getByRole('link', { name: /^Alerts/ }).click();
+  const alert = page.getByRole('region', { name: 'Notifications' }).getByRole('listitem').filter({ hasText: t.name });
+  await alert.filter({ hasText: 'Roadmap finishes after the exam' }).getByRole('link', { name: 'Edit plan' }).click();
+  await expect(page).toHaveURL(new RegExp(`/roadmaps/${roadmap.id}/edit\\?prep=${t.id}$`));
+  await expect(page.getByLabel('Weekly hours budget')).toHaveValue('1');
+  await page.getByLabel('Weekly hours budget').fill('7');
+  await page.getByRole('button', { name: 'Save plan' }).click();
+  await expect(page.getByText('Plan saved.')).toBeVisible();
+  await expect.poll(async () => ({ t: await budget({ subject_id: t.id }), d: await budget(domainParams) })).toEqual({ t: 7, d: 3 });
+});

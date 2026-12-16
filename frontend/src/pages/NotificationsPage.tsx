@@ -23,11 +23,11 @@ import { usePrepLink } from '../context/usePrepLink';
  */
 export const NotificationsPage: React.FC = () => {
   const prepLink = usePrepLink();
-  // A mock's review opens as the preparation that sat it, when that one is in the header's Domain:
-  // for one elsewhere the review still shows, and the pages after it are the header's, as it says.
-  // The others ask which preparation, except "Edit plan", left for Phase 2 by the learner.
+  // Every notification opens the preparation it is about, whichever context is open (navigation
+  // design, Phase 2): its own Domain opens it, another context prompts, an empty header adopts it.
+  // The server's old `?subject=` on "Take a mock" is dropped by the same rule.
   const hrefOf = (n: AppNotification) =>
-    (n.action_path.startsWith('/exam-review/') ? prepLink(n.action_path, n.subject_id) : n.action_path);
+    (n.subject_id != null ? prepLink(n.action_path, n.subject_id) : n.action_path);
   const [items, setItems] = useState<AppNotification[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Which triggers are on, for the delivery panel. Unsaid when unreadable.
