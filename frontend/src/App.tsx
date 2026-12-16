@@ -176,6 +176,7 @@ const FocusLayout: React.FC<{ children: React.ReactNode; bare?: boolean }> = ({ 
         that header, for a screen that draws its own bar, as the interview
         studio does. */}
     {!bare && <Navbar minimal />}
+    {!bare && <PrepBar plain />}
     <ConnectionBanner />
     <Box component="main" id="main-content" tabIndex={-1} sx={{ flexGrow: 1, minWidth: 0, outline: 'none' }}>
       {bare ? <PrepGate>{children}</PrepGate> : <ContentColumn><PrepGate>{children}</PrepGate></ContentColumn>}

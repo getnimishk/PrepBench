@@ -32,7 +32,8 @@ const Separator: React.FC = () => (
   </Box>
 );
 
-export const PrepBar: React.FC = () => {
+/** `plain`: in a focus page (a sitting, a recording), the same crumbs as text, with nothing to click. */
+export const PrepBar: React.FC<{ plain?: boolean }> = ({ plain = false }) => {
   const { context, domain, selected, preparations, prepState } = usePreparation();
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -50,7 +51,12 @@ export const PrepBar: React.FC = () => {
     : [];
 
   const items: React.ReactNode[] = [];
-  if (inDomain) {
+  if (inDomain && plain) {
+    items.push(
+      <Typography component="span" sx={crumbSx}>{domain.name}</Typography>,
+      <Typography component="span" sx={crumbSx}>{selected.name}</Typography>,
+    );
+  } else if (inDomain) {
     items.push(
       <Link component={RouterLink} to="/" underline="hover" color="text.primary" sx={crumbSx}>{domain.name}</Link>,
       <>

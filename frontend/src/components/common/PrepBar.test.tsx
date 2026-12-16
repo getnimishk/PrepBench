@@ -29,11 +29,11 @@ const Probe: React.FC = () => {
   );
 };
 
-const renderAt = async (path: string, stored: string | null) => {
+const renderAt = async (path: string, stored: string | null, plain = false) => {
   if (stored) localStorage.setItem(CONTEXT_KEY, stored);
   render(
     <MemoryRouter initialEntries={[path]}>
-      <PreparationProvider><PrepBar /><Probe /></PreparationProvider>
+      <PreparationProvider><PrepBar plain={plain} /><Probe /></PreparationProvider>
     </MemoryRouter>,
   );
   await waitFor(() => expect(screen.getByTestId('loading')).toHaveTextContent('false'));
@@ -119,5 +119,24 @@ describe('PrepBar: the breadcrumb and the preparation switcher (navigation desig
   it('renders nothing in a Domain with no preparation open', async () => {
     await renderAt('/', 'd:2');
     expect(screen.queryByRole('navigation', { name: 'Where you are' })).not.toBeInTheDocument();
+  });
+});
+
+// Phase 2, Task 7 (D3): in a focus page the bar says where you are, with nothing to leave by.
+describe('PrepBar in a focus page', () => {
+  it('names the Domain, the preparation and the page, and has nothing to click', async () => {
+    await renderAt('/exam/9?prep=7', 'd:2', true);
+    const bar = screen.getByRole('navigation', { name: 'Where you are' });
+    expect(bar).toHaveTextContent('Databricks');
+    expect(bar).toHaveTextContent('Associate');
+    expect(within(bar).queryAllByRole('link')).toHaveLength(0);
+    expect(within(bar).queryAllByRole('button')).toHaveLength(0);
+  });
+
+  it('standalone, names only the preparation and the page', async () => {
+    await renderAt('/exam/9', 't:5', true);
+    const bar = screen.getByRole('navigation', { name: 'Where you are' });
+    expect(bar).toHaveTextContent('Agentic AI');
+    expect(within(bar).queryAllByRole('link')).toHaveLength(0);
   });
 });
