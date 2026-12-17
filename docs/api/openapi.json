@@ -13172,6 +13172,10 @@
             "title": "Exam Sessions",
             "type": "integer"
           },
+          "exam_sittings": {
+            "title": "Exam Sittings",
+            "type": "integer"
+          },
           "interview_questions_unlinked": {
             "title": "Interview Questions Unlinked",
             "type": "integer"
@@ -13234,6 +13238,7 @@
           "plan_sheets",
           "chapter_reads",
           "pins",
+          "exam_sittings",
           "learning_attempts_unlinked",
           "interview_questions_unlinked",
           "subject_id",
@@ -13295,6 +13300,10 @@
             "title": "Exam Sessions",
             "type": "integer"
           },
+          "exam_sittings": {
+            "title": "Exam Sittings",
+            "type": "integer"
+          },
           "interview_questions_unlinked": {
             "title": "Interview Questions Unlinked",
             "type": "integer"
@@ -13345,6 +13354,7 @@
           "plan_sheets",
           "chapter_reads",
           "pins",
+          "exam_sittings",
           "learning_attempts_unlinked",
           "interview_questions_unlinked",
           "deleted_subject_id",

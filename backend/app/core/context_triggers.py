@@ -129,3 +129,32 @@ def subject_name_triggers() -> List[str]:
         f"BEFORE UPDATE OF name ON subjects WHEN {condition} "
         f"BEGIN SELECT RAISE(ABORT, '{NAME_SHARED_MESSAGE}'); END",
     ]
+
+
+# ---- exam sittings (Domain navigation Phase 3, plan §5.2) --------------------------------------
+#
+# A sitting is append-only: never updated, never deleted while its preparation exists
+# (the preparation's ON DELETE CASCADE is the one way out), a correction names an
+# existing sitting of the same preparation, and only a certification has sittings.
+# `kind` is stored as the enum member's name.
+
+def exam_sitting_triggers() -> List[str]:
+    return [
+        "CREATE TRIGGER IF NOT EXISTS trg_exam_sittings_no_update "
+        "BEFORE UPDATE ON exam_sittings "
+        "BEGIN SELECT RAISE(ABORT, 'exam_sittings: a sitting is never changed; record a correction'); END",
+        "CREATE TRIGGER IF NOT EXISTS trg_exam_sittings_no_delete "
+        "BEFORE DELETE ON exam_sittings "
+        "WHEN EXISTS (SELECT 1 FROM subjects WHERE id = OLD.subject_id) "
+        "BEGIN SELECT RAISE(ABORT, 'exam_sittings: a sitting is deleted only with its preparation'); END",
+        "CREATE TRIGGER IF NOT EXISTS trg_exam_sittings_supersedes_existing "
+        "BEFORE INSERT ON exam_sittings "
+        "WHEN NEW.supersedes_id IS NOT NULL AND NOT EXISTS "
+        "(SELECT 1 FROM exam_sittings WHERE id = NEW.supersedes_id AND subject_id = NEW.subject_id) "
+        "BEGIN SELECT RAISE(ABORT, "
+        "'exam_sittings: a correction names an existing sitting of the same preparation'); END",
+        "CREATE TRIGGER IF NOT EXISTS trg_exam_sittings_certification_only "
+        "BEFORE INSERT ON exam_sittings "
+        "WHEN NOT EXISTS (SELECT 1 FROM subjects WHERE id = NEW.subject_id AND kind = 'CERTIFICATION') "
+        "BEGIN SELECT RAISE(ABORT, 'exam_sittings: only a certification has exam sittings'); END",
+    ]

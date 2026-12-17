@@ -1220,6 +1220,22 @@ def apply_lightweight_migrations():
             _log_migration_failure("domains: one name across Domains and preparations", exc)
 
         try:
+            # Domain navigation Phase 3 (plan §5.2): exam sittings are append-only,
+            # held by triggers. `create_all` makes the table with them; this re-runs
+            # them on a table that exists. Idempotent.
+            from app.core.context_triggers import exam_sitting_triggers
+
+            tables_now = {row[0] for row in conn.execute(
+                text("SELECT name FROM sqlite_master WHERE type = 'table'")
+            ).fetchall()}
+            if "exam_sittings" in tables_now:
+                for statement in exam_sitting_triggers():
+                    conn.execute(text(statement))
+                conn.commit()
+        except Exception as exc:
+            _log_migration_failure("exam sittings: append-only triggers", exc)
+
+        try:
             # Every index the models declare, on a database that was upgraded into
             # its schema rather than created with it.
             #

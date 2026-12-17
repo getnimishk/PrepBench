@@ -83,6 +83,20 @@ def _dummy_value(column):
     return "probe"
 
 
+def _a_certification(db) -> int:
+    """A certification's id, made if there is none: only a certification has sittings."""
+    from app.models.subject import Subject, SubjectKind
+
+    existing = db.query(Subject).filter(Subject.kind == SubjectKind.CERTIFICATION).first()
+    if existing is not None:
+        return existing.id
+    cert = Subject(name="Reset Probe Cert", slug="reset-probe-cert", kind=SubjectKind.CERTIFICATION,
+                   certification="Reset Probe Cert")
+    db.add(cert)
+    db.flush()
+    return cert.id
+
+
 def _fill_every_table(db):
     """
     Put at least one row in every table in the schema.
@@ -124,6 +138,12 @@ def _fill_every_table(db):
         if {"subject_id", "learning_domain_id"} <= set(table.columns.keys()) and "subject_id" not in values:
             values["subject_id"] = created_pk["subjects"]
 
+        # A sitting's own rules (exam_sittings' triggers and CHECKs): it belongs to a
+        # certification and its result is passed or failed.
+        if table.name == "exam_sittings":
+            values["subject_id"] = _a_certification(db)
+            values["result"] = "passed"
+
         result = db.execute(table.insert().values(**values))
         created_pk[table.name] = result.inserted_primary_key[0]
 
@@ -164,6 +184,35 @@ def test_reset_clears_every_table_in_the_schema(client):
         if count > 0 and name not in RESEEDED_TABLES | KEPT_TABLES
     }
     assert not survivors, f"these tables survived a full reset: {survivors}"
+
+
+def test_reset_empties_exam_sittings_through_the_preparation_cascade(client):
+    """The reset leaves `exam_sittings` to the preparation's cascade: deleting the
+    table's rows directly is exactly what its delete trigger refuses while the
+    preparation exists, so a reset that tried would fail."""
+    from sqlalchemy import text
+    from app.models.subject import Subject, SubjectKind
+
+    db = TestingSessionLocal()
+    try:
+        cert = Subject(name="Reset Sittings Cert", slug="reset-sittings-cert",
+                       kind=SubjectKind.CERTIFICATION, certification="Reset Sittings Cert")
+        db.add(cert)
+        db.commit()
+        db.execute(text(
+            "INSERT INTO exam_sittings (id, subject_id, sat_on, result, supersedes_id, created_at) VALUES "
+            "(9001, :s, '2026-11-01', 'failed', NULL, '2026-11-02'), "
+            "(9002, :s, '2026-11-01', 'passed', 9001, '2026-11-03')"
+        ), {"s": cert.id})
+        db.commit()
+    finally:
+        db.close()
+    assert _row_counts()["exam_sittings"] == 2
+
+    response = client.post("/api/v1/settings/reset-app")
+
+    assert response.status_code == 200, response.text
+    assert _row_counts()["exam_sittings"] == 0
 
 
 def test_reset_keeps_the_migration_markers_so_startup_does_not_redo_them(client):

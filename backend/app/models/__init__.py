@@ -41,6 +41,7 @@ from app.models.chapter_read import ChapterRead
 from app.models.schema_migration import SchemaMigration
 from app.models.role import Role, RoleDiagnosticAttempt, RoleRequirement
 from app.models.lab_journal_entry import LabJournalEntry
+from app.models.exam_sitting import ExamSitting
 
 __all__ = [
     "Question",
@@ -92,4 +93,5 @@ __all__ = [
     "RoleRequirement",
     "RoleDiagnosticAttempt",
     "LabJournalEntry",
+    "ExamSitting",
 ]

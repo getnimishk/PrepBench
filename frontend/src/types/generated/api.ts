@@ -8338,6 +8338,8 @@ export interface components {
             enrolments_archived: number;
             /** Exam Sessions */
             exam_sessions: number;
+            /** Exam Sittings */
+            exam_sittings: number;
             /** Interview Questions Unlinked */
             interview_questions_unlinked: number;
             /** Learning Attempts Unlinked */
@@ -8400,6 +8402,8 @@ export interface components {
             enrolments_archived: number;
             /** Exam Sessions */
             exam_sessions: number;
+            /** Exam Sittings */
+            exam_sittings: number;
             /** Interview Questions Unlinked */
             interview_questions_unlinked: number;
             /** Learning Attempts Unlinked */

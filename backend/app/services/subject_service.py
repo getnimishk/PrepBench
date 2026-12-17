@@ -32,6 +32,7 @@ from app.core.exceptions import (
 )
 from app.core.logging_config import logger
 from app.models.exam_session import ExamSession
+from app.models.exam_sitting import ExamSitting
 from app.models.interview_question import InterviewQuestion
 from app.models.learning_attempt import LearningAttempt
 from app.models.role import RoleRequirement
@@ -295,6 +296,7 @@ class SubjectService:
             plan_sheets=on_enrolments(RoadmapResource),
             chapter_reads=self.db.query(ChapterRead).filter(ChapterRead.subject_id == subject.id).count(),
             pins=self.db.query(ContextPackPin).filter(ContextPackPin.subject_id == subject.id).count(),
+            exam_sittings=self.db.query(ExamSitting).filter(ExamSitting.subject_id == subject.id).count(),
             learning_attempts_unlinked=self.db.query(LearningAttempt).filter(
                 LearningAttempt.subject_id == subject.id
             ).count(),
@@ -336,7 +338,8 @@ class SubjectService:
              `roadmap_enrolments.subject_id` is RESTRICT, so a delete that skipped
              this would fail rather than lose progress silently;
           3. its learning attempts, role requirements and Say-it answers unlinked;
-          4. the preparation (its pins, chapter reads and roadmap associations go with it).
+          4. the preparation (its pins, chapter reads, roadmap associations and exam sittings go
+             with it; the sittings only by the database's cascade, which their delete trigger allows).
         Roadmap definitions, shared sections and reference sheets are never
         deleted, and other contexts' enrolments are untouched.
         """
