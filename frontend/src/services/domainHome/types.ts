@@ -9,10 +9,13 @@
  * failed read marks its own part unknown and never invents a value.
  */
 import type { ContentPackDetail, ContentPackSummary } from '../../types/contentPack';
+import type { MockHistoryItem } from '../../types/exam';
+import type { InterviewQuestion } from '../../types/interviewQuestion';
 import type { WireLearningAttempt } from '../../types/learning';
+import type { EvidenceResponse } from '../../types/portfolio';
 import type { ReviewCounts } from '../../types/review';
 import type { RoadmapDetail, RoadmapSummary } from '../../types/roadmap';
-import type { ExamSitting, LearningDomain, Subject, UnfinishedSession } from '../../types/subject';
+import type { ChapterRead, ExamSitting, LearningDomain, Subject, UnfinishedSession } from '../../types/subject';
 
 export type Read<T> = T | 'failed' | undefined;
 
@@ -22,10 +25,17 @@ export interface ContextReads {
   /** Each active or chosen roadmap's detail, by roadmap id. */
   details?: Record<number, Read<RoadmapDetail>>;
   attempts?: Read<WireLearningAttempt[]>;
+  /** The context's own evidence, levelled by the service (never re-derived). */
+  evidence?: Read<EvidenceResponse>;
+  /** Chapter marks by `pack@version`, for each guide this context pins. */
+  chapterReads?: Record<string, Read<ChapterRead[]>>;
+  /** Its saved interview questions; Recent lists the Say-it answers among them. */
+  sayIt?: Read<InterviewQuestion[]>;
 }
 
 export interface MemberReads extends ContextReads {
   reviewCounts?: Read<ReviewCounts>;
+  mocks?: Read<MockHistoryItem[]>;
   sittings?: Read<ExamSitting[]>;
   unfinished?: Read<UnfinishedSession[]>;
 }
@@ -101,9 +111,82 @@ export interface PickUpItem extends Target {
   };
 }
 
+/** The header's counts (D15). `roadmaps` is null while a roadmaps read is unknown. */
+export interface HeaderCounts {
+  preparations: number;
+  guides: number;
+  roadmaps: number | null;
+}
+
+/** A guide in effect: the Domain's pin (`owner` null) or a skill's own. */
+export interface StudyItem extends Target {
+  key: string;
+  packId: string;
+  title: string;
+  version: number;
+  owner: string | null;
+  chapters: number;
+  /** Chapters marked read in the pinned version; null while unknown. */
+  read: number | null;
+  scenarios: number;
+  preview: (Target & { label: string }) | null;
+}
+
+export interface Gap extends Target {
+  level: 'Needed' | 'Optional';
+  text: string;
+}
+
+export interface ProvenItem extends Target {
+  key: string;
+  title: string;
+  demonstrates: string | null;
+  level: 'demonstrated' | 'evidenced';
+  owner: string;
+  at: string | null;
+  assessedBy: string;
+}
+
+export type RecentKind = 'mock' | 'topic-started' | 'topic-demonstrated' | 'check' | 'say-it' | 'lab-run' | 'sitting';
+
+export interface RecentItem {
+  key: string;
+  kind: RecentKind;
+  title: string;
+  owner: string;
+  at: string;
+  /** null: shown on this page (a sitting). */
+  to: string | null;
+  prepId: number | null;
+}
+
+export interface PathChecklist {
+  items: (Target & { label: string })[];
+  archived: (Target & { label: string }) | null;
+}
+
+export interface StudyChecklist extends Target {
+  /** PrepBench's built-in guides; null while the catalogue is unknown. */
+  guides: (Target & { packId: string; title: string })[] | null;
+  note: string;
+}
+
 export interface DomainHomeModel {
+  header: HeaderCounts;
   steps: Step[];
   pickUp: PickUpItem[];
   /** Whose unfinished work couldn't be read, so Pick up here may be missing some. */
   pickUpUnknown: string[];
+  study: StudyItem[];
+  gaps: Gap[];
+  /** Top five, strongest then newest (D10). */
+  proven: ProvenItem[];
+  /** One link per owner: the Domain, then each active preparation. */
+  allEvidence: (Target & { label: string })[];
+  /** Newest ten. */
+  recent: RecentItem[];
+  /** Set when the Domain has no active preparation. */
+  pathChecklist: PathChecklist | null;
+  /** Set when no guide is in effect and no roadmap is in use (D8). */
+  studyChecklist: StudyChecklist | null;
 }

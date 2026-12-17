@@ -23,14 +23,17 @@ import { serverTimeMs } from '../examClock';
 import { KAFKA_LAB } from '../kafkaLab/lab';
 import { chooseRoadmap } from '../roadmapChoice';
 import { nextRoadmapTopic } from '../roadmapNext';
+import { parseSayItSource } from '../scenarios/scenarioAttempts';
 import { currentPass, expiredPass } from '../sittings';
 import { timedOut } from './clock';
 import type { LabSpec } from '../adfLab/lab';
 import type { WireLearningAttempt } from '../../types/learning';
+import type { AssessedBy } from '../../types/portfolio';
 import type { RoadmapDetail, RoadmapPhase, RoadmapSummary } from '../../types/roadmap';
-import type { Subject, UnfinishedSession } from '../../types/subject';
+import type { Subject, SubjectContentPack, UnfinishedSession } from '../../types/subject';
 import type {
-  Action, ContextReads, DomainHomeInput, DomainHomeModel, MemberReads, PickUpItem, Read, Step,
+  Action, ContextReads, DomainHomeInput, DomainHomeModel, Gap, HeaderCounts, MemberReads, PathChecklist, PickUpItem,
+  ProvenItem, Read, RecentItem, Step, StudyChecklist, StudyItem,
 } from './types';
 
 const LABS: LabSpec[] = [ADF_LAB, KAFKA_LAB, DATABRICKS_LAB];
@@ -159,13 +162,15 @@ function certificationRule(m: Subject, reads: MemberReads, today: string, now: n
   return rung('Take another mock', '/exam-setup?kind=mock');
 }
 
+const domainOwnerOf = (input: DomainHomeInput): Owner => ({
+  code: `d${input.domain.id}`, name: input.domain.name, prepId: null, ref: { kind: 'domain', id: input.domain.id },
+});
+
 const memberOwner = (m: Subject): Owner => ({ code: `s${m.id}`, name: m.name, prepId: m.id, ref: { kind: 'track', id: m.id } });
 
 function buildSteps(input: DomainHomeInput, today: string, now: number): Step[] {
   const steps: Step[] = [];
-  const domainOwner: Owner = {
-    code: `d${input.domain.id}`, name: input.domain.name, prepId: null, ref: { kind: 'domain', id: input.domain.id },
-  };
+  const domainOwner = domainOwnerOf(input);
   const domainRoadmaps = input.domainReads.roadmaps;
   if (known(domainRoadmaps) && chooseRoadmap(domainRoadmaps, domainOwner.ref)) {
     const rule = roadmapRule(input.domainReads, domainOwner);
@@ -215,38 +220,61 @@ const ownedBy = (a: WireLearningAttempt, owner: Owner) => (owner.ref.kind === 'd
   : a.subject_id === owner.ref.id);
 
 /** The latest run of each lab track whose `retrieve` stage isn't completed (D7). */
-function labRunItems(attempts: WireLearningAttempt[], owner: Owner): PickUpItem[] {
-  const items: PickUpItem[] = [];
+interface LabRun {
+  prefix: string;
+  title: string;
+  to: string;
+  /** The latest run of its track: only that one can still be open (D7). */
+  latest: boolean;
+  since: string | null;
+  /** When its `retrieve` stage was completed; null while it isn't. */
+  finishedAt: string | null;
+}
+
+/** Every run of every lab track this owner has, by the uid's own context and the row's columns. */
+function labRuns(attempts: WireLearningAttempt[], owner: Owner): LabRun[] {
+  const out: LabRun[] = [];
   for (const lab of LABS) {
     const ids: LabIds = lab.ids;
-    const runs = new Map<string, { run: number; rows: WireLearningAttempt[] }>();
+    const runs = new Map<string, Map<number, WireLearningAttempt[]>>();
     for (const a of attempts) {
       const parsed = parseStageUid(a.attempt_uid, ids);
       if (!parsed || !a.challenge_id.startsWith(ids.challenge)) continue;
       const parsedOwner = (parsed.context ?? 'track') === owner.ref.kind && parsed.subjectId === owner.ref.id;
       if (!parsedOwner) continue;
-      const seen = runs.get(parsed.track);
-      if (!seen || parsed.run > seen.run) runs.set(parsed.track, { run: parsed.run, rows: [a] });
-      else if (parsed.run === seen.run) seen.rows.push(a);
+      const track = runs.get(parsed.track) ?? new Map<number, WireLearningAttempt[]>();
+      track.set(parsed.run, [...(track.get(parsed.run) ?? []), a]);
+      runs.set(parsed.track, track);
     }
-    for (const [track, { run, rows }] of runs) {
-      const retrieved = rows.some((a) => parseStageUid(a.attempt_uid, ids)?.stage === 'retrieve' && a.completed_at);
-      if (retrieved) continue;
+    for (const [track, byRun] of runs) {
+      const last = Math.max(...byRun.keys());
       const slug = slugOf(track);
       const mode = track.includes('.') ? track.slice(slug.length + 1) : null;
       const experiment = lab.experiments.find((e) => e.slug === slug);
-      const since = rows.map((a) => a.started_at).sort()[0] ?? null;
-      const prefix = runPrefix({
-        subjectId: owner.ref.id, ...(owner.ref.kind === 'domain' ? { context: 'domain' as const } : {}), track, run,
-      }, ids);
-      items.push({
-        key: `run:${prefix}`, kind: 'lab-run', title: `${lab.name}: ${experiment?.title ?? slug}`, owner: owner.name,
-        actionLabel: 'Continue', since, lines: [],
-        to: `${lab.basePath}/${slug}${mode ? `?mode=${mode}` : ''}`, prepId: owner.prepId,
-      });
+      for (const [run, rows] of byRun) {
+        const retrieve = rows.find((a) => parseStageUid(a.attempt_uid, ids)?.stage === 'retrieve' && a.completed_at);
+        out.push({
+          prefix: runPrefix({
+            subjectId: owner.ref.id, ...(owner.ref.kind === 'domain' ? { context: 'domain' as const } : {}), track, run,
+          }, ids),
+          title: `${lab.name}: ${experiment?.title ?? slug}`,
+          to: `${lab.basePath}/${slug}${mode ? `?mode=${mode}` : ''}`,
+          latest: run === last,
+          since: rows.map((a) => a.started_at).sort()[0] ?? null,
+          finishedAt: retrieve?.completed_at ?? null,
+        });
+      }
     }
   }
-  return items;
+  return out;
+}
+
+/** The latest run of each lab track whose `retrieve` stage isn't completed (D7). */
+function labRunItems(attempts: WireLearningAttempt[], owner: Owner): PickUpItem[] {
+  return labRuns(attempts, owner).filter((r) => r.latest && !r.finishedAt).map((r) => ({
+    key: `run:${r.prefix}`, kind: 'lab-run' as const, title: r.title, owner: owner.name, actionLabel: 'Continue',
+    since: r.since, lines: [], to: r.to, prepId: owner.prepId,
+  }));
 }
 
 /** Lakehouse challenges still open: an `lk:` attempt with no `completed_at` (D7). */
@@ -350,9 +378,7 @@ function buildPickUp(input: DomainHomeInput, steps: Step[], now: number): { pick
   const actions = new Set(steps.map((s) => s.actionKey).filter((k): k is string => k !== null));
   const items: PickUpItem[] = [];
   const unknown: string[] = [];
-  const domainOwner: Owner = {
-    code: `d${input.domain.id}`, name: input.domain.name, prepId: null, ref: { kind: 'domain', id: input.domain.id },
-  };
+  const domainOwner = domainOwnerOf(input);
   const contexts: { owner: Owner; reads: ContextReads }[] = [
     { owner: domainOwner, reads: input.domainReads },
     ...input.members.map((m) => ({ owner: memberOwner(m), reads: input.reads[m.id] ?? {} })),
@@ -389,7 +415,215 @@ function buildPickUp(input: DomainHomeInput, steps: Step[], now: number): { pick
   return { pickUp, pickUpUnknown: unknown };
 }
 
+// ---- Header, Study and gaps ------------------------------------------------------------
+
+interface GuideInEffect {
+  pin: SubjectContentPack;
+  /** The skill whose own pin it is; null for the Domain's. */
+  skill: Subject | null;
+}
+
+/**
+ * The guides in effect (spec §5.8 item 4): the Domain's pins, then each active skill's
+ * own pins. A certification adds none: it reads only the Domain's. The header's guide
+ * count, Study and the gaps all read this one set.
+ */
+function guidesInEffect(input: DomainHomeInput): GuideInEffect[] {
+  const own = (p: SubjectContentPack) => (p.source ?? 'own') === 'own';
+  return [
+    ...(input.domain.content_packs ?? []).map((pin) => ({ pin, skill: null })),
+    ...input.members.filter((m) => m.kind === 'skill')
+      .flatMap((m) => (m.content_packs ?? []).filter(own).map((pin) => ({ pin, skill: m }))),
+  ];
+}
+
+const activeRoadmapIds = (reads: ContextReads): number[] | null => (known(reads.roadmaps)
+  ? reads.roadmaps.filter((r) => r.status_here === 'active').map((r) => r.id)
+  : null);
+
+function headerCounts(input: DomainHomeInput, guides: GuideInEffect[]): HeaderCounts {
+  const lists = [input.domainReads, ...input.members.map((m) => input.reads[m.id] ?? {})].map(activeRoadmapIds);
+  const roadmaps = lists.some((l) => l === null) ? null : new Set(lists.flatMap((l) => l ?? [])).size;
+  return { preparations: input.members.length, guides: new Set(guides.map((g) => g.pin.pack_id)).size, roadmaps };
+}
+
+function studyItems(input: DomainHomeInput, guides: GuideInEffect[]): StudyItem[] {
+  return guides.map(({ pin, skill }) => {
+    const reads = skill ? input.reads[skill.id] ?? {} : input.domainReads;
+    const marks = reads.chapterReads?.[`${pin.pack_id}@${pin.pack_version}`];
+    const prepId = skill?.id ?? null;
+    return {
+      key: `${skill ? `s${skill.id}` : `d${input.domain.id}`}:${pin.pack_id}`,
+      packId: pin.pack_id, title: pin.title, version: pin.pack_version, owner: skill?.name ?? null,
+      chapters: pin.chapter_count ?? 0, scenarios: pin.written_scenario_count ?? 0,
+      read: known(marks)
+        ? new Set(marks.filter((r) => r.pack_id === pin.pack_id && r.pack_version === pin.pack_version).map((r) => r.chapter_id)).size
+        : null,
+      preview: pin.latest_version > pin.pack_version
+        ? { label: `v${pin.latest_version} available · preview`, to: `/learn/guides/${pin.pack_id}?preview=${pin.latest_version}`, prepId }
+        : null,
+      to: `/learn/guides/${pin.pack_id}`, prepId,
+    };
+  });
+}
+
+/** Gaps (D8), from the same guides-in-effect set. A gap needs every read it rests on. */
+function gapsOf(input: DomainHomeInput, guides: GuideInEffect[]): Gap[] {
+  const gaps: Gap[] = [];
+  const domainPins = guides.filter((g) => g.skill === null);
+  const skillPins = guides.filter((g) => g.skill !== null);
+  const settings = `/domains#domain-${input.domain.id}`;
+  if (domainPins.length === 0 && skillPins.length > 0) {
+    const pinned = skillPins.map((g) => `${g.skill!.name} pins ${g.pin.title}`).join(', ');
+    for (const c of input.members.filter((m) => m.kind === 'certification')) {
+      gaps.push({
+        level: 'Optional', to: settings, prepId: null,
+        text: `${c.name} reads no guide, while ${pinned}. Pin that guide to the Domain so ${c.name} reads it too.`,
+      });
+    }
+  }
+  for (const s of input.members.filter((m) => m.kind === 'skill')) {
+    const hasGuide = domainPins.length > 0 || skillPins.some((g) => g.skill?.id === s.id);
+    const roadmaps = activeRoadmapIds(input.reads[s.id] ?? {});
+    if (!hasGuide && roadmaps !== null && roadmaps.length === 0) {
+      gaps.push({ level: 'Needed', text: `${s.name} has no guide and no roadmap.`, to: '/roadmaps', prepId: s.id });
+    }
+  }
+  return gaps;
+}
+
+// ---- Proven and Recent -----------------------------------------------------------------
+
+const ASSESSED: Record<AssessedBy, string> = {
+  model: 'Checked by the model',
+  answer_key: 'Checked against the answer key',
+  exam: 'Marked by the exam',
+  self: 'Self-assessed',
+  ai: 'Assessed by AI',
+  not_assessed: 'Not assessed',
+};
+
+/** Owners in the page's order: the Domain, then the active preparations. */
+function owners(input: DomainHomeInput): { owner: Owner; reads: ContextReads & Partial<MemberReads> }[] {
+  return [
+    { owner: domainOwnerOf(input), reads: input.domainReads },
+    ...input.members.map((m) => ({ owner: memberOwner(m), reads: input.reads[m.id] ?? {} })),
+  ];
+}
+
+const atMs = (at: string | null | undefined) => (at ? serverTimeMs(at) : -Infinity);
+
+/** D10: only what the service labels demonstrated or evidenced, strongest then newest; top five. */
+function provenItems(input: DomainHomeInput): ProvenItem[] {
+  const items: ProvenItem[] = [];
+  for (const { owner, reads } of owners(input)) {
+    if (!known(reads.evidence)) continue;
+    for (const e of reads.evidence.items) {
+      if (e.level !== 'demonstrated' && e.level !== 'evidenced') continue;
+      items.push({
+        key: `${owner.code}:${e.id}`, title: e.title, demonstrates: e.demonstrates, level: e.level,
+        owner: owner.name, at: e.at, assessedBy: ASSESSED[e.assessed_by], to: e.href, prepId: owner.prepId,
+      });
+    }
+  }
+  const rank = (p: ProvenItem) => (p.level === 'evidenced' ? 1 : 0);
+  return items.sort((a, b) => rank(b) - rank(a) || atMs(b.at) - atMs(a.at) || a.key.localeCompare(b.key)).slice(0, 5);
+}
+
+function recentItems(input: DomainHomeInput): RecentItem[] {
+  const items: RecentItem[] = [];
+  const add = (owner: Owner, kind: RecentItem['kind'], key: string, title: string, at: string | null | undefined, to: string | null) => {
+    if (at) items.push({ key: `${owner.code}:${key}`, kind, title, owner: owner.name, at, to, prepId: owner.prepId });
+  };
+  for (const { owner, reads } of owners(input)) {
+    if (known(reads.mocks)) {
+      for (const m of reads.mocks) add(owner, 'mock', `mock:${m.session_id}`, `Sat ${m.title}`, m.taken_at, `/exam-review/${m.session_id}`);
+    }
+    if (known(reads.roadmaps)) {
+      for (const r of reads.roadmaps.filter((x) => x.status_here === 'active')) {
+        const detail = reads.details?.[r.id];
+        if (!known(detail)) continue;
+        for (const t of livePhases(detail).flatMap((p) => p.topics)) {
+          const to = `/roadmaps/${r.id}/topics/${t.id}`;
+          add(owner, 'topic-started', `started:${r.id}:${t.id}`, `Started ${t.title}`, t.started_at, to);
+          if (t.status === 'completed') add(owner, 'topic-demonstrated', `done:${r.id}:${t.id}`, `Demonstrated ${t.title}`, t.completed_at, to);
+        }
+      }
+    }
+    if (known(reads.evidence)) {
+      for (const e of reads.evidence.items.filter((x) => x.kind === 'scenario_check' && x.correct != null)) {
+        add(owner, 'check', `check:${e.id}`, `Answered a check: ${e.title}`, e.at, e.href);
+      }
+    }
+    if (known(reads.sayIt)) {
+      for (const q of reads.sayIt) {
+        const source = parseSayItSource(q.source_ref);
+        if (!source) continue;
+        add(owner, 'say-it', `say-it:${q.id}`, `Saved a Say-it answer: ${q.question_text}`, q.created_at,
+          `/scenarios/${source.packId}/${source.scenarioId}`);
+      }
+    }
+    if (known(reads.attempts)) {
+      for (const run of labRuns(reads.attempts.filter((a) => ownedBy(a, owner)), owner)) {
+        add(owner, 'lab-run', `run:${run.prefix}`, `Finished a run: ${run.title}`, run.finishedAt, run.to);
+      }
+    }
+    if (known(reads.sittings)) {
+      for (const s of reads.sittings) {
+        const verb = s.supersedes_id ? 'Corrected a sitting' : 'Recorded a sitting';
+        add(owner, 'sitting', `sitting:${s.id}`, `${verb}: ${s.result === 'passed' ? 'Passed' : 'Not passed'} on ${dayLabel(s.sat_on)}`,
+          s.created_at, null);
+      }
+    }
+  }
+  return items.sort((a, b) => atMs(b.at) - atMs(a.at) || a.key.localeCompare(b.key)).slice(0, 10);
+}
+
+// ---- Checklists ------------------------------------------------------------------------
+
+function pathChecklistOf(input: DomainHomeInput): PathChecklist | null {
+  if (input.members.length > 0) return null;
+  const n = input.archivedMembers.length;
+  return {
+    items: [
+      { label: 'Put a preparation in this Domain', to: `/domains#domain-${input.domain.id}`, prepId: null },
+      { label: 'Create a preparation', to: '/preparations/new', prepId: null },
+    ],
+    archived: n === 0 ? null : {
+      label: `${n} archived preparation${n === 1 ? '' : 's'} here: ${input.archivedMembers.map((a) => a.name).join(', ')}. `
+        + 'Restore one on My Preparations.',
+      to: '/preparations', prepId: null,
+    },
+  };
+}
+
+/** D8: with no guide in effect and no roadmap in use anywhere, Study is a checklist. */
+function studyChecklistOf(input: DomainHomeInput, guides: GuideInEffect[], header: HeaderCounts): StudyChecklist | null {
+  if (guides.length > 0 || header.roadmaps !== 0) return null;
+  return {
+    guides: known(input.catalogue)
+      ? input.catalogue.filter((p) => p.chapter_count > 0)
+        .map((p) => ({ packId: p.pack_id, title: p.title, to: `/learn/guides/${p.pack_id}`, prepId: null }))
+      : null,
+    note: `If none of these is about ${input.domain.name}, PrepBench has no guide for it yet.`,
+    to: `/domains#domain-${input.domain.id}`, prepId: null,
+  };
+}
+
 export function buildDomainHome(input: DomainHomeInput, today: string, now: number): DomainHomeModel {
   const steps = buildSteps(input, today, now);
-  return { steps, ...buildPickUp(input, steps, now) };
+  const guides = guidesInEffect(input);
+  const header = headerCounts(input, guides);
+  return {
+    header,
+    steps,
+    ...buildPickUp(input, steps, now),
+    study: studyItems(input, guides),
+    gaps: gapsOf(input, guides),
+    proven: provenItems(input),
+    allEvidence: owners(input).map(({ owner }) => ({ label: `All evidence: ${owner.name}`, to: '/evidence', prepId: owner.prepId })),
+    recent: recentItems(input),
+    pathChecklist: pathChecklistOf(input),
+    studyChecklist: studyChecklistOf(input, guides, header),
+  };
 }
