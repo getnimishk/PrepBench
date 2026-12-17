@@ -36,6 +36,7 @@ from app.models.system_design_prompt import SystemDesignPrompt
 from app.repositories.question_repository import QuestionRepository
 from app.repositories.subject_repository import SubjectRepository, LEARNER, MOCK, session_belongs_to
 from app.services import readiness as readiness_rules
+from app.services.exam_engine import GENERIC_CERTIFICATION, session_clock
 
 
 # How recently a session must have been started for "pick it up" to be the
@@ -133,12 +134,7 @@ class HomeService:
         middle of; it is one you abandoned, and treating the two the same way
         turns the most prominent action on the page into stale debt.
         """
-        cutoff = _now() - timedelta(days=RESUMABLE_WITHIN_DAYS)
-        query = self.db.query(ExamSession).filter(
-            ExamSession.status.in_([ExamStatus.IN_PROGRESS, ExamStatus.PAUSED]),
-            ExamSession.source == LEARNER,
-            ExamSession.start_time >= cutoff,
-        )
+        query = self._unfinished().filter(ExamSession.start_time >= self._resumable_cutoff())
         if subject is not None:
             query = query.filter(session_belongs_to(subject))
         session = query.order_by(ExamSession.start_time.desc()).first()
@@ -148,10 +144,7 @@ class HomeService:
         # By the wall clock from the start, as the runner's timer counts and as the
         # server enforces the limit. time_spent_seconds is only summed at submit,
         # so it said a paper left open for an hour still had its whole time left.
-        remaining = None
-        if session.time_allowed_seconds:
-            elapsed = (_now() - session.start_time).total_seconds()
-            remaining = max(0, int(session.time_allowed_seconds - elapsed))
+        remaining, _ = session_clock(session, _now())
 
         return {
             "session_id": session.id,
@@ -162,6 +155,71 @@ class HomeService:
             "seconds_remaining": remaining,
             "started_at": session.start_time,
         }
+
+    def _unfinished(self):
+        """Every unfinished session the learner started: the one query Home's
+        resumable session and the unfinished read share."""
+        return self.db.query(ExamSession).filter(
+            ExamSession.status.in_([ExamStatus.IN_PROGRESS, ExamStatus.PAUSED]),
+            ExamSession.source == LEARNER,
+        )
+
+    @staticmethod
+    def _resumable_cutoff() -> datetime:
+        return _now() - timedelta(days=RESUMABLE_WITHIN_DAYS)
+
+    def list_unfinished(self, subject: Subject) -> List[dict]:
+        """Every unfinished session this preparation may own, newest first, with no
+        time bound (Domain navigation Phase 3, D18), so Domain Home's Pick up here
+        drops none.
+
+        Ownership (R7), deliberately narrower than `session_belongs_to`, which
+        readiness, the review queue and Home keep: a row's own `subject_id`
+        decides alone. A row with none is considered only when this preparation
+        holds its certification string. It is `certification` when exactly one
+        preparation (archived ones included) claims that string and it is not the
+        engine's default "General"; otherwise `uncertain`, listed for each claimant.
+        """
+        owned = ExamSession.subject_id == subject.id
+        if subject.certification:
+            owned = owned | (
+                ExamSession.subject_id.is_(None) & (ExamSession.certification == subject.certification)
+            )
+        rows = (
+            self._unfinished().filter(owned)
+            .order_by(ExamSession.start_time.desc(), ExamSession.id.desc())
+            .all()
+        )
+        cutoff, now = self._resumable_cutoff(), _now()
+        claimants: Dict[str, List[int]] = {}
+        listed = []
+        for session in rows:
+            if session.subject_id is not None:
+                ownership, possible = "recorded", [subject.id]
+            else:
+                if session.certification not in claimants:
+                    claimants[session.certification] = self.subjects.certification_claimants(session.certification)
+                possible = claimants[session.certification]
+                single = len(possible) == 1 and session.certification != GENERIC_CERTIFICATION
+                ownership = "certification" if single else "uncertain"
+            remaining, time_up = session_clock(session, now)
+            listed.append({
+                "session_id": session.id,
+                "subject_id": session.subject_id,
+                "ownership": ownership,
+                "possible_subject_ids": possible,
+                "title": session.title,
+                "session_kind": session.session_kind,
+                "status": session.status.value,
+                "answered": session.answered_questions,
+                "total": session.total_questions,
+                "started_at": session.start_time,
+                "time_allowed_seconds": session.time_allowed_seconds,
+                "resumable": session.start_time >= cutoff,
+                "time_up": time_up,
+                "seconds_remaining": remaining,
+            })
+        return listed
 
     # ---- the two standing daily goals -------------------------------
     #

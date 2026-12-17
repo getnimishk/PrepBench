@@ -3903,6 +3903,17 @@
             ],
             "title": "Score Percentage"
           },
+          "seconds_remaining": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds Remaining"
+          },
           "session_kind": {
             "default": "drill",
             "enum": [
@@ -3945,6 +3956,11 @@
           "time_spent_seconds": {
             "title": "Time Spent Seconds",
             "type": "integer"
+          },
+          "time_up": {
+            "default": false,
+            "title": "Time Up",
+            "type": "boolean"
           },
           "title": {
             "title": "Title",
@@ -15190,6 +15206,120 @@
           "repaired"
         ],
         "title": "TopicTitleRepairResult",
+        "type": "object"
+      },
+      "UnfinishedSession": {
+        "description": "One unfinished session a preparation may own (Domain navigation Phase 3, D18).\n\n`ownership`: `recorded` when the row's own `subject_id` is this preparation;\n`certification` when it has none and exactly one preparation claims its\ncertification string (not \"General\"); otherwise `uncertain`, listed for every\nclaimant in `possible_subject_ids`. `resumable` is Home's 3-day rule;\n`seconds_remaining` and `time_up` are the server's clock at the read.",
+        "properties": {
+          "answered": {
+            "title": "Answered",
+            "type": "integer"
+          },
+          "ownership": {
+            "enum": [
+              "recorded",
+              "certification",
+              "uncertain"
+            ],
+            "title": "Ownership",
+            "type": "string"
+          },
+          "possible_subject_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Possible Subject Ids",
+            "type": "array"
+          },
+          "resumable": {
+            "title": "Resumable",
+            "type": "boolean"
+          },
+          "seconds_remaining": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds Remaining"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "integer"
+          },
+          "session_kind": {
+            "enum": [
+              "mock",
+              "drill"
+            ],
+            "title": "Session Kind",
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "in_progress",
+              "paused"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "subject_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject Id"
+          },
+          "time_allowed_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Allowed Seconds"
+          },
+          "time_up": {
+            "title": "Time Up",
+            "type": "boolean"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "session_id",
+          "ownership",
+          "possible_subject_ids",
+          "title",
+          "session_kind",
+          "status",
+          "answered",
+          "total",
+          "started_at",
+          "resumable",
+          "time_up"
+        ],
+        "title": "UnfinishedSession",
         "type": "object"
       },
       "VacuumOp": {
@@ -26565,6 +26695,53 @@
           }
         },
         "summary": "List Mocks",
+        "tags": [
+          "Subjects"
+        ]
+      }
+    },
+    "/api/v1/subjects/{subject_id}/sessions/unfinished": {
+      "get": {
+        "description": "Every unfinished session this preparation may own, newest first, with no\ntime bound, and whose it is (Domain navigation Phase 3, D18). Read-only.",
+        "operationId": "list_unfinished_sessions_api_v1_subjects__subject_id__sessions_unfinished_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "subject_id",
+            "required": true,
+            "schema": {
+              "title": "Subject Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/UnfinishedSession"
+                  },
+                  "title": "Response List Unfinished Sessions Api V1 Subjects  Subject Id  Sessions Unfinished Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Unfinished Sessions",
         "tags": [
           "Subjects"
         ]

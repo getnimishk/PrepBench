@@ -120,6 +120,15 @@ class SubjectRepository:
         self.db.delete(subject)
         self.db.commit()
 
+    def certification_claimants(self, certification: str) -> List[int]:
+        """Every preparation holding this certification string, archived ones
+        included, ascending. Older data can hold two; the API no longer makes them."""
+        return [
+            sid for (sid,) in self.db.query(Subject.id)
+            .filter(Subject.certification == certification)
+            .order_by(Subject.id.asc())
+        ]
+
     def get_mock_sessions(self, subject: Subject, limit: int = 20) -> List[ExamSession]:
         """Submitted mocks for a preparation, newest first, for its history."""
         taken_at = func.coalesce(ExamSession.end_time, ExamSession.start_time)

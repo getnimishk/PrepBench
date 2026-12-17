@@ -3199,6 +3199,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/subjects/{subject_id}/sessions/unfinished": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Unfinished Sessions
+         * @description Every unfinished session this preparation may own, newest first, with no
+         *     time bound, and whose it is (Domain navigation Phase 3, D18). Read-only.
+         */
+        get: operations["list_unfinished_sessions_api_v1_subjects__subject_id__sessions_unfinished_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/subjects/{subject_id}/sittings": {
         parameters: {
             query?: never;
@@ -5061,6 +5082,8 @@ export interface components {
             questions: components["schemas"]["QuestionResponse"][];
             /** Score Percentage */
             score_percentage?: number | null;
+            /** Seconds Remaining */
+            seconds_remaining?: number | null;
             /**
              * Session Kind
              * @default drill
@@ -5079,6 +5102,11 @@ export interface components {
             time_allowed_seconds?: number | null;
             /** Time Spent Seconds */
             time_spent_seconds: number;
+            /**
+             * Time Up
+             * @default false
+             */
+            time_up: boolean;
             /** Title */
             title: string;
             /** Total Questions */
@@ -9154,6 +9182,58 @@ export interface components {
             repaired: components["schemas"]["TopicTitleRepairChange"][];
             /** Roadmap Id */
             roadmap_id: number;
+        };
+        /**
+         * UnfinishedSession
+         * @description One unfinished session a preparation may own (Domain navigation Phase 3, D18).
+         *
+         *     `ownership`: `recorded` when the row's own `subject_id` is this preparation;
+         *     `certification` when it has none and exactly one preparation claims its
+         *     certification string (not "General"); otherwise `uncertain`, listed for every
+         *     claimant in `possible_subject_ids`. `resumable` is Home's 3-day rule;
+         *     `seconds_remaining` and `time_up` are the server's clock at the read.
+         */
+        UnfinishedSession: {
+            /** Answered */
+            answered: number;
+            /**
+             * Ownership
+             * @enum {string}
+             */
+            ownership: "recorded" | "certification" | "uncertain";
+            /** Possible Subject Ids */
+            possible_subject_ids: number[];
+            /** Resumable */
+            resumable: boolean;
+            /** Seconds Remaining */
+            seconds_remaining?: number | null;
+            /** Session Id */
+            session_id: number;
+            /**
+             * Session Kind
+             * @enum {string}
+             */
+            session_kind: "mock" | "drill";
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "in_progress" | "paused";
+            /** Subject Id */
+            subject_id?: number | null;
+            /** Time Allowed Seconds */
+            time_allowed_seconds?: number | null;
+            /** Time Up */
+            time_up: boolean;
+            /** Title */
+            title: string;
+            /** Total */
+            total: number;
         };
         /** VacuumOp */
         VacuumOp: {
@@ -15641,6 +15721,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MockHistoryItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_unfinished_sessions_api_v1_subjects__subject_id__sessions_unfinished_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subject_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnfinishedSession"][];
                 };
             };
             /** @description Validation Error */

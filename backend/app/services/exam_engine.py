@@ -5,7 +5,7 @@
 import random
 from collections import Counter
 from datetime import datetime, UTC, timedelta
-from typing import Dict, Optional
+from typing import Dict, Optional, Tuple
 from sqlalchemy.orm import Session
 from app.repositories.exam_repository import ExamRepository
 from app.repositories.question_repository import QuestionRepository
@@ -28,6 +28,27 @@ RECENTLY_SEEN_DAYS = 7
 # Seconds past the time limit an answer is still accepted. Covers a save that
 # left the browser as the clock reached zero; it is not extra time.
 ANSWER_GRACE_SECONDS = 30
+
+# What a session started with no certification string is stored as. Not a
+# preparation's name: a NULL-owner session holding it is never attributed to one
+# by its string (Domain navigation Phase 3, R7).
+GENERIC_CERTIFICATION = "General"
+
+
+def session_clock(session: ExamSession, now: datetime) -> Tuple[Optional[int], bool]:
+    """The server's one definition of "out of time" (Phase 3, R8): seconds left
+    and whether time is up, by the wall clock from `start_time`.
+
+    An untimed paper is (None, False) at any age. A timed one is up when its
+    seconds left reach 0, which is the deadline itself; the save grace
+    (ANSWER_GRACE_SECONDS) is separate and unchanged. Home's resumable session,
+    the unfinished-sessions read and the exam detail all use this.
+    """
+    if not session.time_allowed_seconds:
+        return None, False
+    elapsed = (now - session.start_time).total_seconds()
+    remaining = max(0, int(session.time_allowed_seconds - elapsed))
+    return remaining, remaining == 0
 
 
 def _apportion(counts: Dict[str, int], n: int) -> Dict[str, int]:
@@ -486,7 +507,7 @@ class ExamEngine:
             title=req.title or f"{req.exam_mode.capitalize()} Exam",
             exam_mode=req.exam_mode,
             status=ExamStatus.IN_PROGRESS,
-            certification=certification or "General",
+            certification=certification or GENERIC_CERTIFICATION,
             # The seam the readiness rule depends on. Without these two the
             # model's default made every session a drill, and a subject with
             # no certification string could never own one at all.
@@ -513,6 +534,7 @@ class ExamEngine:
 
         res = ExamDetailResponse.model_validate(session)
         res.questions = [QuestionResponse.model_validate(q) for q in ordered_questions]
+        res.seconds_remaining, res.time_up = session_clock(session, datetime.now(UTC).replace(tzinfo=None))
         return res
 
     def save_answer(self, session_id: int, req: SaveAnswerRequest) -> ExamSessionResponse:
