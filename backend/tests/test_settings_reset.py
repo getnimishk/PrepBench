@@ -83,6 +83,14 @@ def _dummy_value(column):
     return "probe"
 
 
+def _parent_table(column) -> str:
+    """The table a foreign-key column points at: the one that is not the row's own,
+    when it has one (a composite self-reference shares the column)."""
+    targets = sorted({fk.column.table.name for fk in column.foreign_keys})
+    others = [name for name in targets if name != column.table.name]
+    return (others or targets)[0]
+
+
 def _a_certification(db) -> int:
     """A certification's id, made if there is none: only a certification has sittings."""
     from app.models.subject import Subject, SubjectKind
@@ -126,7 +134,7 @@ def _fill_every_table(db):
                 continue
 
             if column.foreign_keys:
-                parent = next(iter(column.foreign_keys)).column.table.name
+                parent = _parent_table(column)
                 if parent not in created_pk:
                     pytest.skip(f"{table.name}.{column.name} references unseeded {parent}")
                 values[column.name] = created_pk[parent]
@@ -184,6 +192,20 @@ def test_reset_clears_every_table_in_the_schema(client):
         if count > 0 and name not in RESEEDED_TABLES | KEPT_TABLES
     }
     assert not survivors, f"these tables survived a full reset: {survivors}"
+
+
+def test_the_probe_points_a_foreign_key_at_its_parent_table_not_its_own():
+    """exam_sittings.subject_id has two foreign keys: subjects.id, and the composite
+    correction key back to exam_sittings. A set has no fixed order, so taking the
+    first one made the probe skip, and the whole-table reset test with it, in some
+    runs. The parent is the table that is not the row's own."""
+    sittings = Base.metadata.tables["exam_sittings"]
+    assert _parent_table(sittings.c.subject_id) == "subjects"
+    for table in Base.metadata.sorted_tables:
+        for column in table.columns:
+            targets = {fk.column.table.name for fk in column.foreign_keys}
+            if targets - {table.name}:
+                assert _parent_table(column) != table.name, f"{table.name}.{column.name}"
 
 
 def test_reset_empties_exam_sittings_through_the_preparation_cascade(client):
