@@ -802,4 +802,3 @@ describe('ExamRunnerPage opened from Domain Home after its time ran out', () => 
     expect(screen.getByTestId('where').textContent).toBe('/exam-review/7');
   });
 });
-
