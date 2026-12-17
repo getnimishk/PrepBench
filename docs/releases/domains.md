@@ -31,7 +31,7 @@ There is no undo inside the app, so going back means restoring the backup:
 
 1. Stop PrepBench.
 2. Move `exam_simulator.db`, `exam_simulator.db-wal` and `exam_simulator.db-shm` out of `backend/data/`, to somewhere safe.
-3. Copy the **oldest** `backend/data/backups/pre-domains-*.db` to `backend/data/exam_simulator.db`.
-4. Start the **previous** release of PrepBench (the `main` branch before PR #126).
+3. Copy the backup this upgrade took, `backend/data/backups/pre-domains-pins-v1-<date and time>.db`, to `backend/data/exam_simulator.db`. A later upgrade takes a backup of its own, named after its own first step (for Domain Home's release, `pre-domains-order-v1-<date and time>.db`): to undo only that upgrade, restore that one instead. Never restore an older backup than the upgrade you are undoing, or the upgrades since are undone too.
+4. Start the release you had before that upgrade (for this one, the `main` branch before PR #126).
 
 The backup is exactly your database from before the upgrade, so anything you did after upgrading is not in it. Keep the files you moved aside in step 2 until you're sure you don't need them. The backup is kept until you delete it.

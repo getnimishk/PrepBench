@@ -31,7 +31,7 @@ Under the header, a bar says where you are: the Domain, the open preparation (a 
 
 ## What a Domain has
 
-- **Its own Home.** It shows the Domain's roadmaps with its own progress and next topic, the guides it pins with the scenarios, labs and Say-it answers they open, and each preparation as itself: its own roadmap progress, and a certification's own readiness verdict. Nothing is added up across preparations: a Domain has no percentage and no readiness.
+- **Its own Home.** See [Domain Home](#domain-home) below. Nothing is added up across preparations: a Domain has no percentage and no readiness.
 - **Guides.** A guide (content pack) is pinned by a skill or by a Domain. A certification has no pins of its own and reads the guides its Domain pins; a skill reads its own pin, otherwise its Domain's. Upgrading a Domain's pin first shows who moves with it and who keeps their own version.
 - **Roadmaps.** A roadmap is one shared definition. It is *available* where it is associated, and each context that starts it (Start here) gets its own enrolment, holding its own progress, section reads, private sections, demonstrations and plan sheets. A roadmap associated with a Domain is available to every preparation in it (`inherited`), and each one starts it separately, with its own progress. A roadmap made or imported while a Domain is chosen is the Domain's, and is started there.
 - **Practice.** Scenario checks and lab runs done in a Domain are the Domain's. Their ids say so: a Domain's scenario attempts start `d<id>:` (a preparation's start `s<id>:`), and its lab runs `ab:d<id>:`, `kb:d<id>:` or `dbl:d<id>:`.
@@ -44,6 +44,24 @@ A Domain has no question bank, no mock exams, no readiness and no Insights. Insi
 
 Adding a preparation to a Domain moves nothing into the Domain: its questions, mocks, verdict, roadmaps and guides stay its own. To reach a certification's practice from the Domain, use its card on the Domain's Home. The card shows how many questions and mocks it has, and buttons for its **Question bank**, **Mock exam** (once it has questions and an exam format) and, for Scrum, **Agile Metrics**. Each button opens that screen for the certification inside the Domain: the header stays the Domain, and the screen is the certification's own.
 
+## Domain Home
+
+Picking a Domain in the header opens its Home. It answers "what next?" for the whole Domain without merging anything:
+
+- **Your path.** One step per preparation, in your order. A skill's step is its roadmap's next topic. A certification's step is the first of: import its question bank, add its exam format, finish your mock (or **Submit your timed-out mock**), take a diagnostic mock, review missed answers, do review cards, take another mock. **You are here** marks the first certification without a current pass. Each step links to that preparation's own page (`?prep=<id>`) and to its Preparation Home (**Open <name>**); a certification's step also has its practice buttons and its sittings.
+- **Pick up here.** Everything else left unfinished, in any preparation or the Domain itself: topics in progress, lab runs, scenarios with unanswered checks and unfinished papers, newest first, each with whose it is. Anything unfinished is either a step's action or here, once. A paper that names no preparation is listed as **Ownership unclear**; **Open…** says which preparations it could belong to and opens it as no one's.
+- **Study.** The guides in effect (the Domain's pins and each skill's own pin), chapters marked read in that version, scenarios and labs, a newer version's preview, and gaps marked **Needed** or **Optional**. A skill's own guide opens its lab as that skill; the Domain's guides open theirs as the Domain's.
+- **Proven.** The strongest evidence of each preparation and of the Domain, as Evidence grades it, with whose it is and a link that opens it under its owner.
+- **Recent.** Learning events, collapsed until you open it.
+
+A Domain with no preparations shows a set-up checklist instead of the path; one with no guide and no roadmap shows a checklist in place of Study.
+
+**Order.** **Change order** (on Domain Home, with two or more preparations) moves preparations up or down; the order is saved for the Domain, archived preparations included. A preparation that joins a Domain goes last. **Domain settings** opens the Domains screen at this Domain's panel.
+
+**Exam sittings.** On a certification's step, **Record a sitting** keeps the real exam you sat: the date (never after today), passed or not, and for a pass an optional "valid until". Entries are never edited or deleted: **Correct this entry** records a correction, and the old entry stays, struck through, "corrected on" its date. A current pass moves **You are here** to the next certification. Sittings never change readiness or evidence.
+
+**Timed papers.** Domain Home watches the clock: a timed paper turns into **Submit your timed-out mock** (or **Submit saved answers**) at its deadline, without a reload, and opening one first checks the time left with the server. A paper opened from Domain Home after its time ran out is never submitted by opening it: the page says how many answers the server holds and asks first (**Submit saved answers** or **Not now**). Answers kept on this device and not yet sent are not added.
+
 ## Leaving and deleting
 
 - **Leaving a Domain.** A preparation that leaves its Domain stops (archives) the roadmaps it had only through the Domain. Joining again makes them available again, and Start here brings back the same enrolment with its progress.
@@ -52,12 +70,13 @@ Adding a preparation to a Domain moves nothing into the Domain: its questions, m
 ## Upgrading to Domains
 
 The first start of a Domains release on an existing install:
-1. copies the database to `backups/pre-<first pending step>-<time>.db`, next to the database, before any schema change. From an install older than Domains this is `backups/pre-domains-pins-v1-<time>.db`;
+1. copies the database to `backups/pre-<first pending step>-<time>.db`, next to the database, before any schema change. From an install older than Domains this is `backups/pre-domains-pins-v1-<time>.db`; from a Domains install upgrading to Domain Home's release it is `backups/pre-domains-order-v1-<time>.db`;
 2. adds the new tables, columns and triggers;
-3. runs three data steps, each once, recorded in `schema_migrations`:
+3. runs the data steps, each once, recorded in `schema_migrations`:
    - `domains_pins_v1` copies each preparation's attached packs into `context_pack_pins`;
    - `domains_m3_v1` turns each roadmap's owner and progress into an association and an enrolment for that preparation;
-   - `domains_plans_v1` gives each plan sheet to the enrolment it belongs to.
+   - `domains_plans_v1` gives each plan sheet to the enrolment it belongs to;
+   - `domains_order_v1` (Domain Home's release) numbers each Domain's preparations in the order they were made.
 
 Nothing is put in a Domain by the upgrade. The old `subject_content_packs` table and the old progress columns are kept, unread, until a later clean-up release.
 
@@ -66,10 +85,10 @@ Nothing is put in a Domain by the upgrade. The old `subject_content_packs` table
 There are no reverse steps, so going back means restoring the backup:
 1. Stop PrepBench.
 2. Move `exam_simulator.db`, `exam_simulator.db-wal` and `exam_simulator.db-shm` out of `backend/data/`, to somewhere safe.
-3. Copy the **oldest** `backend/data/backups/pre-domains-*.db` to `backend/data/exam_simulator.db`.
-4. Start the **previous** release of PrepBench.
+3. Copy the backup **the upgrade you are undoing** took to `backend/data/exam_simulator.db`. Its name says which upgrade took it, by the first step that upgrade ran: `pre-domains-pins-v1-<time>.db` for the upgrade to Domains, `pre-domains-order-v1-<time>.db` for the upgrade to Domain Home's release. If there are several of that name, take the newest. Never an older backup than that: it would also undo every upgrade since.
+4. Start the release you had **before that upgrade**.
 
-The backup was taken before any Domains change, so it is exactly the previous release's database. Work done after the upgrade is not in it. The backup is kept until you delete it.
+The backup was taken before that upgrade changed anything, so it is exactly the previous release's database. Work done after the upgrade is not in it. Backups are kept until you delete them.
 
 ## See also
 

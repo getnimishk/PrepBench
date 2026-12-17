@@ -140,7 +140,7 @@ is stored as `prepbench.selectedContext` (`t:<id>` / `d:<id>`).
 - A roadmap is a Domain's own by `status_here` (`associated_subject_ids` lists Tracks only): `roadmapOwner`,
   `chooseRoadmap`. A Track counts one its Domain gives it (`inherited`) as its own. `POST /roadmaps` and the import
   take `learning_domain_id`.
-- Domain Home (`components/home/DomainHome.tsx`): its roadmaps, guides, practice, and each preparation as itself. No
+- Domain Home (`components/home/DomainHome.tsx`; laid out again in Domain navigation phase 3, below): its roadmaps, guides, practice, and each preparation as itself. No
   percentage and no readiness across preparations, ever. Domain capabilities (`getDomainCapabilities`) never include a
   certification. `/say-it` lists the Domain's saved answers; Insights and Agile Metrics are disabled in a Domain.
   Joining a Domain moves nothing (decisions 2, 6, 12; the learner confirmed this on 2026-12-10). Instead a certification's card
@@ -160,11 +160,13 @@ is stored as `prepbench.selectedContext` (`t:<id>` / `d:<id>`).
 - `scripts/upgrade_check.py` also calls the Domains list and every preparation's roadmaps, Workspace and Evidence on the
   upgraded copy. Rehearse on a **file copy** of the `.db` and `-wal`, never the learner's file.
 - The backup taken before the data steps is `backups/pre-<first pending step>-<time>.db`: an install upgrading from before
-  Domains gets `pre-domains-pins-v1-...`. Recovery restores the **oldest** `pre-domains-*.db` and starts the previous
-  release (`docs/wiki/Domains.md`, `docs/releases/domains.md`).
+  Domains gets `pre-domains-pins-v1-...`, one upgrading to Domain navigation phase 3 gets `pre-domains-order-v1-...`.
+  Recovery restores the backup **the upgrade being undone took** (named by its first step), never simply the oldest,
+  which would also undo every upgrade since, and starts the previous release (`docs/wiki/Domains.md`,
+  `docs/releases/domains.md`).
 - The legacy columns and `subject_content_packs` stay, unread, until a later clean-up release (spec §4.1, principle 5).
 
-**Domain navigation (phases 0-2, 2026-12-11 to 16).** Spec: `docs/superpowers/specs/2026-12-11-domain-navigation-and-home-design.md`.
+**Domain navigation (phases 0-3, 2026-12-11 to 18).** Spec: `docs/superpowers/specs/2026-12-11-domain-navigation-and-home-design.md`.
 Phase 1 was signed off on 2026-12-16. Phase 2 (2026-12-16; plan `docs/superpowers/plans/2026-12-16-domain-navigation-phase2.md`,
 decisions D1-D8) adds the `owned` pages, one link rule for every page, Search's owner and the focus bar.
 The header is where the learner works (a Domain or a standalone preparation); the address is the page, and inside a
@@ -216,6 +218,47 @@ together, so a refresh, Back, a copied link or a new tab opens the same page for
   `path` (with `?prep=` written in for a preparation inside a Domain). Never a helper that restores the previous page. Both
   return once the page has its data (`waitForApiIdle`, which every test's `page` can use): a click aimed at a page that is
   still loading can land on nothing when the content moves.
+
+**Domain navigation phase 3 (2026-12-17 to 18): Domain Home, the order of a Domain's preparations, exam sittings.** Plan
+`docs/superpowers/plans/2026-12-17-domain-navigation-phase3.md` (revision 6), branch `feat/domain-nav-phase3`.
+- **Order.** `subjects.learning_domain_position` (1..n, null exactly without a Domain) is the learner's order; joining
+  puts a preparation last, leaving clears it, and `PUT /learning-domains/{id}/order` takes every member once (archived
+  included) or is a 422. Readers sort by position (ties, and any member without one, by `created_at`, then id). The data
+  step `domains_order_v1` numbers existing members by `created_at`, then id, after `domains_plans_v1`.
+- **Exam sittings** (`exam_sittings`, `/subjects/{id}/sittings`, list and record only): a certification's real exam,
+  passed or not, with `valid_until` only on a pass. Append-only in the database: never updated, never deleted while
+  its preparation exists (the only delete is the preparation's own `ON DELETE CASCADE`), a mistake is fixed by a
+  correction naming the entry (`supersedes_id`, once per entry, same preparation; a second is a 409). `sat_on` may not
+  be after tomorrow UTC (the dialog's `max` is the learner's own today). Sittings never feed readiness or evidence.
+  `Subject` has no relationship to them on purpose. A reset empties them through `CASCADED_ON_RESET`
+  (`settings_repository.py`): a table its own delete trigger guards is emptied by its parent's cascade, never by a row
+  delete; add any such table there.
+- **Unfinished sessions:** `GET /subjects/{id}/sessions/unfinished` lists every unfinished paper a preparation may own,
+  with no age limit, so Pick up here drops none. Home's `resumable` keeps the shared `RESUMABLE_WITHIN_DAYS = 3` rule
+  and its newest-only choice; the read marks the rows inside that window (`resumable`). Ownership: `recorded` (the row's own
+  `subject_id`), `certification` (no `subject_id`, and exactly one preparation, archived included, claims its string,
+  which isn't `General`), else `uncertain`, listed for each claimant. `session_belongs_to` (readiness, review, Home) is
+  unchanged. `session_clock` in `exam_engine.py` is the one server clock: `time_up` on the exam detail, the read and
+  Home all come from it; the save grace is unchanged.
+- **The runner's time-up guard:** only a link from Domain Home carries `?timeUp=ask`. With it, a timed paper that is out
+  of time when it loads, or whose refused save the server confirms is out of time, shows `TimeUpConfirm` (no question,
+  no countdown, nothing kept on this device sent) and finishes only by **Submit saved answers**. Every other way into
+  the runner is unchanged, including Home's own Continue on a timed-out mock (R6, a follow-up candidate). The runner
+  needs no preparation (`/exam/:id` is `global`): a paper naming none opens as no one's, the header unchanged.
+- **Domain Home** (`components/home/domain/`): `buildDomainHome(input, today, now)` in `services/domainHome/model.ts`
+  is pure; `hooks/useDomainHomeData.ts` composes the reads that already exist, each part `undefined` while loading
+  and `'failed'` on failure, so one failure marks only its own part unknown; an archived member is named, never read.
+  Sections: Your path (one step per member in order; a certification's ladder, first rule wins; **You are here** on
+  the first certification without a current pass), Pick up here (everything else unfinished: every key is a step's
+  action or here, never both, never dropped), Study (guides in effect; a skill's own pin links its lab as that skill),
+  Proven (from `GET /evidence`, never re-derived) and Recent (collapsed). Still no percentage or readiness across
+  preparations. The clock is live (`useExpiryTick`): a timed paper turns timed out at its deadline with no reload, and a
+  click on a timed session's link reads the paper again first (`SessionAction`). Each section region carries
+  `aria-busy` until its reads settle ("settled", §4); `e2e/performance.spec.ts` holds that to 1750 ms.
+- Tests: `test_exam_sittings_db.py`, `test_exam_sittings_api.py`, `test_domain_order.py`, `test_unfinished_sessions.py`,
+  `test_exam_detail_clock.py`; `services/domainHome/*.test.ts`, `components/home/domain/*.test.tsx`,
+  `ExamRunnerPage.test.tsx` (the guard); `e2e/domain-home.spec.ts` checks every record a click makes under its owner
+  through the API. The mock kit for Domain Home's reads is `src/test/domainHomeApi.ts`.
 
 **The learning journey (roadmap → topic → guide → practice → demonstration), 2026-10-28.** One rule names
 the next topic everywhere -- Home (skill tracks), the roadmap panel and phase rows, a finished topic's
