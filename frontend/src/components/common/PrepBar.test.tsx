@@ -143,3 +143,11 @@ describe('PrepBar in a focus page', () => {
     expect(within(bar).queryAllByRole('link')).toHaveLength(0);
   });
 });
+
+// Domain navigation Phase 3 (D21): an unowned paper in a Domain names no preparation.
+describe('PrepBar in a focus page with no preparation open', () => {
+  it('in a Domain with no preparation open, the focus bar names no preparation', async () => {
+    await renderAt('/exam/9', 'd:2', true);
+    for (const p of NAV_PREPARATIONS) expect(document.body).not.toHaveTextContent(p.name);
+  });
+});

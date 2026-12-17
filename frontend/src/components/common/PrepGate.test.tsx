@@ -264,3 +264,13 @@ describe('PrepGate', () => {
     expect(mounts).toBe(0);
   });
 });
+
+// Domain navigation Phase 3 (D21): a paper that names no preparation opens as no one's.
+describe('PrepGate and an exam paper', () => {
+  it('an exam paper in a Domain with no preparation open is shown, with no "Which preparation?"', () => {
+    renderGate('/exam/7', 'The paper');
+    expect(screen.getByRole('heading', { name: 'The paper' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Which preparation?' })).toBeNull();
+    expect(mounts).toBe(1);
+  });
+});

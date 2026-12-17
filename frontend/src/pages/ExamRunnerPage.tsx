@@ -3,7 +3,7 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import React, { useEffect, useState, useCallback, useRef, useMemo } from 'react';
-import { Link as RouterLink, useParams, useNavigate } from 'react-router-dom';
+import { Link as RouterLink, useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Box, Typography, Button, Alert, CircularProgress, Dialog, DialogTitle,
   DialogContent, DialogActions
@@ -12,6 +12,7 @@ import { QuestionView } from '../components/exam/QuestionView';
 import { ExplanationDrawer } from '../components/exam/ExplanationDrawer';
 import { ExamTimer } from '../components/exam/ExamTimer';
 import { QuestionPalette } from '../components/exam/QuestionPalette';
+import { TimeUpConfirm } from '../components/exam/TimeUpConfirm';
 import { getExamDetails, getSettings, saveExamAnswer, finishExam } from '../services/api';
 import { ExamDetail, ConfidenceLevel, SaveAnswerRequest } from '../types/exam';
 import { Question } from '../types/question';
@@ -36,6 +37,20 @@ const hasAnswer = (q: Question, ids: number[]): boolean => (isStructured(q) ? is
  *  mind between two options is one save rather than two. */
 const AUTOSAVE_MS = 500;
 
+/**
+ * The time-up guard (D22, plan §7.3), for a paper opened from Domain Home with `?timeUp=ask`:
+ * `ask` once the server (or the browser's clock) says its time ran out, so the page asks
+ * before submitting and sends nothing it holds; `no` otherwise; `unknown` until loaded.
+ */
+type TimeUpGuard = 'unknown' | 'ask' | 'no';
+
+/** A timed paper still open: the only kind the guard applies to. */
+const guardable = (d: ExamDetail): boolean => d.exam_mode !== 'practice' && d.time_allowed_seconds != null
+  && (d.status === 'in_progress' || d.status === 'paused');
+
+/** Out of time by the server's word or the browser's clock, whichever says so first (R8). */
+const outOfTime = (d: ExamDetail): boolean => d.time_up || remainingSeconds(d.start_time, d.time_allowed_seconds) === 0;
+
 interface SendResult {
   /** Still kept: the server did not answer. */
   unsent: number;
@@ -49,6 +64,15 @@ export const ExamRunnerPage: React.FC = () => {
   const navigate = useNavigate();
 
   const sid = sessionId ? parseInt(sessionId, 10) : 0;
+  const [searchParams] = useSearchParams();
+  const askOnTimeUp = searchParams.get('timeUp') === 'ask';
+  const [timeUpGuard, setTimeUpGuardState] = useState<TimeUpGuard>('unknown');
+  const timeUpGuardRef = useRef<TimeUpGuard>('unknown');
+  const setTimeUpGuard = useCallback((g: TimeUpGuard) => { timeUpGuardRef.current = g; setTimeUpGuardState(g); }, []);
+  // What the guard's panel says: the server's count from its latest read, and the pick it just refused.
+  const [savedOnServer, setSavedOnServer] = useState(0);
+  const [refusedPick, setRefusedPick] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const [examDetail, setExamDetail] = useState<ExamDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -143,6 +167,8 @@ export const ExamRunnerPage: React.FC = () => {
       const refusedAnswers: SaveAnswerRequest[] = [];
       let reason = '';
       if (keptRef.current.length === 0) return { unsent: 0, refused };
+      // Once the server has called time on a marked paper, nothing held here is sent (§7.3).
+      if (timeUpGuardRef.current === 'ask') return { unsent: keptRef.current.length, refused };
       setSendingKept(true);
       for (const answer of [...keptRef.current]) {
         // Replaced by a newer pick, or saved directly, since this pass began.
@@ -181,6 +207,10 @@ export const ExamRunnerPage: React.FC = () => {
     getExamDetails(sid)
       .then((detail) => {
         setExamDetail(detail);
+        // Decided per load: a refresh decides again.
+        const ask = askOnTimeUp && guardable(detail) && outOfTime(detail);
+        setTimeUpGuard(ask ? 'ask' : 'no');
+        if (ask) setSavedOnServer(detail.answered_questions);
         const map = new Map<number, number[]>();
         const flags = new Set<number>();
         const bookmarks = new Set<number>();
@@ -222,7 +252,7 @@ export const ExamRunnerPage: React.FC = () => {
         const last = Math.max(0, detail.questions.length - 1);
         const position = pending[pending.length - 1]?.current_question_index ?? detail.current_question_index ?? 0;
         setCurrentIdx(Math.min(Math.max(position, 0), last));
-        if (pending.length > 0) void sendKept();
+        if (pending.length > 0 && !ask) void sendKept();
       })
       .catch((err) => {
         console.error(err);
@@ -231,7 +261,7 @@ export const ExamRunnerPage: React.FC = () => {
         setFetchError(loadFailed('Could not load this paper', err));
       })
       .finally(() => setLoading(false));
-  }, [sid, sendKept]);
+  }, [sid, sendKept, askOnTimeUp, setTimeUpGuard]);
 
   useEffect(() => {
     fetchExam();
@@ -273,7 +303,7 @@ export const ExamRunnerPage: React.FC = () => {
     overrideConfidence?: ConfidenceLevel,
     position?: number,
   ) => {
-    if (!examDetail) return;
+    if (!examDetail || timeUpGuardRef.current === 'ask') return;
     const timeSpent = Math.round((Date.now() - questionStartTimeRef.current) / 1000);
 
     const isFlaggedVal = overrideFlagged !== undefined ? overrideFlagged : flaggedSetRef.current.has(questionId);
@@ -335,7 +365,7 @@ export const ExamRunnerPage: React.FC = () => {
         handleTimeUpRef.current?.();
         return;
       }
-      setAnsweredMap((prev) => {
+      const undo = () => setAnsweredMap((prev) => {
         const reverted = new Map(prev);
         if (previousEntry !== undefined) {
           reverted.set(questionId, previousEntry);
@@ -344,11 +374,31 @@ export const ExamRunnerPage: React.FC = () => {
         }
         return reverted;
       });
+      // A marked paper with time left on the browser's clock: the server may have called time
+      // (R8). Ask it; if it has, the guard applies from now on instead of submitting (§7.3).
+      if (askOnTimeUp && guardable(examDetail)) {
+        let fresh: ExamDetail;
+        try {
+          fresh = await getExamDetails(sid);
+        } catch {
+          undo();
+          setSaveError("That answer was not saved. Couldn't check whether this paper's time ran out.");
+          return;
+        }
+        if (guardable(fresh) && outOfTime(fresh)) {
+          cancelAutosave();
+          setRefusedPick(optIds.length > 0);
+          setSavedOnServer(fresh.answered_questions);
+          setTimeUpGuard('ask');
+          return;
+        }
+      }
+      undo();
       // Refused, not lost in transit: kept on screen until the next save works,
       // because a notice that vanishes is one a learner mid-question misses.
       setSaveError(`That answer was not saved. ${apiErrorMessage(err, 'The server refused it.')}`);
     }
-  }, [examDetail, sid, updateKept, sendKept]);
+  }, [examDetail, sid, updateKept, sendKept, askOnTimeUp, setTimeUpGuard]);
 
   const handleSelectOption = useCallback((optionIds: number[]) => {
     if (!currentQuestion) return;
@@ -522,7 +572,7 @@ export const ExamRunnerPage: React.FC = () => {
   };
 
   const handleTimeUp = useCallback(async () => {
-    if (finishingRef.current) return;
+    if (finishingRef.current || timeUpGuardRef.current === 'ask') return;
     finishingRef.current = true;
     cancelAutosave();
     setFinishing(true);
@@ -550,12 +600,34 @@ export const ExamRunnerPage: React.FC = () => {
 
   useEffect(() => { handleTimeUpRef.current = handleTimeUp; }, [handleTimeUp]);
 
+  /** The guard's one finish (§7.3): what the server holds, nothing sent from here first. */
+  const submitSavedAnswers = useCallback(async () => {
+    if (finishingRef.current) return;
+    finishingRef.current = true;
+    cancelAutosave();
+    setFinishing(true);
+    setSubmitError(null);
+    try {
+      await finishExam(sid);
+      clearKeptAnswers(sid);
+      keptRef.current = [];
+      setKept({ count: 0, what: '', onDevice: true });
+      setRefusedPick(false);
+      setTimeUpDialog(true);
+    } catch (err) {
+      finishingRef.current = false;
+      setFinishing(false);
+      setSubmitError(`The paper was not submitted. ${apiErrorMessage(err, 'The server refused it.')}`);
+    }
+  }, [sid]);
+
   // The server is back: send what was kept -- or, if the time ran out while it
   // was away, submit the paper, which sends what was kept first.
   useEffect(() => {
     if (!examDetail || examDetail.status !== 'in_progress') return undefined;
     return connection.subscribe((state) => {
-      if (state !== 'online' || finishingRef.current) return;
+      // While the guard asks, the server being back changes nothing: no time-up, no send (§7.3).
+      if (state !== 'online' || finishingRef.current || timeUpGuardRef.current === 'ask') return;
       if (remainingSeconds(examDetail.start_time, examDetail.time_allowed_seconds) === 0) {
         handleTimeUpRef.current?.();
       } else if (keptRef.current.length > 0) {
@@ -613,6 +685,43 @@ export const ExamRunnerPage: React.FC = () => {
           )}
         />
         {notRecorded && <Alert severity="warning">{notRecorded}</Alert>}
+      </Box>
+    );
+  }
+
+  const timeUpDialogView = (
+    <Dialog open={timeUpDialog} onClose={() => navigate(prepLink(`/exam-review/${sid}`))} maxWidth="xs" fullWidth>
+      <DialogTitle>Time is up</DialogTitle>
+      <DialogContent>
+        <Typography>
+          Your time for this exam session has expired. The paper has been submitted with every answer saved in time.
+        </Typography>
+        {notRecorded && (
+          <Typography variant="body2" sx={{ mt: 1.5, color: 'warning.main' }}>{notRecorded}</Typography>
+        )}
+      </DialogContent>
+      <DialogActions>
+        <Button variant="contained" color="ink" onClick={() => navigate(prepLink(`/exam-review/${sid}`))}>
+          See the results
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+
+  // The guard asks (§7.3): no question, no countdown, nothing saved until the learner decides.
+  if (timeUpGuard === 'ask') {
+    return (
+      <Box>
+        <TimeUpConfirm
+          title={examDetail.title}
+          kind={examDetail.session_kind === 'mock' ? 'mock' : 'drill'}
+          savedOnServer={savedOnServer}
+          heldOnDevice={kept.count + (refusedPick ? 1 : 0)}
+          submitting={finishing}
+          error={submitError}
+          onSubmit={() => { void submitSavedAnswers(); }}
+        />
+        {timeUpDialogView}
       </Box>
     );
   }
@@ -800,22 +909,7 @@ export const ExamRunnerPage: React.FC = () => {
       </Dialog>
 
       {/* Time Up Dialog */}
-      <Dialog open={timeUpDialog} onClose={() => navigate(prepLink(`/exam-review/${sid}`))} maxWidth="xs" fullWidth>
-        <DialogTitle>Time is up</DialogTitle>
-        <DialogContent>
-          <Typography>
-            Your time for this exam session has expired. The paper has been submitted with every answer saved in time.
-          </Typography>
-          {notRecorded && (
-            <Typography variant="body2" sx={{ mt: 1.5, color: 'warning.main' }}>{notRecorded}</Typography>
-          )}
-        </DialogContent>
-        <DialogActions>
-          <Button variant="contained" color="ink" onClick={() => navigate(prepLink(`/exam-review/${sid}`))}>
-            See the results
-          </Button>
-        </DialogActions>
-      </Dialog>
+      {timeUpDialogView}
     </Box>
   );
 };

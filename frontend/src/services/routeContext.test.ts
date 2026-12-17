@@ -137,3 +137,11 @@ describe('route classification', () => {
     expect(readsActivePreparation('const { scope } = usePreparation();')).toBe(false);
   });
 });
+
+// Domain navigation Phase 3 (D21): a later reclassification that would gate an unowned paper fails here.
+describe('the exam runner and the mock review', () => {
+  it('the exam runner and the mock review need no preparation', () => {
+    expect(routeFor('/exam/7')?.need).toBe('global');
+    expect(routeFor('/exam-review/7')?.need).toBe('owned');
+  });
+});
