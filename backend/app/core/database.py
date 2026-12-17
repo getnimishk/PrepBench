@@ -1205,6 +1205,23 @@ def apply_lightweight_migrations():
             _log_migration_failure(DOMAINS_PLANS_STEP, exc)
 
         try:
+            # Domain navigation Phase 3 (plan §5.1): the learner's order of a Domain's
+            # members. Additive and idempotent; the data step below fills it.
+            subject_columns = {row[1] for row in conn.execute(text("PRAGMA table_info(subjects)")).fetchall()}
+            if subject_columns and "learning_domain_position" not in subject_columns:
+                conn.execute(text("ALTER TABLE subjects ADD COLUMN learning_domain_position INTEGER"))
+                conn.commit()
+        except Exception as exc:
+            _log_migration_failure("domains: the order of a Domain's preparations (column)", exc)
+
+        try:
+            # Each Domain's members numbered 1..n. Once, under its marker, after the
+            # plan-sheet step.
+            _domains_order_v1(engine)
+        except Exception as exc:
+            _log_migration_failure(DOMAINS_ORDER_STEP, exc)
+
+        try:
             # Domains, phase D (spec §4.2): a live Domain and a Track never share a
             # name, held by triggers when two writes race. Idempotent.
             from app.core.context_triggers import domain_name_triggers, subject_name_triggers
@@ -1288,7 +1305,8 @@ def apply_lightweight_migrations():
 DOMAINS_PINS_STEP = "domains_pins_v1"
 DOMAINS_M3_STEP = "domains_m3_v1"
 DOMAINS_PLANS_STEP = "domains_plans_v1"
-DOMAINS_DATA_STEPS = (DOMAINS_PINS_STEP, DOMAINS_M3_STEP, DOMAINS_PLANS_STEP)
+DOMAINS_ORDER_STEP = "domains_order_v1"
+DOMAINS_DATA_STEPS = (DOMAINS_PINS_STEP, DOMAINS_M3_STEP, DOMAINS_PLANS_STEP, DOMAINS_ORDER_STEP)
 
 
 class _StepPreconditionFailed(RuntimeError):
@@ -1725,6 +1743,102 @@ def _domains_plans_v1(target_engine) -> None:
                         "plan_sheet_copies": copies,
                         "plan_sheets_made_reference": to_reference,
                     }),
+                ),
+            )
+            cursor.execute("COMMIT")
+        except BaseException:
+            cursor.execute("ROLLBACK")
+            raise
+    finally:
+        dbapi.isolation_level = previous_isolation
+        raw.close()
+
+
+def _verify_domain_order(cursor) -> list:
+    """What is wrong with the positions, if anything: every member numbered, each
+    Domain exactly 1..n, and no position without a Domain."""
+    problems = []
+    unnumbered = cursor.execute(
+        "SELECT COUNT(*) FROM subjects WHERE learning_domain_id IS NOT NULL AND learning_domain_position IS NULL"
+    ).fetchone()[0]
+    if unnumbered:
+        problems.append(f"{unnumbered} member(s) without a position")
+    stray = cursor.execute(
+        "SELECT COUNT(*) FROM subjects WHERE learning_domain_id IS NULL AND learning_domain_position IS NOT NULL"
+    ).fetchone()[0]
+    if stray:
+        problems.append(f"{stray} preparation(s) with a position and no Domain")
+    for domain_id, count, low, high, distinct in cursor.execute(
+        "SELECT learning_domain_id, COUNT(*), MIN(learning_domain_position), MAX(learning_domain_position), "
+        "COUNT(DISTINCT learning_domain_position) FROM subjects WHERE learning_domain_id IS NOT NULL "
+        "GROUP BY learning_domain_id"
+    ).fetchall():
+        if (low, high, distinct) != (1, count, count):
+            problems.append(f"Domain {domain_id}'s positions are not 1..{count}")
+    return problems
+
+
+def _domains_order_v1(target_engine) -> None:
+    """Number each Domain's members 1..n (Domain navigation Phase 3, plan §5.1).
+
+    Before this release a Domain listed its members by display order and name. Now
+    the learner's order is stored. In one BEGIN IMMEDIATE transaction, verified before
+    commit, recorded by its marker: within each Domain, positions 1..n by `created_at`
+    (NULLs first, SQLite's ascending order), then `id`; no position for a preparation
+    with no Domain. Nothing else changes. Waits for the plan-sheet step, so the data
+    steps run in order.
+    """
+    raw = target_engine.raw_connection()
+    dbapi = getattr(raw, "driver_connection", None) or raw.connection
+    previous_isolation = dbapi.isolation_level
+    dbapi.isolation_level = None  # explicit BEGIN / COMMIT below
+    try:
+        cursor = dbapi.cursor()
+        cursor.execute("BEGIN IMMEDIATE")
+        try:
+            tables = {row[0] for row in cursor.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+            if not {"subjects", "schema_migrations"} <= tables:
+                cursor.execute("ROLLBACK")
+                return
+            columns = {row[1] for row in cursor.execute("PRAGMA table_info(subjects)")}
+            done = cursor.execute(
+                "SELECT 1 FROM schema_migrations WHERE name = ?", (DOMAINS_ORDER_STEP,)
+            ).fetchone()
+            plans_done = cursor.execute(
+                "SELECT 1 FROM schema_migrations WHERE name = ?", (DOMAINS_PLANS_STEP,)
+            ).fetchone()
+            if done or not plans_done or "learning_domain_position" not in columns:
+                cursor.execute("ROLLBACK")
+                return
+
+            from datetime import datetime, UTC
+            import json
+
+            cursor.execute("UPDATE subjects SET learning_domain_position = NULL WHERE learning_domain_id IS NULL")
+            members = cursor.execute(
+                "SELECT id, learning_domain_id FROM subjects WHERE learning_domain_id IS NOT NULL "
+                "ORDER BY learning_domain_id, created_at, id"
+            ).fetchall()
+            next_position: dict = {}
+            for subject_id, domain_id in members:
+                next_position[domain_id] = next_position.get(domain_id, 0) + 1
+                cursor.execute(
+                    "UPDATE subjects SET learning_domain_position = ? WHERE id = ?",
+                    (next_position[domain_id], subject_id),
+                )
+
+            problems = _verify_domain_order(cursor)
+            if problems:
+                raise _StepPreconditionFailed(
+                    f"{DOMAINS_ORDER_STEP} did not verify, so nothing was changed: " + "; ".join(problems)
+                )
+
+            cursor.execute(
+                "INSERT INTO schema_migrations (name, applied_at, detail) VALUES (?, ?, ?)",
+                (
+                    DOMAINS_ORDER_STEP,
+                    datetime.now(UTC).replace(tzinfo=None).isoformat(sep=" "),
+                    json.dumps({"domains": len(next_position), "positioned": len(members)}),
                 ),
             )
             cursor.execute("COMMIT")

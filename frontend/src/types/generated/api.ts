@@ -1352,6 +1352,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/learning-domains/{learning_domain_id}/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Learning Domain Order
+         * @description The learner's order of the Domain's preparations: every member, once (plan §6).
+         */
+        put: operations["set_learning_domain_order_api_v1_learning_domains__learning_domain_id__order_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/learning/attempts": {
         parameters: {
             query?: never;
@@ -4795,6 +4815,8 @@ export interface components {
             kind: "certification" | "skill";
             /** Name */
             name: string;
+            /** Position */
+            position?: number | null;
         };
         /**
          * DraftRequest
@@ -6019,6 +6041,14 @@ export interface components {
             track_enrolments_archived: number;
             /** Tracks Made Standalone */
             tracks_made_standalone: string[];
+        };
+        /**
+         * LearningDomainOrder
+         * @description The learner's order: every one of the Domain's preparations, once.
+         */
+        LearningDomainOrder: {
+            /** Subject Ids */
+            subject_ids: number[];
         };
         /** LearningDomainResponse */
         LearningDomainResponse: {
@@ -8603,6 +8633,8 @@ export interface components {
             lab_interview_question_count: number;
             /** Learning Domain Id */
             learning_domain_id?: number | null;
+            /** Learning Domain Position */
+            learning_domain_position?: number | null;
             /** Name */
             name: string;
             /** Pass Mark */
@@ -11791,6 +11823,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LearningDomainDeletePreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_learning_domain_order_api_v1_learning_domains__learning_domain_id__order_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                learning_domain_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LearningDomainOrder"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningDomainResponse"];
                 };
             };
             /** @description Validation Error */

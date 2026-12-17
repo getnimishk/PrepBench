@@ -13,6 +13,7 @@ from app.schemas.learning_domain import (
     LearningDomainCreate,
     LearningDomainDeletePreview,
     LearningDomainDeleteResult,
+    LearningDomainOrder,
     LearningDomainResponse,
     LearningDomainUpdate,
     SubjectDomainResult,
@@ -62,3 +63,9 @@ def delete_learning_domain(learning_domain_id: int, db: Session = Depends(get_db
 def set_subject_learning_domain(subject_id: int, req: SubjectDomainUpdate, db: Session = Depends(get_db)):
     """Put a Track in a Domain, move it, or make it standalone (`null`)."""
     return LearningDomainService(db).set_track_domain(subject_id, req.learning_domain_id)
+
+
+@router.put("/learning-domains/{learning_domain_id}/order", response_model=LearningDomainResponse)
+def set_learning_domain_order(learning_domain_id: int, req: LearningDomainOrder, db: Session = Depends(get_db)):
+    """The learner's order of the Domain's preparations: every member, once (plan §6)."""
+    return LearningDomainService(db).set_order(learning_domain_id, req.subject_ids)

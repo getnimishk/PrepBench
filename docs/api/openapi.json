@@ -3246,6 +3246,17 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position"
           }
         },
         "required": [
@@ -6558,6 +6569,24 @@
           "track_enrolments_archived"
         ],
         "title": "LearningDomainDeleteResult",
+        "type": "object"
+      },
+      "LearningDomainOrder": {
+        "additionalProperties": false,
+        "description": "The learner's order: every one of the Domain's preparations, once.",
+        "properties": {
+          "subject_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Subject Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "subject_ids"
+        ],
+        "title": "LearningDomainOrder",
         "type": "object"
       },
       "LearningDomainResponse": {
@@ -13793,6 +13822,17 @@
             ],
             "title": "Learning Domain Id"
           },
+          "learning_domain_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Learning Domain Position"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -19551,6 +19591,59 @@
           }
         },
         "summary": "Preview Learning Domain Delete",
+        "tags": [
+          "Domains"
+        ]
+      }
+    },
+    "/api/v1/learning-domains/{learning_domain_id}/order": {
+      "put": {
+        "description": "The learner's order of the Domain's preparations: every member, once (plan §6).",
+        "operationId": "set_learning_domain_order_api_v1_learning_domains__learning_domain_id__order_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "learning_domain_id",
+            "required": true,
+            "schema": {
+              "title": "Learning Domain Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LearningDomainOrder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LearningDomainResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Learning Domain Order",
         "tags": [
           "Domains"
         ]

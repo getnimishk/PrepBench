@@ -72,6 +72,12 @@ class Subject(Base):
         Integer, ForeignKey("learning_domains.id", ondelete="SET NULL"), nullable=True, index=True,
     )
 
+    # Where the learner put this Track among its Domain's members, 1..n (Domain
+    # navigation Phase 3, plan §5.1). Null exactly when there is no Domain. No
+    # unique index: a reorder rewrites every position in one transaction, and
+    # readers break ties by created_at, then id.
+    learning_domain_position = Column(Integer, nullable=True)
+
     @property
     def has_exam_profile(self) -> bool:
         """Whether a full mock can be assembled and scored for this subject."""

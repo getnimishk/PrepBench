@@ -111,6 +111,9 @@ class SubjectResponse(BaseModel):
     has_exam_profile: bool
     # The Domain this Track is in, if any (Domains spec §6.1). At most one.
     learning_domain_id: Optional[int] = None
+    # Its place in that Domain's order, 1..n (plan §5.1). Read-only: set by joining,
+    # leaving and PUT /learning-domains/{id}/order.
+    learning_domain_position: Optional[int] = None
 
     model_config = ConfigDict(from_attributes=True)
 
