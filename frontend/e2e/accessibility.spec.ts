@@ -8,7 +8,7 @@ import AxeBuilder from '@axe-core/playwright';
 import {
   completedMockWithMisses, createCertification, createDomain, createQuestion, createRole, createSheetRoadmap, createTombstonedDomain, pickContext, trackApi,
   waitForApiIdle, waitForTransitionsToSettle,
-  DOMAIN_ROUTES, seedDomainContext,
+  DOMAIN_ROUTES, seedDomainContext, seedDomainHome,
 } from './helpers';
 
 /**
@@ -219,6 +219,28 @@ test('a Domain’s screens pass the accessibility check in both themes', async (
     await page.goto('/');
     await pickContext(page, domain.name);
     await auditBothThemes(page, DOMAIN_ROUTES(domain));
+  } finally {
+    await request.put('/api/v1/settings', { data: { theme: 'light' } });
+  }
+});
+
+// Domain navigation Phase 3: Domain Home with every section in it, in both themes, and again
+// with Recent opened.
+test('Domain Home with every section passes the accessibility check in both themes', async ({ page, request }) => {
+  await trackApi(page);
+  test.setTimeout(300_000);
+  const domain = await seedDomainHome(request, 'Accessible Home');
+  await request.put('/api/v1/settings', { data: { theme: 'light' } });
+  try {
+    await page.goto('/');
+    await pickContext(page, domain.name);
+    await auditBothThemes(page, ['/']);
+    await expect(page.getByRole('region', { name: 'Your path' })).toBeVisible();
+    await page.getByRole('button', { name: /^Show recent activity/ }).click();
+    const violations = await audit(page, '/ (Recent open)', 'light');
+    await switchTo(page, '/', 'dark');
+    violations.push(...await audit(page, '/ (Recent open)', 'dark'));
+    expect(violations, violations.join('\n')).toEqual([]);
   } finally {
     await request.put('/api/v1/settings', { data: { theme: 'light' } });
   }

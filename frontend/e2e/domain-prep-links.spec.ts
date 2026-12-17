@@ -88,7 +88,7 @@ const keeps = async (page: Page, path: string, id: number) => {
 async function openA(page: Page, w: World) {
   await page.goto('/');
   await pickContext(page, w.d.name);
-  await page.getByRole('button', { name: `Open ${w.a.name}` }).click();
+  await page.getByRole('link', { name: `Open ${w.a.name}` }).click();
   await keeps(page, '/', w.a.id);
 }
 

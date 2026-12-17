@@ -85,7 +85,7 @@ export const DomainHome: React.FC<{
       <PathSection model={model} input={shown} busy={busy.path} {...handlers} />
       <PickUpSection items={model.pickUp} unknown={model.pickUpUnknown} busy={busy.pickUp}
         onExpired={onExpired} onSubmitted={onSubmitted} announce={announce} />
-      <StudySection domain={domain} model={model} capabilities={capabilities} busy={busy.study} />
+      <StudySection domain={domain} model={model} capabilities={capabilities} members={tracks} busy={busy.study} />
       <ProvenSection model={model} busy={busy.proven} />
       <RecentSection model={model} busy={busy.recent} />
     </Box>

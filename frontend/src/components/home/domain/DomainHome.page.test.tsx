@@ -41,6 +41,10 @@ function setup(members: Subject[], archived: Subject[] = [], over: Partial<Learn
 
 const CCDAK = () => cert(4, 'CCDAK');
 const PLATFORM = () => skill(6, 'Platform');
+/** Platform with the ADF guide as its own pin (a skill's own pin: the lab is its own, Domains decision 6). */
+const PLATFORM_ADF = () => skill(6, 'Platform', {
+  content_packs: [{ pack_id: 'adf', pack_version: 3, latest_version: 3, title: 'Azure Data Factory', chapter_count: 23, written_scenario_count: 18, source: 'own' }],
+} as Partial<Subject>);
 const region = (name: string) => screen.getByRole('region', { name });
 const SECTIONS = ['Your path', 'Pick up here', 'Study', 'Proven', 'Recent'];
 const evidence = (id: string, title: string) => ({
@@ -85,6 +89,16 @@ describe('Domain Home, the page', () => {
     const guide = within(region('Study')).getByRole('link', { name: 'Apache Kafka' });
     expect(guide.getAttribute('href')).toBe('/learn/guides/kafka');
     expect(screen.getByRole('link', { name: 'Domain settings' }).getAttribute('href')).toBe('/domains#domain-50');
+  });
+
+  it("a skill's own pinned guide links its lab under that skill, never as the Domain's", async () => {
+    setup([PLATFORM_ADF()], [], { content_packs: [{ pack_id: 'kafka', pack_version: 2, latest_version: 2, title: 'Apache Kafka', chapter_count: 21 }] });
+    await settledAll();
+    const study = region('Study');
+    expect(within(study).getByRole('link', { name: 'Behaviour Lab, opens Platform' })).toHaveAttribute('href', '/lab/adf?prep=6');
+    // The Domain's lab links follow the Domain's own status (none here), never the skill's.
+    expect(within(study).queryByRole('link', { name: 'Kafka Lab' })).toBeNull();
+    expect(within(study).queryByRole('link', { name: 'Behaviour Lab' })).toBeNull();
   });
 
   it('Open <name> opens the Preparation Home', async () => {

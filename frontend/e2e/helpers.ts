@@ -519,3 +519,84 @@ export async function completedMockWithMisses(
   const finished = await request.post(`/api/v1/exams/${sessionId}/finish`);
   expect(finished.status(), await finished.text()).toBe(200);
 }
+
+/** A certification with `count` questions of its own, so its mock and drills can be assembled. */
+export async function certificationWithBank(
+  request: APIRequestContext,
+  stem: string,
+  count = 3,
+): Promise<CreatedPreparation> {
+  const prep = await createCertification(request, stem);
+  for (let i = 0; i < count; i += 1) await createQuestion(request, prep, `${stem} question ${i} ${tag()}`);
+  return prep;
+}
+
+/** Puts a roadmap topic of `prepId` in progress through the enrolment's progress route. */
+export async function startTopic(request: APIRequestContext, prepId: number, roadmapId: number, topicId: number): Promise<void> {
+  const listed = await (await request.get('/api/v1/roadmaps', { params: { subject_id: prepId } })).json();
+  const enrolment = (listed as { id: number; enrolment_id: number }[]).find((r) => r.id === roadmapId)!.enrolment_id;
+  const patched = await request.patch(`/api/v1/roadmaps/${roadmapId}/enrolments/${enrolment}/topics/${topicId}`, {
+    params: { subject_id: prepId }, data: { status: 'in_progress' },
+  });
+  expect(patched.status(), await patched.text()).toBe(200);
+}
+
+/** The first topic of a roadmap, as `prepId` sees it. */
+export async function firstTopic(request: APIRequestContext, prepId: number, roadmapId: number): Promise<{ id: number; title: string }> {
+  const detail = await (await request.get(`/api/v1/roadmaps/${roadmapId}`, { params: { subject_id: prepId } })).json();
+  return detail.phases[0].topics[0];
+}
+
+/**
+ * One ADF lab run's Predict stage, completed and graded correct, as the lab writes it:
+ * demonstrated evidence for its owner (a preparation, or a Domain with `{ domain: true }`).
+ */
+export async function demonstratedLabRow(request: APIRequestContext, ownerId: number, opts: { domain?: boolean } = {}): Promise<void> {
+  const ctx = opts.domain ? `d${ownerId}` : `${ownerId}`;
+  const scope: Record<string, number> = opts.domain ? { learning_domain_id: ownerId } : { subject_id: ownerId };
+  const uid = `ab:${ctx}:watermark:r1:predict`;
+  const opened = await request.post('/api/v1/learning/attempts', {
+    data: { attempt_uid: uid, challenge_id: 'adf.lab.watermark.predict', concept_id: 'adf.lab.watermark',
+      scenario_fingerprint: 'adf-lab=watermark;run=1;model=semiconductor-v1', mode: 'guided', hint_count: 0, ...scope },
+  });
+  expect(opened.status(), await opened.text()).toBe(201);
+  const path = `/api/v1/learning/attempts/${encodeURIComponent(uid)}`;
+  expect((await request.patch(path, { params: scope, data: { prediction: 'missing' } })).status()).toBe(200);
+  const done = await request.patch(path, {
+    params: scope,
+    data: { manipulation: { retries: { from: 0, to: 1 } }, observed: { source: 'simulation' }, completed: true, correct: true },
+  });
+  expect(done.status(), await done.text()).toBe(200);
+}
+
+export interface SeededDomainHome extends CreatedDomain {
+  skill: CreatedSkill;
+  associate: CreatedPreparation;
+  professional: CreatedPreparation;
+  roadmapId: number;
+  topic: { id: number; title: string };
+}
+
+/**
+ * A Domain Home with every section in it (Domain navigation Phase 3): a skill with its own
+ * guide, two certifications with questions, the Domain's own guide, a certification's topic
+ * in progress (Pick up here), demonstrated evidence (Proven), a recorded sitting and a
+ * finished drill (Recent). Everything through the API.
+ */
+export async function seedDomainHome(request: APIRequestContext, stem: string): Promise<SeededDomainHome> {
+  const skill = await createSkillWithPack(request, `${stem} Platform`, 'databricks');
+  const associate = await certificationWithBank(request, `${stem} Associate`);
+  const professional = await certificationWithBank(request, `${stem} Professional`);
+  const domain = await createDomain(request, stem, [skill.id, associate.id, professional.id], 'databricks');
+  const { roadmapId } = await createSheetRoadmap(request, associate.id, stem);
+  const topic = await firstTopic(request, associate.id, roadmapId);
+  await startTopic(request, associate.id, roadmapId, topic.id);
+  await demonstratedLabRow(request, skill.id);
+  const sat = await request.post(`/api/v1/subjects/${associate.id}/sittings`, { data: { sat_on: '2026-03-02', result: 'failed' } });
+  expect(sat.status(), await sat.text()).toBe(201);
+  const drill = await request.post('/api/v1/exams', { data: { subject_id: professional.id, session_kind: 'drill', total_questions: 3 } });
+  expect(drill.status(), await drill.text()).toBe(201);
+  const finished = await request.post(`/api/v1/exams/${(await drill.json()).id}/finish`);
+  expect(finished.status(), await finished.text()).toBe(200);
+  return { ...domain, skill, associate, professional, roadmapId, topic };
+}

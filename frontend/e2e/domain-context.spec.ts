@@ -131,7 +131,7 @@ test('a Domain has its own Home, and its scenario work and Say-it answers are it
   await page.goto('/');
   await pickContext(page, azure.name);
   await expect(page.getByRole('heading', { name: azure.name, level: 1 })).toBeVisible();
-  const tracks = page.getByRole('region', { name: 'Each as itself' });
+  const tracks = page.getByRole('region', { name: 'Your path' });
   await expect(tracks.getByRole('heading', { name: adf.name, level: 3 })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Azure Data Factory' })).toBeVisible();
 

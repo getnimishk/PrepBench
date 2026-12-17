@@ -72,7 +72,8 @@ test('1: Domain Home → preparation → question bank, with refresh, Back and F
   await pickContext(page, w.d.name);
   await expect(page.getByRole('heading', { name: w.d.name, level: 1 })).toBeVisible();
 
-  await page.getByRole('button', { name: `Open ${w.a.name}` }).click();
+  // Domain Home's actions are links since Phase 3; the claim is unchanged.
+  await page.getByRole('link', { name: `Open ${w.a.name}` }).click();
   await expect(page).toHaveURL(prepUrl('/', w.a.id));
   await expect(breadcrumb(page).getByRole('link', { name: w.d.name })).toBeVisible();
   await expect(switcher(page, w.a.name)).toBeVisible();
@@ -328,7 +329,7 @@ test('13: a mock started from Domain Home is recorded under its preparation', as
   for (let i = 0; i < 2; i += 1) await createQuestion(request, w.a, `Mock for A ${i} ${tag()}`);
   await page.goto('/');
   await pickContext(page, w.d.name);
-  await page.getByRole('button', { name: `Mock exam, opens ${w.a.name}` }).click();
+  await page.getByRole('link', { name: `Mock exam, opens ${w.a.name}` }).click();
   await expect(page).toHaveURL(prepUrl('/exam-setup', w.a.id));
   await waitForApiIdle(page);
   await page.getByRole('button', { name: 'Start mock' }).click();
