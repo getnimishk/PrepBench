@@ -32,6 +32,7 @@ SITTING_TRIGGERS = {
     "trg_exam_sittings_no_delete",
     "trg_exam_sittings_supersedes_existing",
     "trg_exam_sittings_certification_only",
+    "trg_exam_sittings_never_replaced",
 }
 
 
@@ -167,13 +168,35 @@ def test_a_correction_naming_another_preparations_sitting_fails_in_the_database(
     assert _count(db_file, b) == 0
 
 
-def test_a_second_correction_of_one_entry_fails_on_the_unique_key(db_file, session):
+def test_a_second_correction_of_one_entry_is_refused(db_file, session):
+    """Refused by the never-replaced trigger, which runs first; the unique key on
+    supersedes_id stays behind it."""
     cert = _preparation(session, "Cert Twice")
     _sit(db_file, cert, id=40)
     _sit(db_file, cert, id=41, supersedes_id=40)
-    with pytest.raises(IntegrityError, match="UNIQUE constraint failed: exam_sittings.supersedes_id"):
+    with pytest.raises(IntegrityError, match="a sitting is never replaced"):
         _sit(db_file, cert, id=42, supersedes_id=40)
     assert _count(db_file) == 2
+
+
+def test_insert_or_replace_cannot_rewrite_or_replace_a_sitting(db_file, session):
+    """SQLite's REPLACE deletes the conflicting row without firing delete triggers
+    (recursive_triggers is off), so the no-update and no-delete triggers alone let it
+    rewrite a sitting or swap a correction out (Checkpoint 1, Important 1). A BEFORE
+    INSERT trigger runs before conflict resolution, so it refuses both."""
+    cert = _preparation(session, "Cert Replace")
+    _sit(db_file, cert, id=1, result="passed")
+    _sit(db_file, cert, id=2, result="failed", supersedes_id=1)
+    replace = (
+        "INSERT OR REPLACE INTO exam_sittings (id, subject_id, sat_on, result, supersedes_id, created_at) "
+        "VALUES (:id, :sid, '2026-12-01', 'passed', 1, '2026-12-01 10:00:00')"
+    )
+    with pytest.raises(IntegrityError, match="a sitting is never replaced"):
+        _sql(db_file, replace, id=2, sid=cert)
+    with pytest.raises(IntegrityError, match="a sitting is never replaced"):
+        _sql(db_file, replace, id=3, sid=cert)
+    rows = _sql(db_file, "SELECT id, result, supersedes_id FROM exam_sittings ORDER BY id").fetchall()
+    assert [tuple(r) for r in rows] == [(1, "passed", None), (2, "failed", 1)]
 
 
 def test_a_skills_sitting_is_refused(db_file, session):

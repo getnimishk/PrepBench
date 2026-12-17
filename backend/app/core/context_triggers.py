@@ -157,4 +157,13 @@ def exam_sitting_triggers() -> List[str]:
         "BEFORE INSERT ON exam_sittings "
         "WHEN NOT EXISTS (SELECT 1 FROM subjects WHERE id = NEW.subject_id AND kind = 'CERTIFICATION') "
         "BEGIN SELECT RAISE(ABORT, 'exam_sittings: only a certification has exam sittings'); END",
+        # REPLACE removes a conflicting row without firing delete triggers, so without
+        # this one INSERT OR REPLACE could rewrite a sitting or swap a correction out.
+        # BEFORE INSERT runs before conflict resolution, whatever the statement's mode.
+        "CREATE TRIGGER IF NOT EXISTS trg_exam_sittings_never_replaced "
+        "BEFORE INSERT ON exam_sittings "
+        "WHEN EXISTS (SELECT 1 FROM exam_sittings WHERE id = NEW.id) "
+        "OR (NEW.supersedes_id IS NOT NULL "
+        "AND EXISTS (SELECT 1 FROM exam_sittings WHERE supersedes_id = NEW.supersedes_id)) "
+        "BEGIN SELECT RAISE(ABORT, 'exam_sittings: a sitting is never replaced'); END",
     ]
