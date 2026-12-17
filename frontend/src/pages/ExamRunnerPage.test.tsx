@@ -72,6 +72,8 @@ function makeExamDetail(): ExamDetail {
   return {
     id: 1,
     title: 'Test Exam',
+    seconds_remaining: null,
+    time_up: false,
     exam_mode: 'practice',
     session_kind: 'drill',
     status: 'in_progress',

@@ -64,6 +64,8 @@ function makeExamDetail(): ExamDetail {
   return {
     id: 1,
     title: 'AWS SAA Practice Exam',
+    seconds_remaining: null,
+    time_up: false,
     exam_mode: 'practice',
     session_kind: 'drill',
     status: 'completed',

@@ -9,7 +9,7 @@ import type { SubjectDeleteCounts } from '../types/subject';
 const none: SubjectDeleteCounts = {
   questions: 0, exam_sessions: 0, enrolments_active: 0, enrolments_archived: 0, topics_in_progress: 0,
   topics_completed: 0, demonstrations: 0, section_reads: 0, private_sections: 0, plan_sheets: 0, chapter_reads: 0, pins: 0,
-  learning_attempts_unlinked: 0, interview_questions_unlinked: 0,
+  learning_attempts_unlinked: 0, interview_questions_unlinked: 0, exam_sittings: 0,
 };
 
 describe('deleteSummary', () => {
@@ -39,5 +39,10 @@ describe('deleteSummary', () => {
       '1 attached study guide',
     ]);
     expect(summary.unlinked).toEqual(['4 lab or scenario attempts', '1 saved interview answer']);
+  });
+
+  it('lists the exam sittings the delete removes', () => {
+    expect(deleteSummary({ ...none, exam_sittings: 1 }).removed).toEqual(['1 exam sitting you recorded']);
+    expect(deleteSummary({ ...none, exam_sittings: 3 }).removed).toEqual(['3 exam sittings you recorded']);
   });
 });
