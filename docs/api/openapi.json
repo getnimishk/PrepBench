@@ -4188,6 +4188,173 @@
         "title": "ExamSessionResponse",
         "type": "object"
       },
+      "ExamSittingCreate": {
+        "additionalProperties": false,
+        "description": "A sitting, or a correction of one (`supersedes_id`). The preparation comes\nfrom the path, never the body; unknown fields are refused.",
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "result": {
+            "enum": [
+              "passed",
+              "failed"
+            ],
+            "title": "Result",
+            "type": "string"
+          },
+          "sat_on": {
+            "format": "date",
+            "title": "Sat On",
+            "type": "string"
+          },
+          "supersedes_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supersedes Id"
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Until"
+          }
+        },
+        "required": [
+          "sat_on",
+          "result"
+        ],
+        "title": "ExamSittingCreate",
+        "type": "object"
+      },
+      "ExamSittingResponse": {
+        "description": "A stored sitting. `effective` is false once a correction supersedes it; the\ncorrected entry stays, with the correction's id and the date it was made.",
+        "properties": {
+          "corrected_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Corrected On"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "effective": {
+            "title": "Effective",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "result": {
+            "enum": [
+              "passed",
+              "failed"
+            ],
+            "title": "Result",
+            "type": "string"
+          },
+          "sat_on": {
+            "format": "date",
+            "title": "Sat On",
+            "type": "string"
+          },
+          "subject_id": {
+            "title": "Subject Id",
+            "type": "integer"
+          },
+          "superseded_by_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Superseded By Id"
+          },
+          "supersedes_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supersedes Id"
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Until"
+          }
+        },
+        "required": [
+          "id",
+          "subject_id",
+          "sat_on",
+          "result",
+          "valid_until",
+          "supersedes_id",
+          "note",
+          "created_at",
+          "effective",
+          "superseded_by_id",
+          "corrected_on"
+        ],
+        "title": "ExamSittingResponse",
+        "type": "object"
+      },
       "ExamStatus": {
         "enum": [
           "in_progress",
@@ -26307,6 +26474,104 @@
         "summary": "List Mocks",
         "tags": [
           "Subjects"
+        ]
+      }
+    },
+    "/api/v1/subjects/{subject_id}/sittings": {
+      "get": {
+        "description": "This preparation's sittings, newest first; a skill has none.",
+        "operationId": "list_sittings_api_v1_subjects__subject_id__sittings_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "subject_id",
+            "required": true,
+            "schema": {
+              "title": "Subject Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ExamSittingResponse"
+                  },
+                  "title": "Response List Sittings Api V1 Subjects  Subject Id  Sittings Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Sittings",
+        "tags": [
+          "Exam sittings"
+        ]
+      },
+      "post": {
+        "description": "Record a sitting, or a correction of one (`supersedes_id`).",
+        "operationId": "record_sitting_api_v1_subjects__subject_id__sittings_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "subject_id",
+            "required": true,
+            "schema": {
+              "title": "Subject Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExamSittingCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExamSittingResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Record Sitting",
+        "tags": [
+          "Exam sittings"
         ]
       }
     },

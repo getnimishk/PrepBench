@@ -46,3 +46,14 @@ class ImportValidationException(HTTPException):
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail={"message": detail, "errors": errors or []}
         )
+
+class UnprocessableException(HTTPException):
+    """The body is well formed JSON but breaks a rule only the server can check
+    (a date against today's, a list against the stored set): a 422, as FastAPI's
+    own validation gives for rules the schema can check."""
+
+    def __init__(self, detail: str):
+        super().__init__(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=detail
+        )

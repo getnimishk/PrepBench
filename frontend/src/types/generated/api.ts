@@ -3179,6 +3179,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/subjects/{subject_id}/sittings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Sittings
+         * @description This preparation's sittings, newest first; a skill has none.
+         */
+        get: operations["list_sittings_api_v1_subjects__subject_id__sittings_get"];
+        put?: never;
+        /**
+         * Record Sitting
+         * @description Record a sitting, or a correction of one (`supersedes_id`).
+         */
+        post: operations["record_sitting_api_v1_subjects__subject_id__sittings_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system-design/analytics": {
         parameters: {
             query?: never;
@@ -5126,6 +5150,67 @@ export interface components {
             title: string;
             /** Total Questions */
             total_questions: number;
+        };
+        /**
+         * ExamSittingCreate
+         * @description A sitting, or a correction of one (`supersedes_id`). The preparation comes
+         *     from the path, never the body; unknown fields are refused.
+         */
+        ExamSittingCreate: {
+            /** Note */
+            note?: string | null;
+            /**
+             * Result
+             * @enum {string}
+             */
+            result: "passed" | "failed";
+            /**
+             * Sat On
+             * Format: date
+             */
+            sat_on: string;
+            /** Supersedes Id */
+            supersedes_id?: number | null;
+            /** Valid Until */
+            valid_until?: string | null;
+        };
+        /**
+         * ExamSittingResponse
+         * @description A stored sitting. `effective` is false once a correction supersedes it; the
+         *     corrected entry stays, with the correction's id and the date it was made.
+         */
+        ExamSittingResponse: {
+            /** Corrected On */
+            corrected_on: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Effective */
+            effective: boolean;
+            /** Id */
+            id: number;
+            /** Note */
+            note: string | null;
+            /**
+             * Result
+             * @enum {string}
+             */
+            result: "passed" | "failed";
+            /**
+             * Sat On
+             * Format: date
+             */
+            sat_on: string;
+            /** Subject Id */
+            subject_id: number;
+            /** Superseded By Id */
+            superseded_by_id: number | null;
+            /** Supersedes Id */
+            supersedes_id: number | null;
+            /** Valid Until */
+            valid_until: string | null;
         };
         /**
          * ExamStatus
@@ -15489,6 +15574,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MockHistoryItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_sittings_api_v1_subjects__subject_id__sittings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subject_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamSittingResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_sitting_api_v1_subjects__subject_id__sittings_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subject_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExamSittingCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamSittingResponse"];
                 };
             };
             /** @description Validation Error */
