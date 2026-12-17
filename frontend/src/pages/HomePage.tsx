@@ -784,13 +784,16 @@ export const HomePage: React.FC = () => {
   // A Domain chosen: its own Home (Domains spec §7), never a Track's and never "nothing chosen" --
   // with no preparations too, since its own roadmaps and guides don't need one.
   if (primary == null && ctxDomain) {
+    // Its members in the learner's order (`tracks` comes ordered), archived ones included.
+    const domainMembers = ctxDomain.tracks
+      .map((t) => subjects.find((s) => s.id === t.id))
+      .filter((s): s is Subject => s !== undefined);
     return (
       <DomainHome
         domain={ctxDomain}
-        tracks={subjects.filter((s) => s.learning_domain_id === ctxDomain.id && !s.is_archived)}
+        tracks={domainMembers.filter((s) => !s.is_archived)}
+        archived={domainMembers.filter((s) => s.is_archived)}
         capabilities={ctxCapabilities ?? UNASSIGNED_CAPABILITIES}
-        // Opens the preparation's page by its address; the header stays the Domain (§5.1).
-        onOpenTrack={(id, path) => (path ? openPreparation(id, path) : openPreparation(id))}
       />
     );
   }

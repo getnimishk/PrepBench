@@ -28,7 +28,6 @@ const sources = import.meta.glob<string>(['../**/*.tsx', '!../**/*.test.tsx'], {
 
 const EXEMPT: Record<string, string> = {
   '../App.tsx': 'the routes themselves',
-  '../components/home/DomainHome.tsx': "the Domain's own Home: no preparation is open, and its work is the Domain's",
   '../pages/DomainSayItPage.tsx': "the Domain's own answers, and the Domain's own scenarios",
   '../pages/RolePreparationPage.tsx': 'a role page is about no preparation; its one link opens the shared library',
 };

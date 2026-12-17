@@ -3,7 +3,7 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Link as RouterLink } from 'react-router-dom';
+import { Link as RouterLink, useLocation } from 'react-router-dom';
 import {
   Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, TextField, Typography,
 } from '@mui/material';
@@ -146,7 +146,8 @@ const DomainPanel: React.FC<{
   const titleId = `domain-${domain.id}-title`;
 
   return (
-    <Panel component="section" aria-labelledby={titleId}>
+    // `domain-<id>`: Domain Home's "Domain settings" opens this panel (Domain navigation Phase 3).
+    <Panel component="section" aria-labelledby={titleId} id={`domain-${domain.id}`} tabIndex={-1}>
       <PanelHead
         eyebrow="Domain"
         title={domain.name}
@@ -300,6 +301,21 @@ export const DomainsPage: React.FC = () => {
   const [preview, setPreview] = useState<LearningDomainDeletePreview | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
+
+  // Opened at `#domain-<id>` (Domain Home's "Domain settings"): once the Domains are read,
+  // that panel is scrolled to and focused, once per hash. An id with no panel does nothing.
+  const { hash } = useLocation();
+  const focusedHash = useRef<string | null>(null);
+  useEffect(() => {
+    if (domains === null || !hash || focusedHash.current === hash) return;
+    const id = /^#domain-(\d+)$/.exec(hash)?.[1];
+    if (!id) return;
+    focusedHash.current = hash;
+    const panel = document.getElementById(`domain-${id}`);
+    if (!panel) return;
+    panel.scrollIntoView({ block: 'start' });
+    panel.focus();
+  }, [domains, hash]);
 
   // Two changes in quick succession reload twice; only the latest reload's answer is shown.
   const latestLoad = useRef(0);

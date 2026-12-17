@@ -116,6 +116,7 @@ export const Panel = React.forwardRef<HTMLDivElement, {
   tabIndex?: number;
   'aria-label'?: string;
   'aria-labelledby'?: string;
+  'aria-busy'?: boolean;
 }>(({ children, soft = false, component = 'div', sx, ...rest }, ref) => (
   <Box
     ref={ref}

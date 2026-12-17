@@ -9,6 +9,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { HomePage } from './HomePage';
 import { getSubjectCapabilities, UNASSIGNED_CAPABILITIES } from '../services/capabilities';
 import type { Subject } from '../types/subject';
+import { resetDomainHomeApi } from '../test/domainHomeApi';
 import type { SubjectCapabilityProfile } from '../types/capabilities';
 
 // API mocks
@@ -23,7 +24,9 @@ const mockGetRole = vi.fn();
 const mockGetEvidence = vi.fn();
 const mockGetRoadmap = vi.fn();
 
-vi.mock('../services/api', () => ({
+// Domain Home's own reads (Domain navigation Phase 3) answer empty unless a test says otherwise.
+vi.mock('../services/api', async () => ({
+  ...(await import('../test/domainHomeApi')).apiModule,
   getSubjects: (...a: unknown[]) => mockGetSubjects(...a),
   getHomeSummary: (...a: unknown[]) => mockGetHomeSummary(...a),
   getOtherPreparation: (...a: unknown[]) => mockGetOtherPreparation(...a),
@@ -249,6 +252,7 @@ const renderHomePage = () =>
 beforeEach(() => {
   vi.clearAllMocks();
   mockSelect.mockReset();
+  resetDomainHomeApi();
   mockGetRoles.mockResolvedValue(ROLES.map(({ id, name }) => ({ id, name })));
   mockGetRole.mockImplementation((id: number) => Promise.resolve(ROLES.find((r) => r.id === id)));
   mockGetEvidence.mockResolvedValue({ items: [], counts: { activity: 0, completed: 0, demonstrated: 0, evidenced: 0 } });
@@ -502,9 +506,11 @@ describe('Phase 3 — Unified Home & Certification Readiness Integration', () =>
     const openPreparation = vi.fn();
     Object.assign(ctx, {
       selectedId: null, selected: null, capabilities: UNASSIGNED_CAPABILITIES, selectContext, openPreparation,
+      context: { kind: 'domain', id: 3 }, prepState: 'none',
       domain: {
         id: 3, name: 'Azure Data Engineering', description: null, display_order: 0, created_at: '2026-12-01T00:00:00',
-        deleted_at: null, tracks: [], pack_count: 0, roadmap_count: 0, content_packs: [], saved_answer_count: 0,
+        deleted_at: null, tracks: [{ id: 6, name: 'Azure Data Factory', kind: 'skill', is_archived: false, position: 0 }],
+        pack_count: 0, roadmap_count: 0, content_packs: [], saved_answer_count: 0,
       },
     });
     mockGetSubjects.mockResolvedValue(ALL_SUBJECTS.map((s) => (s.id === 6 ? { ...s, learning_domain_id: 3 } : s)));
@@ -512,22 +518,25 @@ describe('Phase 3 — Unified Home & Certification Readiness Integration', () =>
       renderHomePage();
       expect(await screen.findByRole('heading', { name: 'Azure Data Engineering', level: 1 })).toBeInTheDocument();
       expect(screen.queryByRole('heading', { name: 'Choose Your Focus Area' })).toBeNull();
-      const tracks = screen.getByRole('region', { name: 'Each as itself' });
+      const tracks = screen.getByRole('region', { name: 'Your path' });
       expect(within(tracks).getByRole('heading', { name: 'Azure Data Factory', level: 3 })).toBeInTheDocument();
       expect(within(tracks).queryByRole('heading', { name: 'Professional Scrum Master I' })).toBeNull();
-      // Its own roadmaps are asked for as the Domain; no Track's figures are read for it.
+      // Its own roadmaps are asked for as the Domain; no Track Home's figures are read for it.
       await waitFor(() => expect(mockGetRoadmaps).toHaveBeenCalledWith({ kind: 'domain', id: 3 }));
       expect(mockGetFocusTopics).not.toHaveBeenCalled();
-      expect(mockGetEvidence).not.toHaveBeenCalled();
 
-      fireEvent.click(within(tracks).getByRole('button', { name: 'Open Azure Data Factory' }));
-      // Navigation design §5.1: opening goes through openPreparation, which never changes the header.
-      expect(openPreparation).toHaveBeenCalledWith(6);
+      // Navigation design §5.1 (Phase 3: every action is a link): its Preparation Home, by address,
+      // never by changing the header.
+      const open = within(tracks).getByRole('link', { name: 'Open Azure Data Factory' });
+      expect(open).toHaveAttribute('href', '/?prep=6');
+      fireEvent.click(open);
       expect(selectContext).not.toHaveBeenCalled();
     } finally {
       delete ctx.domain;
       ctx.selectContext = (...a: unknown[]) => mockSelect(...a);
       delete ctx.openPreparation;
+      delete ctx.context;
+      delete ctx.prepState;
     }
   });
 
@@ -537,9 +546,11 @@ describe('Phase 3 — Unified Home & Certification Readiness Integration', () =>
     const openPreparation = vi.fn();
     Object.assign(ctx, {
       selectedId: null, selected: null, capabilities: UNASSIGNED_CAPABILITIES, selectContext, openPreparation,
+      context: { kind: 'domain', id: 4 }, prepState: 'none',
       domain: {
         id: 4, name: 'Agile', description: null, display_order: 0, created_at: '2026-12-10T00:00:00',
-        deleted_at: null, tracks: [], pack_count: 0, roadmap_count: 0, content_packs: [], saved_answer_count: 0,
+        deleted_at: null, tracks: [{ id: 1, name: 'Professional Scrum Master I', kind: 'certification', is_archived: false, position: 0 }],
+        pack_count: 0, roadmap_count: 0, content_packs: [], saved_answer_count: 0,
       },
     });
     mockGetSubjects.mockResolvedValue(ALL_SUBJECTS.map((s) => (s.id === 1 ? { ...s, learning_domain_id: 4 } : s)));
@@ -547,14 +558,17 @@ describe('Phase 3 — Unified Home & Certification Readiness Integration', () =>
       renderHomePage();
       const card = await screen.findByRole('article', { name: 'Professional Scrum Master I' });
       expect(within(card).getByText('709 questions · 7 mocks sat')).toBeInTheDocument();
-      fireEvent.click(within(card).getByRole('button', { name: 'Mock exam, opens Professional Scrum Master I' }));
+      const mock = within(card).getByRole('link', { name: 'Mock exam, opens Professional Scrum Master I' });
       // The page opens for the certification by its address (?prep), never by switching the header.
-      expect(openPreparation).toHaveBeenCalledWith(1, '/exam-setup');
+      expect(mock).toHaveAttribute('href', '/exam-setup?prep=1');
+      fireEvent.click(mock);
       expect(selectContext).not.toHaveBeenCalled();
     } finally {
       delete ctx.domain;
       ctx.selectContext = (...a: unknown[]) => mockSelect(...a);
       delete ctx.openPreparation;
+      delete ctx.context;
+      delete ctx.prepState;
     }
   });
 

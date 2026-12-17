@@ -3,7 +3,7 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import { describe, expect, it } from 'vitest';
-import { nextDeadline, timedOut } from './clock';
+import { nextDeadline, timedOut, localYmd } from './clock';
 import type { UnfinishedSession } from '../../types/subject';
 
 const START = '2026-12-17T10:00:00';
@@ -40,5 +40,13 @@ describe('the Domain Home clock', () => {
     expect(nextDeadline([hour, halfHour], START_MS + 1_800_000)).toBe(START_MS + 3_600_000);
     expect(nextDeadline([hour, halfHour, untimed], START_MS + 3_600_000)).toBeNull();
     expect(nextDeadline([], START_MS)).toBeNull();
+  });
+});
+
+describe('localYmd', () => {
+  it("is the learner's own date, in the browser's time zone, never UTC's", () => {
+    expect(localYmd(new Date(2026, 11, 17, 0, 30).getTime())).toBe('2026-12-17');
+    expect(localYmd(new Date(2026, 11, 17, 23, 59).getTime())).toBe('2026-12-17');
+    expect(localYmd(new Date(2026, 0, 5, 12, 0).getTime())).toBe('2026-01-05');
   });
 });

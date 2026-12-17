@@ -32,3 +32,10 @@ export function nextDeadline(sessions: UnfinishedSession[], now: number): number
   }
   return earliest;
 }
+
+/** The learner's own date for an instant, `YYYY-MM-DD` in the browser's time zone (D16). */
+export function localYmd(ms: number): string {
+  const d = new Date(ms);
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+}

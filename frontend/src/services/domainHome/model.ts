@@ -46,7 +46,7 @@ export function dayLabel(ymd: string): string {
 }
 
 /** A server time's date in the learner's own day, as `dayLabel` writes it. */
-function localDayLabel(iso: string): string {
+export function localDayLabel(iso: string): string {
   const at = new Date(serverTimeMs(iso));
   return `${at.getDate()} ${MONTHS[at.getMonth()]} ${at.getFullYear()}`;
 }

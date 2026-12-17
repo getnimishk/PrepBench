@@ -3,7 +3,7 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import React from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
@@ -211,5 +211,34 @@ describe('deletePreviewLines', () => {
       '2 roadmaps its preparations had only through it are archived; Restore on the Roadmaps screen brings them back.',
       'It has no history of its own, so it is removed completely.',
     ]);
+  });
+});
+
+describe('DomainsPage, opened at a Domain (Domain navigation Phase 3)', () => {
+  const BETA = { ...AZURE, id: 3, name: 'Beta', description: null, tracks: [] };
+  const renderAt = (entry: string) => render(<MemoryRouter initialEntries={[entry]}><DomainsPage /></MemoryRouter>);
+  let scrolled: Element[] = [];
+  beforeEach(() => {
+    scrolled = [];
+    api.getLearningDomains.mockResolvedValue([AZURE, BETA, OLD]);
+    Element.prototype.scrollIntoView = vi.fn(function (this: Element) { scrolled.push(this); });
+  });
+  // jsdom has no scrollIntoView: the stand-in leaves with this block.
+  afterEach(() => { delete (Element.prototype as Partial<Element>).scrollIntoView; });
+
+  it("opening /domains#domain-<id> scrolls to and focuses that Domain's panel", async () => {
+    renderAt('/domains#domain-3');
+    const panel = await screen.findByRole('region', { name: 'Beta' });
+    await waitFor(() => expect(document.activeElement).toBe(panel));
+    expect(panel).toHaveAttribute('id', 'domain-3');
+    expect(scrolled).toEqual([panel]);
+  });
+
+  it('an unknown hash focuses nothing', async () => {
+    renderAt('/domains#domain-999');
+    await screen.findByRole('region', { name: 'Beta' });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(scrolled).toEqual([]);
+    expect(document.activeElement).toBe(document.body);
   });
 });
