@@ -340,6 +340,14 @@ describe('Domain Home: whose session it is (R7)', () => {
     );
   });
 
+  it('an uncertain session naming an archived member of this Domain absent from preparations says (archived), never (not in this Domain)', () => {
+    const s = session(null, { ownership: 'uncertain', possible_subject_ids: [4, 2, 77], session_kind: 'drill' });
+    const i = input({ members: [CCDAK], archivedMembers: [{ id: 2, name: 'Old CCDAK' }], reads: { 4: { unfinished: [s] } } });
+    expect(build(i).pickUp[0].lines).toContain(
+      "This paper names no preparation. It could be CCDAK's, Old CCDAK's (archived) or another preparation's.",
+    );
+  });
+
   it("an uncertain session's link names no preparation", () => {
     const s = session(null, { ownership: 'uncertain', possible_subject_ids: [4], session_kind: 'drill', time_allowed_seconds: 600 });
     const item = build(input({ members: [CCDAK], reads: { 4: { unfinished: [s] } } })).pickUp[0];
@@ -358,6 +366,10 @@ const PACK = {
     }],
   }],
 } as unknown as ContentPackDetail;
+/** A preparation reading kafka v2, the version PACK is. */
+const KAFKA_READER = skill(6, 'ADF', {
+  content_packs: [{ pack_id: 'kafka', pack_version: 2, latest_version: 2, title: 'Kafka', source: 'own' }],
+});
 
 describe('Domain Home: Pick up here', () => {
   it('a drill in progress is under Pick up here', () => {
@@ -376,7 +388,7 @@ describe('Domain Home: Pick up here', () => {
       attempt('s6:kafka@2:lag:check-0', { subject_id: 6, challenge_id: 'kafka/lag/check/0', scenario_fingerprint: 'pack_version=2', completed_at: ago(DAY), started_at: ago(4 * DAY) }),
     ];
     const m = build(input({
-      members: [ADF], reads: { 6: { attempts: [...lab, lk, ...checks] } }, packDetails: { 'kafka@2': PACK },
+      members: [KAFKA_READER], reads: { 6: { attempts: [...lab, lk, ...checks] } }, packDetails: { 'kafka@2': PACK },
     }));
     expect(m.pickUp.map((p) => [p.key, p.owner, p.since])).toEqual([
       ['run:kb:6:keys:r2:', 'ADF', ago(2 * DAY)],
@@ -391,8 +403,31 @@ describe('Domain Home: Pick up here', () => {
     const all = [0, 1, 2].map((i) => attempt(`s6:kafka@2:lag:check-${i}`, {
       subject_id: 6, challenge_id: `kafka/lag/check/${i}`, scenario_fingerprint: 'pack_version=2', completed_at: ago(DAY),
     }));
-    expect(build(input({ members: [ADF], reads: { 6: { attempts: all } }, packDetails: { 'kafka@2': PACK } })).pickUp).toEqual([]);
-    expect(build(input({ members: [ADF], reads: { 6: { attempts: all.slice(0, 1) } } })).pickUp).toEqual([]);
+    expect(build(input({ members: [KAFKA_READER], reads: { 6: { attempts: all } }, packDetails: { 'kafka@2': PACK } })).pickUp).toEqual([]);
+    expect(build(input({ members: [KAFKA_READER], reads: { 6: { attempts: all.slice(0, 1) } } })).pickUp).toEqual([]);
+  });
+
+  it('a scenario half-answered at an older pack version is not under Pick up here', () => {
+    const PACK_V1 = { ...PACK, version: 1 } as ContentPackDetail;
+    const checks = [1, 2].map((v) => attempt(`s6:kafka@${v}:lag:check-0`, {
+      subject_id: 6, challenge_id: 'kafka/lag/check/0', scenario_fingerprint: `pack_version=${v}`, completed_at: ago(DAY),
+    }));
+    const open = attempt('s6:kafka@1:lag:check-1', {
+      subject_id: 6, challenge_id: 'kafka/lag/check/1', scenario_fingerprint: 'pack_version=1',
+    });
+    const reader = skill(6, 'ADF', { content_packs: [{ pack_id: 'kafka', pack_version: 2, latest_version: 3, title: 'Kafka', source: 'own' }] });
+    const m = build(input({
+      members: [reader], reads: { 6: { attempts: [...checks, open] } }, packDetails: { 'kafka@1': PACK_V1, 'kafka@2': PACK },
+    }));
+    expect(keys(m)).toEqual(['scenario:s6:kafka@2:lag']);
+    const domainRun = attempt('d50:kafka@1:lag:check-0', {
+      learning_domain_id: 50, challenge_id: 'kafka/lag/check/0', scenario_fingerprint: 'pack_version=1',
+    });
+    const inDomain = build(input({
+      members: [ADF], domain: domain({ content_packs: [{ pack_id: 'kafka', pack_version: 2, latest_version: 2, title: 'Kafka', source: 'own' }] }),
+      domainReads: { roadmaps: [], details: {}, attempts: [domainRun] },
+    }));
+    expect(inDomain.pickUp).toEqual([]);
   });
 
   it("the Domain's own items are labelled with the Domain", () => {

@@ -265,12 +265,23 @@ const VERSION = /pack_version=(\d+)/;
  * than all of them, or a check attempt left open. The count comes from the pack's own
  * content; with the pack unknown only an open attempt counts, never a guess.
  */
+/** The pack versions a context reads: the Domain's pins, or a preparation's effective packs. */
+function versionsInEffect(owner: Owner, input: DomainHomeInput): Map<string, number> {
+  const packs = owner.ref.kind === 'domain'
+    ? input.domain.content_packs ?? []
+    : input.members.find((m) => m.id === owner.ref.id)?.content_packs ?? [];
+  return new Map(packs.map((p) => [p.pack_id, p.pack_version]));
+}
+
 function scenarioItems(attempts: WireLearningAttempt[], owner: Owner, input: DomainHomeInput): PickUpItem[] {
+  // Checks are answered afresh per pack version, and the scenario page shows only the
+  // version this context reads: work in any other version is history, not unfinished.
+  const inEffect = versionsInEffect(owner, input);
   const byScenario = new Map<string, { pack: string; version: number; id: string; answered: Set<number>; open: boolean; since: string[] }>();
   for (const a of attempts) {
     const check = CHECK.exec(a.challenge_id);
     const version = VERSION.exec(a.scenario_fingerprint);
-    if (!check || !version) continue;
+    if (!check || !version || inEffect.get(check[1]) !== Number(version[1])) continue;
     const key = `${check[1]}@${version[1]}:${check[2]}`;
     const entry = byScenario.get(key) ?? {
       pack: check[1], version: Number(version[1]), id: check[2], answered: new Set<number>(), open: false, since: [],
@@ -300,11 +311,16 @@ function scenarioItems(attempts: WireLearningAttempt[], owner: Owner, input: Dom
 
 /** "It could be A's or B's (archived)": the possible owners of an uncertain paper, by name. */
 function possibleOwners(s: UnfinishedSession, input: DomainHomeInput): string {
+  // Named from what is known, and nothing claimed about one that isn't: the provider's
+  // list leaves archived preparations out, so a member archived here is looked up in
+  // `archivedMembers`, and an id found nowhere is "another preparation".
   const names = s.possible_subject_ids.map((id) => {
+    const archivedHere = input.archivedMembers.find((x) => x.id === id);
+    if (archivedHere) return `${archivedHere.name}'s (archived)`;
     const p = input.preparations.find((x) => x.id === id);
-    const name = p?.name ?? `preparation ${id}`;
-    const mark = p?.is_archived ? ' (archived)' : p?.learning_domain_id !== input.domain.id ? ' (not in this Domain)' : '';
-    return `${name}'s${mark}`;
+    if (!p) return "another preparation's";
+    const mark = p.is_archived ? ' (archived)' : p.learning_domain_id !== input.domain.id ? ' (not in this Domain)' : '';
+    return `${p.name}'s${mark}`;
   });
   if (names.length === 1) return `This paper names no preparation. It may be ${names[0]}.`;
   return `This paper names no preparation. It could be ${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}.`;
