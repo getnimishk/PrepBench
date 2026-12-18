@@ -1879,8 +1879,9 @@ def backup_before_data_steps(target_engine=None):
 
     Written to `backups/` next to the database file in use, never a hard-coded
     path, so tests and the upgrade rehearsal write into their own temporary
-    folders (CLAUDE.md rule 1). Named after the first pending step: recovery from
-    a step restores the oldest backup taken before it (§9.6). If the backup can't
+    folders (CLAUDE.md rule 1). Named after the first pending step: recovery from an
+    upgrade restores the newest backup named after that upgrade's first data step,
+    never the oldest backup indiscriminately (§9.6, docs/wiki/Domains.md). If the backup can't
     be written, startup stops here, before any table, column, trigger or row has
     changed, and no partial file is left.
     """

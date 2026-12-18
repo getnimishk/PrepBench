@@ -2,7 +2,7 @@
 // Licensed under the PolyForm Noncommercial License 1.0.0 (see LICENSE).
 // Commercial use requires a separate licence from the copyright holder.
 
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { Alert, Button, CircularProgress } from '@mui/material';
 import { answersWord } from '../../services/examOutbox';
@@ -22,11 +22,22 @@ export const TimeUpConfirm: React.FC<{
   submitting: boolean;
   error: string | null;
   onSubmit: () => void;
-}> = ({ title, kind, savedOnServer, heldOnDevice, submitting, error, onSubmit }) => (
+}> = ({ title, kind, savedOnServer, heldOnDevice, submitting, error, onSubmit }) => {
+  // It replaces the question view (on load, or after a refused save), so focus would fall to the
+  // page: it goes to the heading, which a screen reader reads with what the server holds.
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { heading.current?.focus(); }, []);
+  return (
   <>
-    <PageHead eyebrow={title} title="Time ran out on this paper" />
+    <PageHead
+      eyebrow={title}
+      title="Time ran out on this paper"
+      titleRef={heading}
+      titleTabIndex={-1}
+      titleDescribedBy="time-up-saved"
+    />
     <Panel component="section" aria-label="What submitting it does" sx={{ maxWidth: 720 }}>
-      <Detail>{`${answersWord(savedOnServer)} ${savedOnServer === 1 ? 'is' : 'are'} already saved on the server.`}</Detail>
+      <Detail id="time-up-saved">{`${answersWord(savedOnServer)} ${savedOnServer === 1 ? 'is' : 'are'} already saved on the server.`}</Detail>
       <Detail sx={{ mt: '6px' }}>
         {kind === 'mock'
           ? 'Submitting it records the paper with those answers, and it counts as a mock toward readiness.'
@@ -53,4 +64,5 @@ export const TimeUpConfirm: React.FC<{
       </Actions>
     </Panel>
   </>
-);
+  );
+};

@@ -4,6 +4,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { ChangeOrderButton } from './ChangeOrderDialog';
 import type { DomainTrack } from '../../../types/subject';
 
@@ -63,5 +64,38 @@ describe('ChangeOrderDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save order' }));
     await waitFor(() => expect(setLearningDomainOrder).toHaveBeenCalledWith(50, [2, 1]));
     expect(setLearningDomainOrder).toHaveBeenCalledTimes(1);
+  });
+
+  it('moving up by keyboard keeps focus on that preparation, and at the top moves it to its Down button', async () => {
+    const user = userEvent.setup();
+    setup([track(1, 'Associate'), track(2, 'Professional'), track(3, 'Platform')]);
+    screen.getByRole('button', { name: 'Move Platform up' }).focus();
+    await user.keyboard('{Enter}');
+    expect(rows()[1]).toContain('Platform');
+    expect(screen.getByRole('button', { name: 'Move Platform up' })).toHaveFocus();
+    await user.keyboard(' ');
+    expect(rows()[0]).toContain('Platform');
+    // Up is now disabled: focus stays with Platform, on the control that still works.
+    expect(screen.getByRole('button', { name: 'Move Platform up' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Move Platform down' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(rows()[1]).toContain('Platform');
+    expect(screen.getByRole('button', { name: 'Move Platform down' })).toHaveFocus();
+  });
+
+  it('moving down by keyboard keeps focus on that preparation, and at the bottom moves it to its Up button', async () => {
+    const user = userEvent.setup();
+    setup([track(1, 'Associate'), track(2, 'Professional'), track(3, 'Platform')]);
+    screen.getByRole('button', { name: 'Move Associate down' }).focus();
+    await user.keyboard('{Enter}');
+    expect(rows()[1]).toContain('Associate');
+    expect(screen.getByRole('button', { name: 'Move Associate down' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(rows()[2]).toContain('Associate');
+    expect(screen.getByRole('button', { name: 'Move Associate down' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Move Associate up' })).toHaveFocus();
+    // And Tab still goes on in order from there, inside the dialog.
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
   });
 });

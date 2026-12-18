@@ -680,9 +680,12 @@ releases, so the M-3 step is split by phase:
 
 Each has its own marker and verification. Step 0 backs up whenever any of them is still to run, and
 names the file after the first pending step: `backups/pre-domains-pins-v1-<UTC timestamp>.db`, then
-`pre-domains-m3-v1-…` at phase B's release. Recovery from a release restores the oldest backup
-named after **that release's** step, which is exactly the previous release's database. Restoring an
-older one would lose everything done in between. Below, `pre-domains-m3-…` stands for whichever step
+`pre-domains-m3-v1-…` at phase B's release. Recovery from a release restores the newest backup
+named after **that release's** first data step, which is exactly the previous release's database.
+Restoring a backup named after an earlier release's step would lose everything done in between.
+**[Correction, Domain navigation phase 3]** This said "the oldest". With `pre-domains-order-v1-…` added,
+the oldest `pre-domains-*` file is an earlier release's database: never restore the oldest backup
+indiscriminately. Below, `pre-domains-m3-…` stands for whichever step
 is being recovered.
 
 ### 9.4 Order at startup
@@ -702,8 +705,10 @@ is being recovered.
      naming the backup failure, and any partial backup file is deleted. **Nothing has changed at that
      point:** no table, column, trigger or row, because steps 1-4 have not run.
    - If an earlier start failed in step 4 (rolled back), this start backs up again under a new
-     timestamp. Earlier backups are kept. Recovery uses the **oldest** `pre-domains-m3-*` file, the
-     only one taken before any Domains schema change (§9.6).
+     timestamp. Earlier backups are kept. Recovery restores the **newest** backup of that name (§9.6).
+     **[Correction, Domain navigation phase 3]** This said "the oldest". Every backup of one upgrade's name
+     holds the same learner data, because PrepBench refused to start in between; the oldest is also the
+     only one taken before any of that upgrade's schema changes.
 1. `create_all`: the new tables. The existing behaviour is unchanged.
 2. Additive `ALTER TABLE ADD COLUMN` steps (§4.3), each idempotent and wrapped as today.
 3. Triggers, created with `IF NOT EXISTS`.
@@ -761,10 +766,15 @@ download (`GET /system/backup`) but no restore. The recovery procedure, written 
 and `docs/wiki`:
 1. Stop PrepBench.
 2. Move `exam_simulator.db`, `-wal` and `-shm` aside.
-3. Copy the **oldest** `backups/pre-domains-*.db` to `exam_simulator.db`. **[Fact, phase E]** The backup is
+3. Copy the **newest** backup named after the first data step of the upgrade being undone
+   (`backups/pre-<step>-*.db`: `pre-domains-pins-v1-…` for the Domains upgrade, `pre-domains-order-v1-…` for
+   Domain navigation phase 3) to `exam_simulator.db`. Never the oldest `pre-domains-*` file
+   indiscriminately: after a later upgrade it is an earlier release's database, and restoring it loses
+   everything since. **[Correction, Domain navigation phase 3]** This step said "the **oldest**
+   `backups/pre-domains-*.db`". **[Fact, phase E]** The backup is
    named after the first data step still to run (`pre-<step>-<timestamp>.db`), so an install upgrading from
    before Domains gets `pre-domains-pins-v1-<timestamp>.db`, not `pre-domains-m3-...` as first written here.
-4. Start the **previous** release.
+4. Start the release you had **before that upgrade**.
 
 The backup predates every Domains schema change (§9.4 step 0), so it is exactly the previous release's
 database: no new tables, columns, triggers or marker.
@@ -839,8 +849,10 @@ Two pinned cases:
 - **Backup:** taken before `create_all` and before any `ALTER TABLE` or trigger. The test uses an
   old-schema database and checks that the backup has no new table, column or trigger. A failing backup
   stops startup with the database file byte-for-byte unchanged and no partial backup left behind.
-- **Retry after a failed step 4:** a second start backs up again, keeps the first backup, and recovery
-  names the oldest one.
+- **Retry after a failed step 4:** a second start backs up again and keeps the first backup. Recovery
+  restores the newest backup of that upgrade's name (every one holds the same learner data); the test
+  checks that the first was taken before any schema change. **[Correction, Domain navigation phase 3]**
+  This said "recovery names the oldest one".
 - **Fresh install:** no backup is taken.
 - **Preconditions:** progress on an unassociated roadmap stops the step and names the roadmap.
 - **Fresh install:** marker written, zero counts.

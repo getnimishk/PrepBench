@@ -30,12 +30,29 @@ export const ChangeOrderButton: React.FC<{
     if (wasOpen.current) { wasOpen.current = false; opener.current?.focus(); }
   }, [show]);
 
+  // Focus follows the moved preparation: its button for the same direction, or, at the top
+  // or bottom where that one is now disabled, its other button. Nothing falls to the page.
+  const moveButtons = useRef(new Map<string, HTMLButtonElement | null>());
+  const [refocus, setRefocus] = useState<{ id: number; by: -1 | 1 } | null>(null);
+  useEffect(() => {
+    if (!refocus) return;
+    setRefocus(null);
+    const at = order.findIndex((t) => t.id === refocus.id);
+    if (at < 0) return;
+    const sameWay = refocus.by === -1 ? at > 0 : at < order.length - 1;
+    const by = sameWay ? refocus.by : (-refocus.by as -1 | 1);
+    moveButtons.current.get(`${refocus.id}:${by}`)?.focus();
+  }, [refocus, order]);
+
   const begin = () => { setOrder(tracks); setError(null); setShow(true); };
-  const move = (i: number, by: -1 | 1) => setOrder((o) => {
-    const next = [...o];
-    [next[i], next[i + by]] = [next[i + by], next[i]];
-    return next;
-  });
+  const move = (i: number, by: -1 | 1) => {
+    setOrder((o) => {
+      const next = [...o];
+      [next[i], next[i + by]] = [next[i + by], next[i]];
+      return next;
+    });
+    setRefocus({ id: order[i].id, by });
+  };
   const save = () => {
     setSaving(true);
     setError(null);
@@ -66,8 +83,10 @@ export const ChangeOrderButton: React.FC<{
                   <Box component="span" sx={{ flex: 1 }}>{t.name}</Box>
                   {t.is_archived && <Pill tone="neutral">archived</Pill>}
                   <Button size="small" variant="outlined" disabled={i === 0} onClick={() => move(i, -1)}
+                    ref={(el: HTMLButtonElement | null) => { moveButtons.current.set(`${t.id}:-1`, el); }}
                     aria-label={`Move ${t.name} up`}>Up</Button>
                   <Button size="small" variant="outlined" disabled={i === order.length - 1} onClick={() => move(i, 1)}
+                    ref={(el: HTMLButtonElement | null) => { moveButtons.current.set(`${t.id}:1`, el); }}
                     aria-label={`Move ${t.name} down`}>Down</Button>
                 </Box>
               </li>

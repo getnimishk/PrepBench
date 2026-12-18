@@ -625,7 +625,6 @@ export const HomePage: React.FC = () => {
     domain: ctxDomain,
     loading: ctxLoading,
     provided,
-    openPreparation,
   } = usePreparation();
   // Links that keep the open preparation in the address (navigation design §5.3).
   const prepLink = usePrepLink();

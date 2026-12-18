@@ -633,6 +633,42 @@ describe('ExamRunnerPage opened from Domain Home after its time ran out', () => 
     expect(mockFinishExam).not.toHaveBeenCalled();
   });
 
+  it('after a refused save, focus moves to the time-up heading, which says what the server holds', async () => {
+    mockGetExamDetails
+      .mockResolvedValueOnce(paper(60_000, 3600))
+      .mockResolvedValueOnce(paper(60_000, 3600, { time_up: true, answered_questions: 2 }));
+    mockSaveExamAnswer.mockRejectedValue(refused);
+    open('/exam/7?timeUp=ask');
+    await flush();
+    const option = screen.getByText('Select Option A');
+    option.focus();
+    fireEvent.click(option);
+    await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+    await flush();
+    const heading = screen.getByRole('heading', { name: 'Time ran out on this paper' });
+    // The question view is gone; focus is on the panel's heading, not lost to the page.
+    expect(heading).toHaveFocus();
+    // Announced with what changed: the heading's description is the server's count.
+    expect(heading).toHaveAccessibleDescription('2 answers are already saved on the server.');
+    // The heading is focusable by script only, so Tab goes on to the panel's controls in order.
+    expect(heading).toHaveAttribute('tabindex', '-1');
+    vi.useRealTimers(); // user-event waits on real timers
+    const user = userEvent.setup();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Submit saved answers' })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('link', { name: 'Not now' })).toHaveFocus();
+  });
+
+  it('a paper already out of time on load puts focus on the time-up heading', async () => {
+    mockGetExamDetails.mockResolvedValue(paper(2 * 3600_000, 3600, { time_up: true, answered_questions: 3 }));
+    open('/exam/7?timeUp=ask');
+    await flush();
+    const heading = screen.getByRole('heading', { name: 'Time ran out on this paper' });
+    expect(heading).toHaveFocus();
+    expect(heading).toHaveAccessibleDescription('3 answers are already saved on the server.');
+  });
+
   it("without the marker, a refused save with the browser's time left is handled as today", async () => {
     mockGetExamDetails.mockResolvedValue(paper(60_000, 3600));
     mockSaveExamAnswer.mockRejectedValue(refused);
