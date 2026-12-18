@@ -681,8 +681,9 @@ releases, so the M-3 step is split by phase:
 Each has its own marker and verification. Step 0 backs up whenever any of them is still to run, and
 names the file after the first pending step: `backups/pre-domains-pins-v1-<UTC timestamp>.db`, then
 `pre-domains-m3-v1-…` at phase B's release. Recovery from a release restores the newest backup
-named after **that release's** first data step. A backup from that upgrade's first start is exactly the previous
-release's database; one taken again after a failed start also holds what that start added (see §9.4).
+named after **that release's** first data step. A backup from that upgrade's first start is exactly
+the previous release's database; one taken again after a failed start also holds what that start
+added (see §9.4).
 Restoring a backup named after an earlier release's step would lose everything done in between.
 **[Correction, Domain navigation phase 3]** This said "the oldest". With `pre-domains-order-v1-…` added,
 the oldest `pre-domains-*` file is an earlier release's database: never restore the oldest backup
@@ -706,12 +707,16 @@ is being recovered.
      naming the backup failure, and any partial backup file is deleted. **Nothing has changed at that
      point:** no table, column, trigger or row, because steps 1-4 have not run.
    - If an earlier start failed in step 4 (rolled back), this start backs up again under a new
-     timestamp. Earlier backups are kept. Recovery restores the **newest** backup of that name (§9.6).
-     **[Correction, Domain navigation phase 3]** This said "the oldest"; the rule is now the newest, as
-     the wiki and release note say. Each start backs up the database as it is then. The first backup is
-     the only one taken before any of that upgrade's schema changes; a later one of the same name also
-     holds the tables, columns and triggers the failed start added (steps 1-3 stay), but no marker. A
-     retry after a later data step failed is named after that step, not the upgrade's first.
+     timestamp. Earlier backups are kept. Recovery restores the **newest** backup named after the
+     upgrade's first data step (§9.6). **[Correction, Domain navigation phase 3]** This said "the
+     oldest"; the rule is now the newest, as the wiki says. Each start backs up the database as it is
+     then. The first backup is the only one taken before any of that upgrade's schema changes. A failed
+     step is logged and the start goes on (`_log_migration_failure`), so a later backup of the same name
+     also holds every table, column and trigger that start added, but no marker. The previous release
+     can trip over them: from a failed `domains_pins_v1` start, `trg_roadmap_resources_plan_insert`
+     refuses the previous release's plan-sheet import (it writes `purpose = 'plan'` with no
+     `enrolment_id`). A retry after a later data step failed is named after that step, not the upgrade's
+     first, and is not the backup recovery restores.
 1. `create_all`: the new tables. The existing behaviour is unchanged.
 2. Additive `ALTER TABLE ADD COLUMN` steps (§4.3), each idempotent and wrapped as today.
 3. Triggers, created with `IF NOT EXISTS`.
@@ -856,8 +861,8 @@ Two pinned cases:
   old-schema database and checks that the backup has no new table, column or trigger. A failing backup
   stops startup with the database file byte-for-byte unchanged and no partial backup left behind.
 - **Retry after a failed step 4:** a second start backs up again and keeps the first backup. Recovery
-  restores the newest backup of that upgrade's name; the test checks that the first was taken before
-  any schema change. **[Correction, Domain navigation phase 3]**
+  restores the newest backup of that upgrade's name; the retry test checks that the first has no
+  `learning_domains` table (the full no-new-table, column or trigger check is the backup test's). **[Correction, Domain navigation phase 3]**
   This said "recovery names the oldest one".
 - **Fresh install:** no backup is taken.
 - **Preconditions:** progress on an unassociated roadmap stops the step and names the roadmap.
