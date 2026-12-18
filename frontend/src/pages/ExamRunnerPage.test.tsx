@@ -648,8 +648,10 @@ describe('ExamRunnerPage opened from Domain Home after its time ran out', () => 
     const heading = screen.getByRole('heading', { name: 'Time ran out on this paper' });
     // The question view is gone; focus is on the panel's heading, not lost to the page.
     expect(heading).toHaveFocus();
-    // Announced with what changed: the heading's description is the server's count.
-    expect(heading).toHaveAccessibleDescription('2 answers are already saved on the server.');
+    // Announced with what changed: what the server holds, and that the refused pick won't be sent.
+    expect(heading).toHaveAccessibleDescription(
+      "2 answers are already saved on the server. 1 answer kept on this device isn't saved on the server, and this page won't send them.",
+    );
     // The heading is focusable by script only, so Tab goes on to the panel's controls in order.
     expect(heading).toHaveAttribute('tabindex', '-1');
     vi.useRealTimers(); // user-event waits on real timers

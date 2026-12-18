@@ -2,7 +2,7 @@
 // Licensed under the PolyForm Noncommercial License 1.0.0 (see LICENSE).
 // Commercial use requires a separate licence from the copyright holder.
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { Alert, Button, CircularProgress } from '@mui/material';
 import { answersWord } from '../../services/examOutbox';
@@ -24,9 +24,12 @@ export const TimeUpConfirm: React.FC<{
   onSubmit: () => void;
 }> = ({ title, kind, savedOnServer, heldOnDevice, submitting, error, onSubmit }) => {
   // It replaces the question view (on load, or after a refused save), so focus would fall to the
-  // page: it goes to the heading, which a screen reader reads with what the server holds.
+  // page: it goes to the heading, which a screen reader reads with what the server holds and,
+  // when there are any, the answers on this device that won't be sent.
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus(); }, []);
+  const savedId = useId();
+  const heldId = useId();
   return (
   <>
     <PageHead
@@ -34,17 +37,17 @@ export const TimeUpConfirm: React.FC<{
       title="Time ran out on this paper"
       titleRef={heading}
       titleTabIndex={-1}
-      titleDescribedBy="time-up-saved"
+      titleDescribedBy={heldOnDevice > 0 ? `${savedId} ${heldId}` : savedId}
     />
     <Panel component="section" aria-label="What submitting it does" sx={{ maxWidth: 720 }}>
-      <Detail id="time-up-saved">{`${answersWord(savedOnServer)} ${savedOnServer === 1 ? 'is' : 'are'} already saved on the server.`}</Detail>
+      <Detail id={savedId}>{`${answersWord(savedOnServer)} ${savedOnServer === 1 ? 'is' : 'are'} already saved on the server.`}</Detail>
       <Detail sx={{ mt: '6px' }}>
         {kind === 'mock'
           ? 'Submitting it records the paper with those answers, and it counts as a mock toward readiness.'
           : 'Submitting it records the paper with those answers.'}
       </Detail>
       {heldOnDevice > 0 && (
-        <Detail sx={{ mt: '6px' }}>
+        <Detail id={heldId} sx={{ mt: '6px' }}>
           {`${answersWord(heldOnDevice)} kept on this device ${heldOnDevice === 1 ? "isn't" : "aren't"} saved on the server, and this page won't send them.`}
         </Detail>
       )}
