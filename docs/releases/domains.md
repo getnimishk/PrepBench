@@ -31,7 +31,9 @@ There is no undo inside the app, so going back means restoring the backup:
 
 1. Stop PrepBench.
 2. Move `exam_simulator.db`, `exam_simulator.db-wal` and `exam_simulator.db-shm` out of `backend/data/`, to somewhere safe.
-3. Copy the backup this upgrade took, `backend/data/backups/pre-domains-pins-v1-<date and time>.db`, to `backend/data/exam_simulator.db`. A later upgrade takes a backup of its own, named after its own first step (for Domain Home's release, `pre-domains-order-v1-<date and time>.db`): to undo only that upgrade, restore that one instead. Never restore an older backup than the upgrade you are undoing, or the upgrades since are undone too.
+3. Copy the **first** backup this upgrade took, `backend/data/backups/pre-domains-pins-v1-<date and time>.db`, to `backend/data/exam_simulator.db` (the time is UTC). If there are several with that name, take the earliest one from this upgrade: the one taken the first time you started the new release. A later one was taken after a start that failed and may already hold part of its changes, so restoring it can bring the problem back. If you restored once before and upgraded again, this upgrade's first backup is the earliest dated after that restore. If you can't tell which one it is, stop and restore nothing until you know.
+
+   A later upgrade takes backups of its own, named after its own first step (for Domain Home's release, `pre-domains-order-v1-<date and time>.db`): to undo only that upgrade, restore that upgrade's first backup instead, by the same rule. Never restore a backup named after another step: an older one undoes the upgrades since too.
 4. Start the release you had before that upgrade (for this one, the `main` branch before PR #126).
 
-The backup is exactly your database from before the upgrade, so anything you did after upgrading is not in it. Keep the files you moved aside in step 2 until you're sure you don't need them. The backup is kept until you delete it.
+This upgrade's first backup is your database from before the upgrade, so anything you did after upgrading is not in it. A later backup of the same name is not that: it was taken after a failed start. Keep the files you moved aside in step 2 until you're sure you don't need them. The backup is kept until you delete it.

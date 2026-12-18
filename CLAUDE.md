@@ -161,9 +161,11 @@ is stored as `prepbench.selectedContext` (`t:<id>` / `d:<id>`).
   upgraded copy. Rehearse on a **file copy** of the `.db` and `-wal`, never the learner's file.
 - The backup taken before the data steps is `backups/pre-<first pending step>-<time>.db`: an install upgrading from before
   Domains gets `pre-domains-pins-v1-...`, one upgrading to Domain navigation phase 3 gets `pre-domains-order-v1-...`.
-  Recovery restores the backup **the upgrade being undone took** (named by its first step), never simply the oldest,
-  which would also undo every upgrade since, and starts the previous release (`docs/wiki/Domains.md`,
-  `docs/releases/domains.md`).
+  Recovery restores the **first** backup **the upgrade being undone took** (named by its first step) in the current
+  attempt, never a later retry's (a failed step is logged and the start goes on, so a retry's backup can hold that
+  start's changes) and never another step's (an older one undoes every upgrade since); with the first one unclear,
+  stop rather than guess. Then it starts the previous release (`docs/wiki/Domains.md`, `docs/releases/domains.md`;
+  the learner's decision, 2026-12-18).
 - The legacy columns and `subject_content_packs` stay, unread, until a later clean-up release (spec §4.1, principle 5).
 
 **Domain navigation (phases 0-3, 2026-12-11 to 18).** Spec: `docs/superpowers/specs/2026-12-11-domain-navigation-and-home-design.md`.

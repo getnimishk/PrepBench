@@ -85,10 +85,14 @@ Nothing is put in a Domain by the upgrade. The old `subject_content_packs` table
 There are no reverse steps, so going back means restoring the backup:
 1. Stop PrepBench.
 2. Move `exam_simulator.db`, `exam_simulator.db-wal` and `exam_simulator.db-shm` out of `backend/data/`, to somewhere safe.
-3. Copy the backup **the upgrade you are undoing** took to `backend/data/exam_simulator.db`. Its name says which upgrade took it, by the first step that upgrade ran: `pre-domains-pins-v1-<time>.db` for the upgrade to Domains, `pre-domains-order-v1-<time>.db` for the upgrade to Domain Home's release. If there are several of that name, take the newest. Never an older backup than that: it would also undo every upgrade since.
+3. Copy the **first** backup **the upgrade you are undoing** took to `backend/data/exam_simulator.db`. Its name says which upgrade took it, by the first step that upgrade ran: `pre-domains-pins-v1-<time>.db` for the upgrade to Domains, `pre-domains-order-v1-<time>.db` for the upgrade to Domain Home's release (the time is UTC). If there are several of that name, take the **earliest one from this upgrade**: the one taken the first time you started the new release.
+   - Never a later one because it is newest. It was taken after a start that failed, and it may already hold part of that start's changes: restoring it can bring the problem back.
+   - If you restored once before and then upgraded again, this upgrade's first backup is the earliest of that name dated after that restore.
+   - Never a backup named after another step: an older one would also undo every upgrade since.
+   - If you can't tell which backup is this upgrade's first, stop. Don't guess: restore nothing until you know.
 4. Start the release you had **before that upgrade**.
 
-The backup was taken before that upgrade changed anything, so it is exactly the previous release's database. Work done after the upgrade is not in it. Backups are kept until you delete them.
+This upgrade's first backup was taken before it changed anything, so it is the previous release's database as it was when you started the upgrade. A later backup of the same name is not: it was taken after a failed start. Work done after the upgrade is in neither. Backups are kept until you delete them.
 
 ## See also
 

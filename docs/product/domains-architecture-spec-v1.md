@@ -680,14 +680,12 @@ releases, so the M-3 step is split by phase:
 
 Each has its own marker and verification. Step 0 backs up whenever any of them is still to run, and
 names the file after the first pending step: `backups/pre-domains-pins-v1-<UTC timestamp>.db`, then
-`pre-domains-m3-v1-…` at phase B's release. Recovery from a release restores the newest backup
-named after **that release's** first data step. A backup from that upgrade's first start is exactly
-the previous release's database; one taken again after a failed start also holds what that start
-added (see §9.4).
-Restoring a backup named after an earlier release's step would lose everything done in between.
-**[Correction, Domain navigation phase 3]** This said "the oldest". With `pre-domains-order-v1-…` added,
-the oldest `pre-domains-*` file is an earlier release's database: never restore the oldest backup
-indiscriminately. Below, `pre-domains-m3-…` stands for whichever step
+`pre-domains-m3-v1-…` at phase B's release. Recovery from a release restores the **first** backup
+named after **that release's** first data step in the current upgrade attempt: the one its first start
+took, before anything changed, which is the previous release's database as it was then. A backup of the
+same name taken again after a failed start may hold part of that start's changes (§9.4) and is never
+restored; nor is a backup named after another step (an earlier release's would lose everything done in
+between). **[Correction, Domain navigation phase 3; the learner's decision of 2026-12-18]** This first said "the oldest", then "the newest"; neither is the rule. Below, `pre-domains-m3-…` stands for whichever step
 is being recovered.
 
 ### 9.4 Order at startup
@@ -707,16 +705,17 @@ is being recovered.
      naming the backup failure, and any partial backup file is deleted. **Nothing has changed at that
      point:** no table, column, trigger or row, because steps 1-4 have not run.
    - If an earlier start failed in step 4 (rolled back), this start backs up again under a new
-     timestamp. Earlier backups are kept. Recovery restores the **newest** backup named after the
-     upgrade's first data step (§9.6). **[Correction, Domain navigation phase 3]** This said "the
-     oldest"; the rule is now the newest, as the wiki says. Each start backs up the database as it is
+     timestamp. Earlier backups are kept. Recovery restores the **first** backup named after the
+     upgrade's first data step in the current attempt, never a retry's (§9.6). **[Correction, Domain navigation phase 3; the learner's decision of 2026-12-18]**
+     This said "the oldest", then "the newest". Each start backs up the database as it is
      then. The first backup is the only one taken before any of that upgrade's schema changes. A failed
      step is logged and the start goes on (`_log_migration_failure`), so a later backup of the same name
      also holds every table, column and trigger that start added, but no marker. The previous release
      can trip over them: from a failed `domains_pins_v1` start, `trg_roadmap_resources_plan_insert`
      refuses the previous release's plan-sheet import (it writes `purpose = 'plan'` with no
-     `enrolment_id`). A retry after a later data step failed is named after that step, not the upgrade's
-     first, and is not the backup recovery restores.
+     `enrolment_id`). Restoring a retry's backup can therefore bring the problem back. A retry after a
+     later data step failed is named after that step, not the upgrade's first, and is not the backup
+     recovery restores either.
 1. `create_all`: the new tables. The existing behaviour is unchanged.
 2. Additive `ALTER TABLE ADD COLUMN` steps (§4.3), each idempotent and wrapped as today.
 3. Triggers, created with `IF NOT EXISTS`.
@@ -774,21 +773,25 @@ download (`GET /system/backup`) but no restore. The recovery procedure, written 
 and `docs/wiki`:
 1. Stop PrepBench.
 2. Move `exam_simulator.db`, `-wal` and `-shm` aside.
-3. Copy the **newest** backup named after the first data step of the upgrade being undone
-   (`backups/pre-<step>-*.db`, where `<step>` is the first step that upgrade ran: for example
-   `pre-domains-pins-v1-…` for an install upgrading from before Domains, `pre-domains-order-v1-…` for one
-   upgrading from Domains to Domain navigation phase 3) to `exam_simulator.db`. Never the oldest `pre-domains-*` file
-   indiscriminately: after a later upgrade it is an earlier release's database, and restoring it loses
-   everything since. **[Correction, Domain navigation phase 3]** This step said "the **oldest**
-   `backups/pre-domains-*.db`". **[Fact, phase E]** The backup is
+3. Find the data step of the upgrade being undone: the first step that upgrade ran, which names its
+   backups (`backups/pre-<step>-*.db`: for example `pre-domains-pins-v1-…` for an install upgrading from
+   before Domains, `pre-domains-order-v1-…` for one upgrading from Domains to Domain navigation phase 3).
+   Of the backups with that name from the current upgrade attempt, copy the **earliest** (taken before
+   the first start of the new release tried the migration) to `exam_simulator.db`. If the learner
+   restored before and upgraded again, the current attempt's backups are those dated after that restore.
+   Never a later retry's backup because it is newest: it may hold part of a failed start's changes.
+   Never a backup named after another step: an earlier release's loses everything since. If the
+   attempt's first backup can't be identified, stop and investigate; never guess.
+   **[Correction, Domain navigation phase 3; the learner's decision of 2026-12-18]** This step said "the **oldest** `backups/pre-domains-*.db`", then "the newest". **[Fact, phase E]** The backup is
    named after the first data step still to run (`pre-<step>-<timestamp>.db`), so an install upgrading from
    before Domains gets `pre-domains-pins-v1-<timestamp>.db`, not `pre-domains-m3-...` as first written here.
 4. Start the release you had **before that upgrade**.
 
 The backup from an upgrade's first start predates every schema change of that upgrade (§9.4 step 0), so
 it is exactly the previous release's database: no new tables, columns, triggers or marker. A backup taken
-again after a failed start also holds the tables, columns and triggers that start added, but no marker
-(§9.4). **[Correction, Domain navigation phase 3]** This said every backup predates the schema change.
+again after a failed start is not: it also holds the tables, columns and triggers that start added, but
+no marker (§9.4), which is why it is never the one restored. **[Correction, Domain navigation phase 3]**
+This said every backup predates the schema change.
 
 **[Design]** The backup file is kept until the learner deletes it. Settings → Data shows it, with its
 date and size.
@@ -860,10 +863,10 @@ Two pinned cases:
 - **Backup:** taken before `create_all` and before any `ALTER TABLE` or trigger. The test uses an
   old-schema database and checks that the backup has no new table, column or trigger. A failing backup
   stops startup with the database file byte-for-byte unchanged and no partial backup left behind.
-- **Retry after a failed step 4:** a second start backs up again and keeps the first backup. Recovery
-  restores the newest backup of that upgrade's name; the retry test checks that the first has no
-  `learning_domains` table (the full no-new-table, column or trigger check is the backup test's). **[Correction, Domain navigation phase 3]**
-  This said "recovery names the oldest one".
+- **Retry after a failed step 4:** a second start backs up again and keeps the first backup, the one
+  recovery restores. The retry test checks that the first has no `learning_domains` table (the full
+  no-new-table, column or trigger check is the backup test's). **[Correction, Domain navigation phase 3; the learner's decision of 2026-12-18]**
+  This said "recovery names the oldest one", then "the newest".
 - **Fresh install:** no backup is taken.
 - **Preconditions:** progress on an unassociated roadmap stops the step and names the roadmap.
 - **Fresh install:** marker written, zero counts.
