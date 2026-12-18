@@ -412,6 +412,44 @@ def test_work_on_a_roadmap_with_no_preparation_stops_the_step_and_names_it(insta
     assert _rows(install, "SELECT COUNT(*) FROM schema_migrations WHERE name = 'domains_m3_v1'") == [(0,)]
 
 
+def test_the_stopped_step_says_which_backup_takes_you_back(install):
+    """
+    It used to say "restore the backup in backups/", with no word on which one. Going
+    back means this upgrade's first backup, never the newest retry's, and stopping
+    when it can't be told (the learner's decision of 2026-12-18).
+    """
+    from app.core.database import MigrationFailedError
+
+    con = sqlite3.connect(install)
+    con.execute("UPDATE roadmap_topics SET evidence_notes = 'mine' WHERE id = 7")
+    con.commit()
+    con.close()
+
+    with pytest.raises(MigrationFailedError) as raised:
+        _prepare()
+    _dispose()
+    message = str(raised.value)
+    assert "restore the backup in backups/" not in message
+    assert "its first data step" not in message
+    assert "because it is newest" not in message
+    assert "Do not choose the newest backup" not in message
+    assert (
+        "domains_m3_v1 stopped before changing anything: roadmap 3 ('Loose') has progress, "
+        "demonstrations, reads or sections you wrote, but belongs to no preparation, so there "
+        "is no context to move them to. To link it, go back to the previous release as the "
+        "Recovery steps in docs/wiki/Domains.md say: restore to exam_simulator.db this upgrade's "
+        "first backup, the earliest in backups/ from the current upgrade attempt whose name "
+        "matches the first data step of the entire upgrade, not this step itself. For this stop "
+        "that is pre-domains-pins-v1-<UTC timestamp>.db, or pre-domains-m3-v1-<UTC timestamp>.db "
+        "only if the release you upgraded from had already run the pins step; never "
+        "pre-domains-order-v1, since that step runs after this one. Do not select a later backup "
+        "with the same prefix merely because it is newer; a backup made by a retry may contain "
+        "partial changes from the failed start. If you can't identify the first backup, stop and do not "
+        "guess. Start the release you had before this upgrade, link the roadmap to its "
+        "preparation there, then upgrade again."
+    ) in message
+
+
 # ---- plan sheets per enrolment (phase B part 2, domains_plans_v1) ----------------------------------
 
 

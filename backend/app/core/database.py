@@ -90,8 +90,21 @@ def _raise_if_migrations_failed() -> None:
     detail = "; ".join(f"{step}: {exc}" for step, exc in steps)
     raise MigrationFailedError(
         f"{len(steps)} database migration step(s) failed, so the schema is only "
-        f"partially upgraded and PrepBench will not start on it. "
-        f"Restore your last backup of exam_simulator.db and try again. Details -- {detail}"
+        f"partially upgraded and PrepBench will not start on it. To go back, follow the "
+        f"Recovery steps in docs/wiki/Domains.md: stop PrepBench, move exam_simulator.db, "
+        f"-wal and -shm aside, and copy to exam_simulator.db, from backups/ (the folder next "
+        f"to it), the backup this upgrade took before its first start tried the migration. "
+        f"Select the earliest backup from the current upgrade attempt whose name matches this "
+        f"upgrade's first data step. The prefix depends on the upgrade: for example, "
+        f"pre-domains-pins-v1-<UTC timestamp>.db for the Domains pins upgrade, or "
+        f"pre-domains-order-v1-<UTC timestamp>.db for this Domain Home release. Do not select "
+        f"a later backup with the same prefix merely because it is newer; a backup made by a "
+        f"retry may contain partial changes from the failed start. Never use a backup named "
+        f"after another step. If you can't identify that backup, stop and do not guess. Once "
+        f"it is restored, start the release you had before this upgrade. If this upgrade took "
+        f"no backup at all "
+        f"(PrepBench takes one only when a Domains data step is still to run), there is "
+        f"nothing of it to restore: restore nothing and read the Details. Details -- {detail}"
     )
 
 
@@ -1470,8 +1483,18 @@ def _domains_m3_v1(target_engine) -> None:
                 raise _StepPreconditionFailed(
                     f"{DOMAINS_M3_STEP} stopped before changing anything: {names} has progress, "
                     "demonstrations, reads or sections you wrote, but belongs to no preparation, so "
-                    "there is no context to move them to. Link it to its preparation in the previous "
-                    "release (restore the backup in backups/), then upgrade again."
+                    "there is no context to move them to. To link it, go back to the previous release "
+                    "as the Recovery steps in docs/wiki/Domains.md say: restore to exam_simulator.db "
+                    "this upgrade's first backup, the earliest in backups/ from the current upgrade "
+                    "attempt whose name matches the first data step of the entire upgrade, not this "
+                    "step itself. For this stop that is pre-domains-pins-v1-<UTC timestamp>.db, or "
+                    "pre-domains-m3-v1-<UTC timestamp>.db only if the release you upgraded from had "
+                    "already run the pins step; never pre-domains-order-v1, since that step runs "
+                    "after this one. Do not select a later backup with the same prefix merely "
+                    "because it is newer; a backup made by a retry may contain partial changes from "
+                    "the failed start. If you can't identify the first backup, stop and do not "
+                    "guess. Start the release you had before this upgrade, link the roadmap to its "
+                    "preparation there, then upgrade again."
                 )
 
             from datetime import datetime, UTC
