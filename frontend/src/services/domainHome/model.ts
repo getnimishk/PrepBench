@@ -86,7 +86,16 @@ interface RoadmapRule {
   lines: string[];
 }
 
-/** A skill's (or the Domain's own) next step, from the roadmap it works from. */
+/**
+ * A started roadmap's progress here, from its own summary: one context's, never a total.
+ * "Completed", not "demonstrated": an import can mark a topic completed without a
+ * demonstration. A summary with no topics has no count to show (null).
+ */
+const progressLine = (r: RoadmapSummary): string | null => (r.progress.total_topics > 0
+  ? `${r.progress.completed_count} of ${r.progress.total_topics} topics completed`
+  : null);
+
+/** A skill's (or the Domain's own) progress and next step, from the roadmap it works from. */
 function roadmapRule(reads: ContextReads, owner: Owner): RoadmapRule {
   const what = 'its roadmaps';
   if (!known(reads.roadmaps)) return { action: null, actionKey: null, lines: [unknownLine(reads.roadmaps, what)] };
@@ -97,19 +106,23 @@ function roadmapRule(reads: ContextReads, owner: Owner): RoadmapRule {
   if (roadmap.status_here !== 'active') {
     return { action: link('Start a roadmap', `/roadmaps/${roadmap.id}`), actionKey: null, lines: [] };
   }
+  const count = progressLine(roadmap);
+  const progress = count === null ? [] : [count];
   const detail = reads.details?.[roadmap.id];
-  if (!known(detail)) return { action: null, actionKey: null, lines: [unknownLine(detail, 'its roadmap')] };
+  // An unread detail never says the roadmap is empty: only a read one can confirm that.
+  if (!known(detail)) return { action: null, actionKey: null, lines: [...progress, unknownLine(detail, 'its roadmap')] };
+  if (count === null) return { action: null, actionKey: null, lines: ['No topics yet'] };
   const next = nextRoadmapTopic(livePhases(detail));
-  if (!next) return { action: null, actionKey: null, lines: ['Every topic is demonstrated or skipped.'] };
+  if (!next) return { action: null, actionKey: null, lines: [...progress, 'Every topic is completed or skipped.'] };
   const to = `/roadmaps/${roadmap.id}/topics/${next.topic.id}`;
   if (next.topic.status === 'in_progress') {
     return {
       action: link(`Resume: ${next.topic.title}`, to),
       actionKey: topicKey(owner, roadmap.enrolment_id, next.topic.id),
-      lines: [],
+      lines: progress,
     };
   }
-  return { action: link(`Start: ${next.topic.title}`, to), actionKey: null, lines: [] };
+  return { action: link(`Start: ${next.topic.title}`, to), actionKey: null, lines: progress };
 }
 
 const timedOutMockLine = (s: UnfinishedSession) =>
@@ -172,7 +185,9 @@ function buildSteps(input: DomainHomeInput, today: string, now: number): Step[] 
   const steps: Step[] = [];
   const domainOwner = domainOwnerOf(input);
   const domainRoadmaps = input.domainReads.roadmaps;
-  if (known(domainRoadmaps) && chooseRoadmap(domainRoadmaps, domainOwner.ref)) {
+  // Only a roadmap linked to the Domain is its own (spec §5.8: "if it has one"); one
+  // linked to no context is listed for every scope and is never the Domain's.
+  if (known(domainRoadmaps) && chooseRoadmap(domainRoadmaps, domainOwner.ref)?.linked) {
     const rule = roadmapRule(input.domainReads, domainOwner);
     steps.push({ kind: 'domain-roadmap', id: input.domain.id, name: input.domain.name, ...rule, youAreHere: false });
   }
@@ -546,7 +561,7 @@ function recentItems(input: DomainHomeInput): RecentItem[] {
         for (const t of livePhases(detail).flatMap((p) => p.topics)) {
           const to = `/roadmaps/${r.id}/topics/${t.id}`;
           add(owner, 'topic-started', `started:${r.id}:${t.id}`, `Started ${t.title}`, t.started_at, to);
-          if (t.status === 'completed') add(owner, 'topic-demonstrated', `done:${r.id}:${t.id}`, `Demonstrated ${t.title}`, t.completed_at, to);
+          if (t.status === 'completed') add(owner, 'topic-demonstrated', `done:${r.id}:${t.id}`, `Completed ${t.title}`, t.completed_at, to);
         }
       }
     }

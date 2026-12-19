@@ -58,7 +58,61 @@ describe('Domain Home: a skill', () => {
     const r = roadmap(11, 'Done', [topic('A', 'completed'), topic('B', 'skipped')]);
     const step = stepOf(build(input({ members: [ADF], reads: { 6: withRoadmaps(r) } })), 6);
     expect(step.action).toBeNull();
-    expect(step.lines).toContain('Every topic is demonstrated or skipped.');
+    expect(step.lines).toContain('Every topic is completed or skipped.');
+  });
+
+  it("shows its own roadmap's progress, from that roadmap's summary", () => {
+    const r = roadmap(11, 'ADF Roadmap', [topic('Linked services', 'completed'), topic('Copy activity', 'in_progress'), topic('Triggers')]);
+    const m = build(input({ members: [ADF], reads: { 6: withRoadmaps(r) } }));
+    expect(stepOf(m, 6).lines).toEqual(['1 of 3 topics completed']);
+  });
+
+  it('two skills each show their own progress, never a total', () => {
+    const KAFKA = skill(7, 'Kafka');
+    const a = roadmap(11, 'ADF Roadmap', [topic('Linked services', 'completed'), topic('Triggers')]);
+    const k = roadmap(12, 'Kafka Roadmap', [topic('Logs', 'completed'), topic('Keys', 'completed'), topic('Groups'), topic('Commits')]);
+    const m = build(input({ members: [ADF, KAFKA], reads: { 6: withRoadmaps(a), 7: withRoadmaps(k) } }));
+    expect(stepOf(m, 6).lines).toEqual(['1 of 2 topics completed']);
+    expect(stepOf(m, 7).lines).toEqual(['2 of 4 topics completed']);
+  });
+
+  it('a roadmap not started here shows no progress line: there is no progress here to show', () => {
+    const r = roadmap(11, 'ADF Roadmap', [topic('Triggers')], { status_here: 'available', associated_subject_ids: [6] });
+    const m = build(input({ members: [ADF], reads: { 6: withRoadmaps(r) } }));
+    expect(stepOf(m, 6).action?.label).toBe('Start a roadmap');
+    expect(stepOf(m, 6).lines).toEqual([]);
+  });
+
+  it('a started roadmap with no topics says "No topics yet", never "0 of 0" and never "every topic is done"', () => {
+    const r = roadmap(11, 'Empty roadmap', []);
+    const step = stepOf(build(input({ members: [ADF], reads: { 6: withRoadmaps(r) } })), 6);
+    expect(step.action).toBeNull();
+    expect(step.lines).toEqual(['No topics yet']);
+  });
+
+  it("a roadmap whose detail failed keeps its own summary's count, says the detail is missing, and borrows nothing", () => {
+    const KAFKA = skill(7, 'Kafka');
+    const a = roadmap(11, 'ADF Roadmap', [topic('Linked services', 'completed'), topic('Copy activity'), topic('Triggers')]);
+    const k = roadmap(12, 'Kafka Roadmap', [topic('Logs', 'completed'), topic('Keys', 'completed')]);
+    const m = build(input({
+      members: [ADF, KAFKA],
+      reads: { 6: { roadmaps: [a.summary], details: { 11: 'failed' } }, 7: withRoadmaps(k) },
+    }));
+    expect(stepOf(m, 6).action).toBeNull();
+    expect(stepOf(m, 6).lines).toEqual(['1 of 3 topics completed', "Couldn't read its roadmap, so its next step isn't shown."]);
+    expect(stepOf(m, 7).lines).toEqual(['2 of 2 topics completed', 'Every topic is completed or skipped.']);
+  });
+
+  it('a roadmap with no topics in its summary, whose detail failed, shows only that it could not be read', () => {
+    const r = roadmap(11, 'Empty roadmap', []);
+    const step = stepOf(build(input({ members: [ADF], reads: { 6: { roadmaps: [r.summary], details: { 11: 'failed' } } } })), 6);
+    expect(step.lines).toEqual(["Couldn't read its roadmap, so its next step isn't shown."]);
+  });
+
+  it('a roadmap with no topics in its summary, whose detail is still loading, says only that it is reading', () => {
+    const r = roadmap(11, 'Empty roadmap', []);
+    const step = stepOf(build(input({ members: [ADF], reads: { 6: { roadmaps: [r.summary], details: {} } } })), 6);
+    expect(step.lines).toEqual(['Reading its roadmap…']);
   });
 });
 
@@ -190,6 +244,53 @@ describe('Domain Home: the Domain\'s own roadmap', () => {
     expect(m.steps[0]).toMatchObject({ kind: 'domain-roadmap', id: 50, name: 'Databricks' });
     expect(m.steps[0].action).toMatchObject({ label: 'Resume: Lakehouse basics', prepId: null });
     expect(m.steps[0].actionKey).toBe(`topic:d50:3100:${t.id}`);
+  });
+
+  it("shows the Domain roadmap's own progress", () => {
+    const r = roadmap(31, 'Databricks path', [topic('Lakehouse basics', 'completed'), topic('Delta')], { status_here: 'active' });
+    const m = build(input({ members: [ADF], domainReads: { ...withRoadmaps(r), attempts: [] } }));
+    expect(m.steps[0]).toMatchObject({ kind: 'domain-roadmap', lines: ['1 of 2 topics completed'] });
+  });
+
+  it('the Domain\'s own started roadmap with no topics says "No topics yet"', () => {
+    const r = roadmap(31, 'Databricks path', [], { status_here: 'active' });
+    const m = build(input({ members: [ADF], domainReads: { ...withRoadmaps(r), attempts: [] } }));
+    expect(m.steps[0]).toMatchObject({ kind: 'domain-roadmap', action: null, lines: ['No topics yet'] });
+  });
+
+  it("the Domain's own roadmap whose detail failed keeps its summary's count and never a skill's", () => {
+    const r = roadmap(31, 'Databricks path', [topic('Lakehouse basics', 'completed'), topic('Delta')], { status_here: 'active' });
+    const s = roadmap(11, 'ADF Roadmap', [topic('A', 'completed'), topic('B', 'completed'), topic('C')]);
+    const m = build(input({
+      members: [ADF],
+      reads: { 6: withRoadmaps(s) },
+      domainReads: { roadmaps: [r.summary], details: { 31: 'failed' }, attempts: [] },
+    }));
+    expect(m.steps[0]).toMatchObject({
+      kind: 'domain-roadmap', action: null,
+      lines: ['1 of 2 topics completed', "Couldn't read its roadmap, so its next step isn't shown."],
+    });
+    expect(stepOf(m, 6).lines).toEqual(['2 of 3 topics completed']);
+  });
+
+  it('a roadmap linked to the Domain but not started there is still its step, offering Start', () => {
+    const r = roadmap(31, 'Databricks path', [topic('Lakehouse basics')], { status_here: 'available' });
+    const m = build(input({ members: [ADF], domainReads: { ...withRoadmaps(r), attempts: [] } }));
+    expect(m.steps[0]).toMatchObject({ kind: 'domain-roadmap', id: 50, lines: [] });
+    expect(m.steps[0].action).toMatchObject({ label: 'Start a roadmap', to: '/roadmaps/31', prepId: null });
+  });
+
+  it("a roadmap linked to no context is never the Domain's own: no Domain step", () => {
+    const loose = roadmap(32, 'Loose definition', [topic('Anything')], { status_here: 'unassociated', enrolment_id: null });
+    const m = build(input({ members: [ADF], domainReads: { ...withRoadmaps(loose), attempts: [] } }));
+    expect(m.steps.map((x) => x.kind)).toEqual(['skill']);
+  });
+
+  it('in a single-preparation Domain, a loose roadmap never goes above its one step', () => {
+    const loose = roadmap(32, 'Loose definition', [topic('Anything')], { status_here: 'unassociated', enrolment_id: null });
+    const m = build(input({ members: [CCDAK], domainReads: { ...withRoadmaps(loose), attempts: [] } }));
+    expect(m.steps).toHaveLength(1);
+    expect(m.steps[0]).toMatchObject({ kind: 'certification', id: 4 });
   });
 });
 
@@ -743,7 +844,7 @@ describe('Domain Home: Proven', () => {
 });
 
 describe('Domain Home: Recent', () => {
-  it('Recent lists mocks sat, topics started and demonstrated, checks, Say-it answers, finished lab runs and recorded sittings, newest first, ten at most', () => {
+  it('Recent lists mocks sat, topics started and completed, checks, Say-it answers, finished lab runs and recorded sittings, newest first, ten at most', () => {
     const started = topic('Partitions', 'in_progress', { started_at: ago(2 * 3600) });
     const done = topic('Offsets', 'completed', { started_at: ago(9 * DAY), completed_at: ago(3 * 3600) });
     const lab = [
@@ -768,7 +869,7 @@ describe('Domain Home: Recent', () => {
     expect(m.recent.map((r) => [r.kind, r.title, r.owner])).toEqual([
       ['mock', 'Sat Mock 801', 'CCDAK'],
       ['topic-started', 'Started Partitions', 'ADF'],
-      ['topic-demonstrated', 'Demonstrated Offsets', 'ADF'],
+      ['topic-demonstrated', 'Completed Offsets', 'ADF'],
       ['sitting', 'Recorded a sitting: Not passed on 10 Dec 2026', 'CCDAK'],
       ['lab-run', 'Finished a run: Kafka Lab: ' + KAFKA_LAB.experiments.find((e) => e.slug === 'keys')!.title, 'ADF'],
       ['check', 'Answered a check: Consumer lag', 'ADF'],

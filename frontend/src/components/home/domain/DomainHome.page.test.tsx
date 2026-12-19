@@ -10,7 +10,7 @@ import { DomainHome } from '../DomainHome';
 import { buildTheme } from '../../../theme/theme';
 import { withActive } from '../../../test/activeContext';
 import { api, readCount, resetDomainHomeApi } from '../../../test/domainHomeApi';
-import { NOW, ago, cert, domain, session, sitting, skill } from '../../../services/domainHome/fixtures';
+import { NOW, ago, cert, domain, roadmap, session, sitting, skill, topic } from '../../../services/domainHome/fixtures';
 import { UNASSIGNED_CAPABILITIES } from '../../../services/capabilities';
 import type { LearningDomain, Subject } from '../../../types/subject';
 
@@ -61,6 +61,35 @@ beforeEach(() => resetDomainHomeApi());
 afterEach(() => vi.useRealTimers());
 
 describe('Domain Home, the page', () => {
+  it("a skill's card shows its own roadmap's progress, and a loose roadmap is no Domain card", async () => {
+    const own = roadmap(11, 'Platform roadmap', [topic('Workspaces', 'completed'), topic('Clusters', 'in_progress'), topic('Jobs')]);
+    const loose = roadmap(32, 'Loose definition', [topic('Anything')], { status_here: 'unassociated', enrolment_id: null });
+    api.getScopedRoadmaps.mockImplementation((scope: unknown) => Promise.resolve(scope === 6 ? [own.summary] : [loose.summary]));
+    api.getRoadmap.mockImplementation((id: number) => Promise.resolve(id === 11 ? own.detail : loose.detail));
+    setup([PLATFORM()]);
+    await settledAll();
+    const path = region('Your path');
+    expect(within(path).getAllByRole('article')).toHaveLength(1);
+    expect(within(path).queryByText("The Domain's own roadmap")).toBeNull();
+    expect(within(within(path).getByRole('article', { name: 'Platform' })).getByText('1 of 3 topics completed')).toBeInTheDocument();
+  });
+
+  it('a started roadmap with no topics reads "No topics yet"; one whose detail failed shows no count it lacks', async () => {
+    const KAFKA = skill(7, 'Kafka');
+    const empty = roadmap(11, 'Empty roadmap', []);
+    const unread = roadmap(12, 'Kafka roadmap', []);
+    api.getScopedRoadmaps.mockImplementation((scope: unknown) => Promise.resolve(scope === 6 ? [empty.summary] : scope === 7 ? [unread.summary] : []));
+    api.getRoadmap.mockImplementation((id: number) => (id === 11 ? Promise.resolve(empty.detail) : Promise.reject(new Error('offline'))));
+    setup([PLATFORM(), KAFKA]);
+    await settledAll();
+    const path = region('Your path');
+    expect(within(within(path).getByRole('article', { name: 'Platform' })).getByText('No topics yet')).toBeInTheDocument();
+    const kafka = within(path).getByRole('article', { name: 'Kafka' });
+    expect(within(kafka).getByText("Couldn't read its roadmap, so its next step isn't shown.")).toBeInTheDocument();
+    expect(within(kafka).queryByText('No topics yet')).toBeNull();
+    expect(within(kafka).queryByText(/topics completed/)).toBeNull();
+  });
+
   it('renders Your path, Pick up here, Study, Proven and Recent, with Recent collapsed', async () => {
     api.getUnfinishedSessions.mockImplementation((id: number) => Promise.resolve(id === 6 ? [session(6, { session_kind: 'drill', title: 'Drill 1' })] : []));
     api.getEvidence.mockImplementation((scope: unknown) => Promise.resolve({

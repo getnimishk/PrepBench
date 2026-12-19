@@ -175,6 +175,77 @@ test("a single-preparation Domain offers that preparation's next action on Domai
   await expect(page.getByRole('heading', { name: topic.title, level: 1 })).toBeVisible();
 });
 
+/** A roadmap imported in one context, started there, with these topic statuses (an import may carry progress). */
+async function importRoadmap(
+  request: APIRequestContext, scope: { subject_id: number } | { learning_domain_id: number }, stem: string, statuses: string[],
+): Promise<number> {
+  const res = await request.post('/api/v1/roadmaps/import/confirm', {
+    data: { title: `${stem} ${tag()}`, ...scope, topics: statuses.map((status, i) => ({ title: `${stem} topic ${i + 1}`, phase_name: 'Phase 1', status })) },
+  });
+  expect(res.status(), await res.text()).toBe(201);
+  return (await res.json()).roadmap_id;
+}
+
+/** A roadmap created with no topics; with a scope it is started there, without one it is linked to no context. */
+async function emptyRoadmap(request: APIRequestContext, stem: string, scope: { subject_id: number } | Record<string, never> = {}): Promise<number> {
+  const res = await request.post('/api/v1/roadmaps', { data: { title: `${stem} ${tag()}`, ...scope } });
+  expect(res.status(), await res.text()).toBe(201);
+  return (await res.json()).id;
+}
+
+test("a roadmap linked to no context is never the Domain's own; each step shows its own roadmap's progress", async ({ page, request }) => {
+  const platform = await skill(request, 'Platform');
+  const kafka = await skill(request, 'Kafka');
+  const d = await createDomain(request, 'Streaming', [platform.id, kafka.id]);
+  await importRoadmap(request, { subject_id: platform.id }, 'Platform', ['completed', 'in_progress', 'not_started']);
+  await importRoadmap(request, { subject_id: kafka.id }, 'Kafka', ['completed', 'completed', 'not_started', 'not_started']);
+  await emptyRoadmap(request, 'Loose definition');
+  await openDomain(page, d.name);
+
+  // The loose roadmap is listed for every scope, but it is no one's: no Domain step.
+  await expect(path(page).getByRole('article')).toHaveCount(2);
+  await expect(path(page).getByText("The Domain's own roadmap")).toHaveCount(0);
+  await expect(step(page, d.name)).toHaveCount(0);
+  // Each skill shows its own roadmap's count, worded "completed"; never a total across them.
+  await expect(step(page, platform.name).getByText('1 of 3 topics completed', { exact: true })).toBeVisible();
+  await expect(step(page, kafka.name).getByText('2 of 4 topics completed', { exact: true })).toBeVisible();
+  await expect(path(page).getByText(/topics demonstrated|3 of 7/)).toHaveCount(0);
+
+  // A roadmap made in the Domain is its own step, with its own count.
+  await importRoadmap(request, { learning_domain_id: d.id }, 'Domain path', ['completed', 'not_started']);
+  await page.reload();
+  await expect(step(page, d.name)).toBeVisible();
+  await expect(step(page, d.name).getByText("The Domain's own roadmap")).toBeVisible();
+  await expect(step(page, d.name).getByText('1 of 2 topics completed', { exact: true })).toBeVisible();
+  await expect(step(page, platform.name).getByText('1 of 3 topics completed', { exact: true })).toBeVisible();
+  await expect(step(page, kafka.name).getByText('2 of 4 topics completed', { exact: true })).toBeVisible();
+});
+
+test('a started roadmap with no topics reads "No topics yet"; a roadmap whose detail fails to load never shows zero or "No topics yet"', async ({ page, request }) => {
+  const empty = await skill(request, 'Empty');
+  const unread = await skill(request, 'Unread');
+  const unreadEmpty = await skill(request, 'Unread empty');
+  const d = await createDomain(request, 'Edge cases', [empty.id, unread.id, unreadEmpty.id]);
+  await emptyRoadmap(request, 'Empty', { subject_id: empty.id });
+  const unreadId = await importRoadmap(request, { subject_id: unread.id }, 'Unread', ['completed', 'not_started']);
+  const unreadEmptyId = await emptyRoadmap(request, 'Unread empty', { subject_id: unreadEmpty.id });
+  // Only these two roadmaps' detail reads fail; their summaries (the list) still load.
+  const failing = new Set([`/api/v1/roadmaps/${unreadId}`, `/api/v1/roadmaps/${unreadEmptyId}`]);
+  await page.route((url) => failing.has(url.pathname), (route) => route.fulfill({ status: 500, body: 'test failure' }));
+  await openDomain(page, d.name);
+  const couldNot = "Couldn't read its roadmap, so its next step isn't shown.";
+
+  await expect(step(page, empty.name).getByText('No topics yet', { exact: true })).toBeVisible();
+  await expect(step(page, empty.name).getByText(/topics completed|Every topic/)).toHaveCount(0);
+
+  await expect(step(page, unread.name).getByText(couldNot)).toBeVisible();
+  await expect(step(page, unread.name).getByText('1 of 2 topics completed', { exact: true })).toBeVisible();
+  await expect(step(page, unread.name).getByText('No topics yet')).toHaveCount(0);
+
+  await expect(step(page, unreadEmpty.name).getByText(couldNot)).toBeVisible();
+  await expect(step(page, unreadEmpty.name).getByText(/No topics yet|topics completed/)).toHaveCount(0);
+});
+
 test("Domain settings opens the Domains screen scrolled to and focused on this Domain's panel", async ({ page, request }) => {
   await createDomain(request, 'First');
   await createDomain(request, 'Second');
