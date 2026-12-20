@@ -32,6 +32,8 @@ deployment.
 | Fix pass: review follow-up (heading description, spec wording) | done | 270218b |
 | Fix pass: spec, what a backup taken again after a failed start holds (two review rounds) | done | 4b5bbfd, 3efedeb |
 | Recovery: the first backup of the upgrade's step, never a retry's (the learner's decision, 2026-12-18) | done | 20d9904 |
+| Startup recovery messages follow the recovery rule (authorized 2026-12-18) | done | 222f0f7 |
+| Final independent audit at `222f0f7`: I1/I2 fix pass and "completed" wording (authorized 2026-12-18 and 19) | done | 6614610 |
 
 ## A2. Commit record
 
@@ -40,6 +42,8 @@ deployment.
   the four fix commits `8cf7c14`, `fbd9b18`, `6f520d3` and `6875373`.
 - `7ed8373`, `270218b`, `4b5bbfd` and `3efedeb` were made under the fix-pass authorization of 2026-12-18 and the
   Mandate; `20d9904` records the learner's recovery decision of the same day (documentation only).
+- `222f0f7` (startup recovery messages) and `6614610` (I1/I2, with this report, the plan and the spec) were each
+  approved by the learner before they were made (2026-12-18 and 2026-12-19).
 - No commit was amended, squashed or rebased. Nothing was pushed.
 
 ## A3. Fix pass (2026-12-18)
@@ -151,7 +155,9 @@ I first rebutted one reviewer example and was wrong (see section D).
 - `4b5bbfd` and `3efedeb` change only the spec, which no test reads. The test results above are from `270218b`'s tree and
   still apply.
 
-## C. Repository state
+## C. Repository state at `20d9904` (historical, before `222f0f7` and `6614610`)
+
+*Kept as recorded on 2026-12-18. The state at close-out is in "Phase 3 close-out" below.*
 
 HEAD `20d9904` on `feat/domain-nav-phase3`. `git status`: only `?? docs/superpowers/` (plan, spec, this report). Git-ignored and kept: the ledger directory,
 `test-results/`, e2e databases, `logs/`. Disclosed side effect from Task 1's baseline: one early run appended to
@@ -176,7 +182,7 @@ files were not changed. The learner's database, recordings and secrets were neve
   naming, startup order and failure handling are untouched. Pinned by
   `test_a_failed_migration_points_to_the_first_backup_and_the_recovery_steps` (whole message) and
   `test_the_stopped_step_says_which_backup_takes_you_back` (whole m3 text), both seen failing first.
-- The full browser suite is close to this machine's memory limit with two workers: two of three runs lost a test or two
+- (Historical, 2026-12-18.) The full browser suite is close to this machine's memory limit with two workers: two of three runs lost a test or two
   to load (the crawl twice). A clean run needed the third attempt.
 - R6 (plan): Home's own Continue on a timed-out mock still submits at once; only Domain Home's links ask first.
 - The deferred minors below, chiefly: a late session check can still navigate after another click (the runner's guard
@@ -303,7 +309,7 @@ typecheck 0; lint 0 errors, 64 warnings; Vitest 2269 passed; build OK; backend 1
 passed, 1 failed (`guides.spec.ts:16`, passes alone), 2 not run (performance, passes alone, Domain Home 1025 ms). The full
 run was not clean. Audit file: the session scratchpad's `audit/phase3-final-audit-222f0f7.md`.
 
-## I1/I2 fix pass (2026-12-18 to 19, on `222f0f7`; committed with this report)
+## I1/I2 fix pass (2026-12-18 to 19, on `222f0f7`; committed as `6614610` with this report)
 
 **What changed** (`frontend/src/services/domainHome/model.ts` only, plus tests):
 - **I1.** `buildSteps` adds the Domain's roadmap step only when `chooseRoadmap(domainRoadmaps, ref)` returns
@@ -380,3 +386,63 @@ Review of the copy follow-up (a separate Sonnet subagent, read-only, modified no
 **ready**, no Critical or Important. Minor, deferred: the internal kind `topic-demonstrated` could be renamed
 `topic-completed` to match its label; it is never shown on screen. The roadmap page already used "Every topic is completed
 or skipped.", so Domain Home now matches it.
+
+## Phase 3 close-out (2026-12-19)
+
+**Git.** `6614610` ("Fix Domain Home roadmap ownership and progress", parent `222f0f7`) holds exactly the seven intended
+files: `model.ts`, `model.test.ts`, `DomainHome.page.test.tsx`, `e2e/domain-home.spec.ts`, and this report, the plan
+and the spec. The tree was clean after it. Phase 4's work follows it on the same branch (see
+`docs/superpowers/plans/2026-12-19-domain-navigation-phase4.md`).
+
+**Validation history, kept apart.** Every result above is dated and belongs to the tree it names. The last full
+Playwright run of Phase 3's tree (after the first I1/I2 change) was **not clean** (183 passed, 1 failed, 2 not run). The
+final full-suite results for the branch are recorded below ("Final validation, Phase 4 candidate").
+
+**Every deferred finding, classified** (release blocker / important technical risk / accepted minor /
+documentation-only). "Still present" was checked against `6614610`. None is a release blocker; none is an important
+technical risk on the learner's data (the rehearsal found no NULL `start_time` row, no tie in a Domain's creation dates,
+and no order change).
+
+| Finding | Still present | Class | Why it stands, and when to remedy |
+|---|---|---|---|
+| CP1 M1 / audit M2: `set_order` checks membership outside the write | yes | accepted minor | Needs two concurrent writers; a single local learner rarely has them. Readers tolerate a stray position; the next Change order fixes it. Remedy if sync or a second device arrives. |
+| CP1 M2 / audit M16: a NULL `start_time` makes the unfinished read 500 | yes | accepted minor | No app path writes one; the learner's data has none (rehearsal). Domain Home marks that read failed, not silent. Remedy if an import can write such rows. |
+| CP1 M3: a COMPLETED timed paper's detail reports a live clock | yes | accepted minor | Every consumer checks status first. Remedy if a reader uses `time_up` alone. |
+| CP1 M4: an IntegrityError other than the correction race is a 500 | yes | accepted minor | Needs a preparation deleted mid-request. |
+| CP1 M5, M6; fix-pass ChangeOrderDialog focus assertion; I1/I2 review M3, M5 | yes | accepted minor (test quality) | The behaviour is right and covered elsewhere; strengthen when the code next changes. |
+| CP1 M7: sitting ids may be reused after a cascade | yes | accepted minor | Ids are compared only within one preparation. |
+| CP2 M1 / audit M4 / I1/I2 review M4: a failed Domain roadmaps read drops the Domain step silently | yes | accepted minor | Pick up here and the header still show the failure. Remedy: a "couldn't read" line on the path. |
+| CP2 M2: a loose roadmap gave the Domain a step | no | resolved | I1, `6614610`. |
+| CP2 M3, M4, M5, M6 | yes | accepted minor | Server order, a claimant change mid-read, one Lakehouse title, a test's time zone near midnight. |
+| Late session check navigates (audit M9) | yes | accepted minor | The runner's guard still protects the paper; the effect is a page change. |
+| `today` doesn't roll over at midnight (audit M8) | yes | accepted minor | A pass that expired at midnight reads current until the page is revisited or reloaded. Remedy: a midnight timer in `useExpiryTick`. |
+| Study checklist "Couldn't read" while loading; chapter-marks failure wording (audit M6) | yes | accepted minor | Wording in a failure or loading moment. |
+| Proven and Recent vanish when their reads fail (audit M5) | yes | accepted minor | A local read failure; remedy with a `provenUnknown` line. |
+| "Which preparation?" not in the learner's order (audit M12) | yes | accepted minor | Change order's sentence that claimed the sidebar follows the order was untrue; it is **fixed** in Phase 4 ("Your path and the switcher follow this order."). The list's own order is unchanged. |
+| TimeUpConfirm's kept count; reused "saved in time" wording (audit M11) | yes | accepted minor | Plan §7.3 wording. |
+| Audit N2 / M13: grace-window answers discarded on the guard's submit | yes | accepted by design | Plan R10, §7.3; the panel says so. |
+| Audit N3 / M14: the order backfill can change the displayed order once | yes (rule) | accepted by design; verified | The rehearsal on the learner's data: **no Domain's order changes** (all four keep the previous release's order). |
+| Audit N4 / M15: append-only bypass outside the app | yes | accepted minor | No app path. |
+| Audit M1: the sittings 422 says "cannot be in the future" while the API takes tomorrow (UTC) | yes | accepted minor | API clients only; the dialog blocks the date first. |
+| Audit M3: a half-answered scenario leaves Pick up here when its pack read fails | yes | accepted minor | Rare (a built-in pack read failing); remedy: mark the owner unknown. |
+| Audit M7: `useExpiryTick` focus and timer overflow | yes | accepted minor | Overflow needs a paper over about 35,800 minutes. |
+| Audit M10: focus and dialog loose ends after a save | yes | accepted minor | |
+| I1/I2 review M1: "demonstrated" wording | no | resolved | `6614610` ("Every topic is completed or skipped.", "Completed <title>"). |
+| I1/I2 review M2: "1 of 1 topics completed" | yes | accepted minor | Copy. |
+| Copy review: rename `topic-demonstrated` | yes | accepted minor | Internal identifier, never shown; the learner said keep it. |
+| Fix-pass doc minors: spec §9.6 "exactly the previous release's database"; the test docstring "the one recovery restores" | no | resolved (documentation) | §9.6 now separates the first backup from a retry's; the docstring matches the decided rule. The rehearsal confirms both (the retry's backup holds the failed start's column and table). |
+| Reviews of 3efedeb and 20d9904: §9.4 "the start goes on" wording; variable `oldest`; §10.3 wrap; §9.3 leaves stop-if-unsure to §9.6; UTC note; an interrupted start | yes | documentation-only | Wording; none misleads the recovery the rehearsal followed. |
+| R6: Home's own Continue on a timed-out mock submits at once | yes | accepted (plan follow-up) | Only Domain Home's links ask first, as approved. |
+| Reviews of `222f0f7` (startup recovery messages): hyphens in the message vs underscores in Details; m3 text omits "never another step's"; outer example names order where m3's Details rule it out; backticks dropped; m3 asks what the learner may not know; wiki and CLAUDE.md examples name only pins and order; m3 singular with several roadmaps | yes | documentation-only | Wording of messages and examples; the recovery rule they state was followed exactly in the Phase 4 rehearsal. |
+
+**Outstanding release blockers for Phase 3:** none.
+
+## Final validation, Phase 4 candidate (2026-12-19 to 20)
+
+On the tree committed after `6614610` with the Phase 4 work (rehearsal tooling, docs, the Change order wording fix):
+typecheck and ESLint 0 errors (64 warnings, pre-existing); Vitest 182 files, 2285 tests; build passed; backend
+1587 passed, 3 skipped; focused migration, isolation and integrity tests 294 passed. Full Playwright once, 3 workers:
+**184 passed, 2 failed, 2 not run.** The failures (accessibility part 3: `/domains` still loading at the run's start;
+the navigation crawl: `net::ERR_NETWORK_CHANGED`) each passed alone, and the performance project, skipped by the
+failure, passed alone (Domain Home 889 ms, budget 1750 ms). They are load and infrastructure, not application
+failures. The migration rehearsal is `docs/superpowers/reports/2026-12-19-domain-migration-rehearsal.md`.
