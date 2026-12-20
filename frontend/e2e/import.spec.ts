@@ -3,7 +3,7 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import { expect, test } from './fixtures';
-import { createCertification, createQuestion, pickPreparation, tag } from './helpers';
+import { createCertification, createQuestion, openIn, tag } from './helpers';
 import { dbRow, dbRows } from './db';
 
 /**
@@ -31,8 +31,8 @@ test('an import reports every row, then lands its questions in their preparation
     // row 4: unrecognised difficulty -- imported, but said
     + `"Odd difficulty ${t} — who owns the Product Backlog?",single_choice,expert,Scrum,Roles,${prep.certification},"The Product Owner.",Right,true,Wrong,false\n`;
 
-  await page.goto('/question-bank');
-  await pickPreparation(page, prep.name);
+  await page.goto('/');
+  await openIn(page, prep.name, '/question-bank');
   await page.getByRole('main').getByRole('button', { name: 'Import', exact: true }).click();
 
   await page.locator('input[type="file"]').setInputFiles({
@@ -89,8 +89,8 @@ test('a JSON bank reports its duplicate and its broken question before saving, C
   };
   const file = { name: `bank-${t}.json`, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(bank), 'utf-8') };
 
-  await page.goto('/question-bank');
-  await pickPreparation(page, prep.name);
+  await page.goto('/');
+  await openIn(page, prep.name, '/question-bank');
   await page.getByRole('main').getByRole('button', { name: 'Import', exact: true }).click();
   await page.locator('input[type="file"]').setInputFiles(file);
 
@@ -141,8 +141,8 @@ test('a Markdown question file is read into the preparation it names', async ({ 
     '',
   ].join('\n');
 
-  await page.goto('/question-bank');
-  await pickPreparation(page, prep.name);
+  await page.goto('/');
+  await openIn(page, prep.name, '/question-bank');
   await page.getByRole('main').getByRole('button', { name: 'Import', exact: true }).click();
   await page.locator('input[type="file"]').setInputFiles({
     name: `pack-${t}.md`, mimeType: 'text/markdown', buffer: Buffer.from(markdown, 'utf-8'),
@@ -177,8 +177,8 @@ test('a roadmap file is previewed, Cancel saves nothing, and an import lands in 
        FROM roadmaps r WHERE r.title = ?`, title,
   );
 
-  await page.goto('/roadmaps');
-  await pickPreparation(page, prep.name);
+  await page.goto('/');
+  await openIn(page, prep.name, '/roadmaps');
   await page.getByRole('button', { name: 'Import Roadmap' }).click();
   await page.getByTestId('roadmap-file-input').setInputFiles(file);
 
@@ -213,8 +213,8 @@ test('a roadmap file is previewed, Cancel saves nothing, and an import lands in 
 test('a JSON roadmap with nested phases imports, and a CSV with no topic column is refused before anything is saved', async ({ page, request }) => {
   const prep = await createCertification(request, 'Roadmap Formats');
   const t = tag();
-  await page.goto('/roadmaps');
-  await pickPreparation(page, prep.name);
+  await page.goto('/');
+  await openIn(page, prep.name, '/roadmaps');
 
   // Refused: says why, offers no import, saves nothing.
   const before = dbRow<{ n: number }>('SELECT COUNT(*) AS n FROM roadmaps')!.n;

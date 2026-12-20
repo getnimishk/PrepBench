@@ -3246,6 +3246,17 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position"
           }
         },
         "required": [
@@ -3892,6 +3903,17 @@
             ],
             "title": "Score Percentage"
           },
+          "seconds_remaining": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds Remaining"
+          },
           "session_kind": {
             "default": "drill",
             "enum": [
@@ -3934,6 +3956,11 @@
           "time_spent_seconds": {
             "title": "Time Spent Seconds",
             "type": "integer"
+          },
+          "time_up": {
+            "default": false,
+            "title": "Time Up",
+            "type": "boolean"
           },
           "title": {
             "title": "Title",
@@ -4186,6 +4213,173 @@
           "start_time"
         ],
         "title": "ExamSessionResponse",
+        "type": "object"
+      },
+      "ExamSittingCreate": {
+        "additionalProperties": false,
+        "description": "A sitting, or a correction of one (`supersedes_id`). The preparation comes\nfrom the path, never the body; unknown fields are refused.",
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "result": {
+            "enum": [
+              "passed",
+              "failed"
+            ],
+            "title": "Result",
+            "type": "string"
+          },
+          "sat_on": {
+            "format": "date",
+            "title": "Sat On",
+            "type": "string"
+          },
+          "supersedes_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supersedes Id"
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Until"
+          }
+        },
+        "required": [
+          "sat_on",
+          "result"
+        ],
+        "title": "ExamSittingCreate",
+        "type": "object"
+      },
+      "ExamSittingResponse": {
+        "description": "A stored sitting. `effective` is false once a correction supersedes it; the\ncorrected entry stays, with the correction's id and the date it was made.",
+        "properties": {
+          "corrected_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Corrected On"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "effective": {
+            "title": "Effective",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "result": {
+            "enum": [
+              "passed",
+              "failed"
+            ],
+            "title": "Result",
+            "type": "string"
+          },
+          "sat_on": {
+            "format": "date",
+            "title": "Sat On",
+            "type": "string"
+          },
+          "subject_id": {
+            "title": "Subject Id",
+            "type": "integer"
+          },
+          "superseded_by_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Superseded By Id"
+          },
+          "supersedes_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supersedes Id"
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Until"
+          }
+        },
+        "required": [
+          "id",
+          "subject_id",
+          "sat_on",
+          "result",
+          "valid_until",
+          "supersedes_id",
+          "note",
+          "created_at",
+          "effective",
+          "superseded_by_id",
+          "corrected_on"
+        ],
+        "title": "ExamSittingResponse",
         "type": "object"
       },
       "ExamStatus": {
@@ -6393,6 +6587,24 @@
         "title": "LearningDomainDeleteResult",
         "type": "object"
       },
+      "LearningDomainOrder": {
+        "additionalProperties": false,
+        "description": "The learner's order: every one of the Domain's preparations, once.",
+        "properties": {
+          "subject_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Subject Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "subject_ids"
+        ],
+        "title": "LearningDomainOrder",
+        "type": "object"
+      },
       "LearningDomainResponse": {
         "properties": {
           "content_packs": {
@@ -8187,6 +8399,17 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "subject_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject Id"
           },
           "text": {
             "title": "Text",
@@ -13161,6 +13384,10 @@
             "title": "Exam Sessions",
             "type": "integer"
           },
+          "exam_sittings": {
+            "title": "Exam Sittings",
+            "type": "integer"
+          },
           "interview_questions_unlinked": {
             "title": "Interview Questions Unlinked",
             "type": "integer"
@@ -13223,6 +13450,7 @@
           "plan_sheets",
           "chapter_reads",
           "pins",
+          "exam_sittings",
           "learning_attempts_unlinked",
           "interview_questions_unlinked",
           "subject_id",
@@ -13284,6 +13512,10 @@
             "title": "Exam Sessions",
             "type": "integer"
           },
+          "exam_sittings": {
+            "title": "Exam Sittings",
+            "type": "integer"
+          },
           "interview_questions_unlinked": {
             "title": "Interview Questions Unlinked",
             "type": "integer"
@@ -13334,6 +13566,7 @@
           "plan_sheets",
           "chapter_reads",
           "pins",
+          "exam_sittings",
           "learning_attempts_unlinked",
           "interview_questions_unlinked",
           "deleted_subject_id",
@@ -13604,6 +13837,17 @@
               }
             ],
             "title": "Learning Domain Id"
+          },
+          "learning_domain_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Learning Domain Position"
           },
           "name": {
             "title": "Name",
@@ -14962,6 +15206,120 @@
           "repaired"
         ],
         "title": "TopicTitleRepairResult",
+        "type": "object"
+      },
+      "UnfinishedSession": {
+        "description": "One unfinished session a preparation may own (Domain navigation Phase 3, D18).\n\n`ownership`: `recorded` when the row's own `subject_id` is this preparation;\n`certification` when it has none and exactly one preparation claims its\ncertification string (not \"General\"); otherwise `uncertain`, listed for every\nclaimant in `possible_subject_ids`. `resumable` is Home's 3-day rule;\n`seconds_remaining` and `time_up` are the server's clock at the read.",
+        "properties": {
+          "answered": {
+            "title": "Answered",
+            "type": "integer"
+          },
+          "ownership": {
+            "enum": [
+              "recorded",
+              "certification",
+              "uncertain"
+            ],
+            "title": "Ownership",
+            "type": "string"
+          },
+          "possible_subject_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Possible Subject Ids",
+            "type": "array"
+          },
+          "resumable": {
+            "title": "Resumable",
+            "type": "boolean"
+          },
+          "seconds_remaining": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds Remaining"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "integer"
+          },
+          "session_kind": {
+            "enum": [
+              "mock",
+              "drill"
+            ],
+            "title": "Session Kind",
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "in_progress",
+              "paused"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "subject_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject Id"
+          },
+          "time_allowed_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Allowed Seconds"
+          },
+          "time_up": {
+            "title": "Time Up",
+            "type": "boolean"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "session_id",
+          "ownership",
+          "possible_subject_ids",
+          "title",
+          "session_kind",
+          "status",
+          "answered",
+          "total",
+          "started_at",
+          "resumable",
+          "time_up"
+        ],
+        "title": "UnfinishedSession",
         "type": "object"
       },
       "VacuumOp": {
@@ -19363,6 +19721,59 @@
           }
         },
         "summary": "Preview Learning Domain Delete",
+        "tags": [
+          "Domains"
+        ]
+      }
+    },
+    "/api/v1/learning-domains/{learning_domain_id}/order": {
+      "put": {
+        "description": "The learner's order of the Domain's preparations: every member, once (plan §6).",
+        "operationId": "set_learning_domain_order_api_v1_learning_domains__learning_domain_id__order_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "learning_domain_id",
+            "required": true,
+            "schema": {
+              "title": "Learning Domain Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LearningDomainOrder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LearningDomainResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Learning Domain Order",
         "tags": [
           "Domains"
         ]
@@ -26286,6 +26697,151 @@
         "summary": "List Mocks",
         "tags": [
           "Subjects"
+        ]
+      }
+    },
+    "/api/v1/subjects/{subject_id}/sessions/unfinished": {
+      "get": {
+        "description": "Every unfinished session this preparation may own, newest first, with no\ntime bound, and whose it is (Domain navigation Phase 3, D18). Read-only.",
+        "operationId": "list_unfinished_sessions_api_v1_subjects__subject_id__sessions_unfinished_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "subject_id",
+            "required": true,
+            "schema": {
+              "title": "Subject Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/UnfinishedSession"
+                  },
+                  "title": "Response List Unfinished Sessions Api V1 Subjects  Subject Id  Sessions Unfinished Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Unfinished Sessions",
+        "tags": [
+          "Subjects"
+        ]
+      }
+    },
+    "/api/v1/subjects/{subject_id}/sittings": {
+      "get": {
+        "description": "This preparation's sittings, newest first; a skill has none.",
+        "operationId": "list_sittings_api_v1_subjects__subject_id__sittings_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "subject_id",
+            "required": true,
+            "schema": {
+              "title": "Subject Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ExamSittingResponse"
+                  },
+                  "title": "Response List Sittings Api V1 Subjects  Subject Id  Sittings Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Sittings",
+        "tags": [
+          "Exam sittings"
+        ]
+      },
+      "post": {
+        "description": "Record a sitting, or a correction of one (`supersedes_id`).",
+        "operationId": "record_sitting_api_v1_subjects__subject_id__sittings_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "subject_id",
+            "required": true,
+            "schema": {
+              "title": "Subject Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExamSittingCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExamSittingResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Record Sitting",
+        "tags": [
+          "Exam sittings"
         ]
       }
     },

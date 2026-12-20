@@ -17,6 +17,7 @@ import { EmptyState, ErrorState, LoadingState } from '../components/common/State
 import {
   Actions, CheckRow, Detail, Grid, Note, PageHead, Panel, PanelHead, Pill, Row, Section, Sub,
 } from '../components/ui/primitives';
+import { usePrepLink } from '../context/usePrepLink';
 
 const STATUS: Record<ScenarioStatus, { label: string; tone: 'neutral' | 'accent' | 'success' | 'warning' }> = {
   planned: { label: 'Planned', tone: 'neutral' },
@@ -28,6 +29,7 @@ const STATUS: Record<ScenarioStatus, { label: string; tone: 'neutral' | 'accent'
 const ScenarioRow: React.FC<{
   pack: ContentPackDetail; scenario: Scenario; attempts: WireLearningAttempt[]; heading: 'h3' | 'h4';
 }> = ({ pack, scenario, attempts, heading }) => {
+  const prepLink = usePrepLink();
   const progress = scenarioProgress(attempts, pack.pack_id, pack.version, scenario);
   const s = STATUS[scenarioStatus(Boolean(scenario.content), progress)];
   const roles = rolesPractised(progress);
@@ -41,7 +43,7 @@ const ScenarioRow: React.FC<{
         <>
           {scenario.outcome}{' '}
           {chapter && (
-            <RouterLink to={`/learn/guides/${pack.pack_id}/${chapter.id}`}>
+            <RouterLink to={prepLink(`/learn/guides/${pack.pack_id}/${chapter.id}`)}>
               Guide chapter {index + 1}: {chapter.title}
             </RouterLink>
           )}
@@ -58,7 +60,7 @@ const ScenarioRow: React.FC<{
             size="small"
             variant="contained"
             component={RouterLink}
-            to={`/scenarios/${pack.pack_id}/${scenario.id}`}
+            to={prepLink(`/scenarios/${pack.pack_id}/${scenario.id}`)}
             aria-label={`Open scenario ${scenario.number}: ${scenario.title}`}
           >
             Open
@@ -76,6 +78,7 @@ const ScenarioRow: React.FC<{
  * pinned (D2, D4).
  */
 export const ScenarioSandboxPage: React.FC = () => {
+  const prepLink = usePrepLink();
   // A Track or a Domain whose guides have scenarios; the work is that context's own (spec §6.9).
   const { active: selected, scope, loading: loadingPreparation } = usePreparation();
   const links = selected?.content_packs ?? [];
@@ -119,7 +122,7 @@ export const ScenarioSandboxPage: React.FC = () => {
       title="Scenarios"
       sub="Fictional incidents and decisions from data projects, each practising one chapter of a guide in the Study Library, worked through in your role."
       actions={packs?.length === 1 && (
-        <Button variant="outlined" component={RouterLink} to={`/learn/guides/${packs[0].pack_id}`}>Read the guide</Button>
+        <Button variant="outlined" component={RouterLink} to={prepLink(`/learn/guides/${packs[0].pack_id}`)}>Read the guide</Button>
       )}
     />
   );
@@ -164,12 +167,12 @@ export const ScenarioSandboxPage: React.FC = () => {
             action={(
               <Actions sx={{ justifyContent: 'center' }}>
                 {selected?.kind === 'skill' && (
-                  <Button variant="contained" component={RouterLink} to={`/preparations/${selected.ref.id}/edit`}>Attach a guide</Button>
+                  <Button variant="contained" component={RouterLink} to={prepLink(`/preparations/${selected.ref.id}/edit`)}>Attach a guide</Button>
                 )}
                 {selected?.kind === 'domain' && (
-                  <Button variant="contained" component={RouterLink} to="/domains">Pin a guide</Button>
+                  <Button variant="contained" component={RouterLink} to={prepLink('/domains')}>Pin a guide</Button>
                 )}
-                <Button variant="outlined" component={RouterLink} to="/preparations/new">New Skill preparation</Button>
+                <Button variant="outlined" component={RouterLink} to={prepLink('/preparations/new')}>New Skill preparation</Button>
               </Actions>
             )}
           />
@@ -220,7 +223,7 @@ export const ScenarioSandboxPage: React.FC = () => {
       ))}
 
       <Section>
-        <Actions><Button variant="outlined" component={RouterLink} to="/lab">All sandboxes</Button></Actions>
+        <Actions><Button variant="outlined" component={RouterLink} to={prepLink('/lab')}>All sandboxes</Button></Actions>
       </Section>
     </Box>
   );

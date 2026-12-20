@@ -125,9 +125,11 @@ enrolment). Deleting reads `delete-preview`: with history of its own (enrolment,
 change-log row) it becomes a read-only tombstone under "Deleted Domains", otherwise it is removed; its preparations
 become standalone with their history either way.
 
-**Phase D part 2 (2026-12-10): a Domain is a context of its own** (spec §12.5). The header picker lists Domains (each
-with its preparations beneath it); the choice is stored as `prepbench.selectedContext` (`t:<id>` / `d:<id>`).
-- `usePreparation()`: `selected` / `selectedId` stay the **Track** (null when a Domain is chosen). A screen that works in
+**Phase D part 2 (2026-12-10): a Domain is a context of its own** (spec §12.5). The header picker lists Domains and
+the standalone preparations (since Domain navigation phase 1, below, never a preparation inside a Domain); the choice
+is stored as `prepbench.selectedContext` (`t:<id>` / `d:<id>`).
+- `usePreparation()`: `selected` / `selectedId` are the **active preparation** -- the header's standalone one, or the
+  one the address opens inside the header's Domain (`?prep=<id>`) -- and null when none is open. A screen that works in
   either context reads `active` (name, kind, guides) and `scope` (a Track's id, `{kind: 'domain', id}`, or null) and
   sends it through `services/scope.ts` (`scopeParams`: `subject_id` or `learning_domain_id`, never both). Never read
   `selected` for "the context" on such a screen.
@@ -138,13 +140,14 @@ with its preparations beneath it); the choice is stored as `prepbench.selectedCo
 - A roadmap is a Domain's own by `status_here` (`associated_subject_ids` lists Tracks only): `roadmapOwner`,
   `chooseRoadmap`. A Track counts one its Domain gives it (`inherited`) as its own. `POST /roadmaps` and the import
   take `learning_domain_id`.
-- Domain Home (`components/home/DomainHome.tsx`): its roadmaps, guides, practice, and each preparation as itself. No
+- Domain Home (`components/home/DomainHome.tsx`; laid out again in Domain navigation phase 3, below): its roadmaps, guides, practice, and each preparation as itself. No
   percentage and no readiness across preparations, ever. Domain capabilities (`getDomainCapabilities`) never include a
   certification. `/say-it` lists the Domain's saved answers; Insights and Agile Metrics are disabled in a Domain.
   Joining a Domain moves nothing (decisions 2, 6, 12; the learner confirmed this on 2026-12-10). Instead a certification's card
   on Domain Home shows its question and mock counts and its own practice: Question bank, Mock exam (only with questions
-  loaded and an exam profile) and Agile Metrics, each by the sidebar's `isNavKeySupported` rule for that certification. Each button makes the
-  certification the context first (the learner's click), then opens the screen; none of it becomes the Domain's.
+  loaded and an exam profile) and Agile Metrics, each by the sidebar's `isNavKeySupported` rule for that certification. Each button opens
+  the screen for that certification inside the Domain (`?prep=<id>`; the header stays the Domain, since Domain navigation
+  phase 1); none of it becomes the Domain's.
 - Workspace and Evidence show a Domain only its own rows, with a read-only Deleted Domains group.
 - Tests mocking `usePreparation` wrap the mock in `withActive()` (`src/test/activeContext.ts`), which derives `active`,
   `scope` and capabilities from `selected`.
@@ -155,11 +158,117 @@ with its preparations beneath it); the choice is stored as `prepbench.selectedCo
   Evidence, roadmaps, guides, section and chapter reads and pins. Roadmap titles and shared sections carry a
   definition marker (a Domain's roadmap is meant to be available to its Tracks); work never crosses.
 - `scripts/upgrade_check.py` also calls the Domains list and every preparation's roadmaps, Workspace and Evidence on the
-  upgraded copy. Rehearse on a **file copy** of the `.db` and `-wal`, never the learner's file.
+  upgraded copy. Rehearse on a **file copy** of the `.db` and `-wal`, never the learner's file. Since Domain navigation
+  phase 4 it also prints each Domain's order before and after the upgrade (numbered, no names), checks that every
+  record's owner is unchanged, and moves and deletes Domains on the copy. `scripts/rehearsal/` makes the file copy
+  (`snapshot.py`), the baseline (`baseline.py`) and the recovery rehearsal (`recovery.py`, real starts through
+  `start_once.py`); none writes to, or opens with SQLite, a path inside a git checkout (the snapshot reads the
+  learner's files as bytes only).
 - The backup taken before the data steps is `backups/pre-<first pending step>-<time>.db`: an install upgrading from before
-  Domains gets `pre-domains-pins-v1-...`. Recovery restores the **oldest** `pre-domains-*.db` and starts the previous
-  release (`docs/wiki/Domains.md`, `docs/releases/domains.md`).
+  Domains gets `pre-domains-pins-v1-...`, one upgrading to Domain navigation phase 3 gets `pre-domains-order-v1-...`.
+  Recovery restores the **first** backup **the upgrade being undone took** (named by its first step) in the current
+  attempt, never a later retry's (a failed step is logged and the start goes on, so a retry's backup can hold that
+  start's changes) and never another step's (an older one undoes every upgrade since); with the first one unclear,
+  stop rather than guess. Then it starts the previous release (`docs/wiki/Domains.md`, `docs/releases/domains.md`;
+  the learner's decision, 2026-12-18).
 - The legacy columns and `subject_content_packs` stay, unread, until a later clean-up release (spec §4.1, principle 5).
+
+**Domain navigation (phases 0-4, 2026-12-11 to 19).** Spec: `docs/superpowers/specs/2026-12-11-domain-navigation-and-home-design.md`.
+Phase 1 was signed off on 2026-12-16. Phase 2 (2026-12-16; plan `docs/superpowers/plans/2026-12-16-domain-navigation-phase2.md`,
+decisions D1-D8) adds the `owned` pages, one link rule for every page, Search's owner and the focus bar.
+The header is where the learner works (a Domain or a standalone preparation); the address is the page, and inside a
+Domain it names the open preparation as `?prep=<id>`. One resolver (`context/resolvePreparation.ts`) decides both
+together, so a refresh, Back, a copied link or a new tab opens the same page for the same preparation.
+- A header pick opens the picked context's Home and drops `?prep`. Back returns to the old address, where a page for a
+  preparation elsewhere asks before reopening it ("This page is for A, in D"); Back never changes the header.
+- Every route is classified in `services/routeContext.ts` (`preparation | unowned | domain | owned | global`, and whether
+  the preparation switcher may keep it); its test fails on any `App.tsx` route left out, and on a page that reads the
+  active preparation while classified as needing none. Classify every new route there.
+- An `owned` page shows one preparation's record (the overview `/subjects/:id`, a mock review `/exam-review/:id`; phase 2).
+  An address naming another preparation asks, as anywhere; then `components/common/RecordOwnerCheck.tsx` compares the
+  record's owner with the active preparation and shows the record only to its owner. Otherwise it names the owner, with
+  "Open it there" (`openPreparation`). A mock review mounts nothing (and marks nothing reviewed) until the check passes.
+  The Question Bank uses the same check, `inline`, for a linked question (`?question=<id>`) of another preparation.
+- One gate (`components/common/PrepGate.tsx`, in both layouts) decides what a page shows while the address is checked,
+  for an unknown or elsewhere preparation, and for a page that needs a preparation with none open ("Which
+  preparation?" in a Domain, the focus-area list otherwise). Pages don't render their own pickers for this. A `global`
+  page is shown even when the address's preparation is unknown or elsewhere, so archiving it there never swaps the page out.
+- "All contexts at a glance" is a choice, stored as `none`: an address naming a preparation then asks. Only a profile
+  where nothing was ever chosen, or whose choice no longer exists, takes its header from an address.
+- One rule writes a link that names a preparation: `hrefForPreparation(header, to, id)` (`services/prepLinks.ts`). The
+  standalone header's own preparation keeps a plain address; any other carries `?prep=<id>`. `openPreparation`,
+  `usePrepLink()(to, id)` and the provider's `?subject=` rewrite all use it. Links from a preparation's pages go through
+  `usePrepLink()` (adds `?prep` inside a Domain, nothing for a standalone preparation). A link about another named
+  preparation passes its id: a notification's `subject_id`, a Search question result's `subject_id`, the overview's own
+  id, a daily goal's. `null` is for a Domain's own. **Every internal link uses it**, for every route need (the
+  learner's rule, 2026-12-12, extended to every page in phase 2). The exceptions are "Home" (`/`) and the test's
+  `EXEMPT` files: the Domain's own pages, where no preparation is open, and a role page, which is about none. Without `?prep`, a `domain` or `global`
+  page opens as the Domain's and the next page's work is recorded under it, and a `preparation` page asks "Which
+  preparation?". `services/prepDestinations.test.ts` checks this from the route table. It reads a link's whole target
+  over lines, every ternary arm, a `const` it names in the same file and the overview's `open(…)`; its `PLAIN` list holds
+  the plain-on-purpose ones (just created or deleted the open preparation). It can't see targets built in `.ts` helpers
+  or held in data: `e2e/domain-prep-links.spec.ts`, `domain-prep-flows.spec.ts` and `preparation-home-walk.spec.ts`
+  follow the rendered links and check through the API whose record the work becomes.
+- No internal link writes `?subject=` (`services/noSubjectLinks.test.ts`). The provider still reads it from an old
+  bookmark and rewrites it to `?prep=` (decision D4, until a later release).
+- Search's question results carry `subject_id`: ownership only, so the link can name the preparation. Which questions
+  are found is unchanged (phase 2, D8; `test_a_question_result_names_its_own_preparation`).
+  `openPreparation(id, path)` is the one way to open a preparation; `selectContext` is called only by the header picker
+  and the focus-area list (`selectContextCallers.test.ts`).
+- A focus page (`FocusLayout`, not `bare`: the exam runner, the system design answer, a recording) shows `<PrepBar plain />`:
+  Domain, preparation and page as text, with nothing to click.
+- The picker and the focus-area list pass `domainsRead ? domains : null` to `headerEntries`, as the resolver does, so
+  with the Domains unread a preparation inside one is never offered alone.
+- The sidebar follows the active preparation; in a Domain with none open, a page one preparation has opens it, several
+  ask, none disables it. While the address is checked it names no preparation.
+- E2E: `pickContext(page, name)` picks and asserts the landing on Home; `openIn(page, name, path)` picks, then opens
+  `path` (with `?prep=` written in for a preparation inside a Domain). Never a helper that restores the previous page. Both
+  return once the page has its data (`waitForApiIdle`, which every test's `page` can use): a click aimed at a page that is
+  still loading can land on nothing when the content moves.
+
+**Domain navigation phase 3 (2026-12-17 to 18): Domain Home, the order of a Domain's preparations, exam sittings.** Plan
+`docs/superpowers/plans/2026-12-17-domain-navigation-phase3.md` (revision 6), branch `feat/domain-nav-phase3`.
+- **Order.** `subjects.learning_domain_position` (1..n, null exactly without a Domain) is the learner's order; joining
+  puts a preparation last, leaving clears it, and `PUT /learning-domains/{id}/order` takes every member once (archived
+  included) or is a 422. Readers sort by position (ties, and any member without one, by `created_at`, then id). The data
+  step `domains_order_v1` numbers existing members by `created_at`, then id, after `domains_plans_v1`.
+- **Exam sittings** (`exam_sittings`, `/subjects/{id}/sittings`, list and record only): a certification's real exam,
+  passed or not, with `valid_until` only on a pass. Append-only in the database: never updated, never deleted while
+  its preparation exists (the only delete is the preparation's own `ON DELETE CASCADE`), a mistake is fixed by a
+  correction naming the entry (`supersedes_id`, once per entry, same preparation; a second is a 409). `sat_on` may not
+  be after tomorrow UTC (the dialog's `max` is the learner's own today). Sittings never feed readiness or evidence.
+  `Subject` has no relationship to them on purpose. A reset empties them through `CASCADED_ON_RESET`
+  (`settings_repository.py`): a table its own delete trigger guards is emptied by its parent's cascade, never by a row
+  delete; add any such table there.
+- **Unfinished sessions:** `GET /subjects/{id}/sessions/unfinished` lists every unfinished paper a preparation may own,
+  with no age limit, so Pick up here drops none. Home's `resumable` keeps the shared `RESUMABLE_WITHIN_DAYS = 3` rule
+  and its newest-only choice; the read marks the rows inside that window (`resumable`). Ownership: `recorded` (the row's own
+  `subject_id`), `certification` (no `subject_id`, and exactly one preparation, archived included, claims its string,
+  which isn't `General`), else `uncertain`, listed for each claimant. `session_belongs_to` (readiness, review, Home) is
+  unchanged. `session_clock` in `exam_engine.py` is the one server clock: `time_up` on the exam detail, the read and
+  Home all come from it; the save grace is unchanged.
+- **The runner's time-up guard:** only a link from Domain Home carries `?timeUp=ask`. With it, a timed paper that is out
+  of time when it loads, or whose refused save the server confirms is out of time, shows `TimeUpConfirm` (no question,
+  no countdown, nothing kept on this device sent) and finishes only by **Submit saved answers**. Every other way into
+  the runner is unchanged, including Home's own Continue on a timed-out mock (R6, a follow-up candidate). The runner
+  needs no preparation (`/exam/:id` is `global`): a paper naming none opens as no one's, the header unchanged.
+- **Domain Home** (`components/home/domain/`): `buildDomainHome(input, today, now)` in `services/domainHome/model.ts`
+  is pure; `hooks/useDomainHomeData.ts` composes the reads that already exist, each part `undefined` while loading
+  and `'failed'` on failure, so one failure marks only its own part unknown; an archived member is named, never read.
+  Sections: Your path (one step per member in order; a certification's ladder, first rule wins; **You are here** on
+  the first certification without a current pass), Pick up here (everything else unfinished: every key is a step's
+  action or here, never both, never dropped), Study (guides in effect; a skill's own pin links its lab as that skill),
+  Proven (from `GET /evidence`, never re-derived) and Recent (collapsed). Still no percentage or readiness across
+  preparations. The clock is live (`useExpiryTick`): a timed paper turns timed out at its deadline with no reload, and a
+  click on a timed session's link reads the paper again first (`SessionAction`). Each section region carries
+  `aria-busy` until its reads settle ("settled", §4); `e2e/performance.spec.ts` holds that to 1750 ms.
+- **Phase 4 (2026-12-19), the release check:** rehearsed on a file copy of the learner's database
+  (`docs/superpowers/reports/2026-12-19-domain-migration-rehearsal.md`): no Domain's order changes, no record's owner
+  changes, and the documented recovery restores the pre-upgrade database (an identical SQL dump).
+- Tests: `test_exam_sittings_db.py`, `test_exam_sittings_api.py`, `test_domain_order.py`, `test_unfinished_sessions.py`,
+  `test_exam_detail_clock.py`; `services/domainHome/*.test.ts`, `components/home/domain/*.test.tsx`,
+  `ExamRunnerPage.test.tsx` (the guard); `e2e/domain-home.spec.ts` checks every record a click makes under its owner
+  through the API. The mock kit for Domain Home's reads is `src/test/domainHomeApi.ts`.
 
 **The learning journey (roadmap → topic → guide → practice → demonstration), 2026-10-28.** One rule names
 the next topic everywhere -- Home (skill tracks), the roadmap panel and phase rows, a finished topic's
@@ -367,21 +476,21 @@ retry default is never stated, because the notes record a conflict (§19). Scope
   - **Single Source of Truth**: Reused the production certification engine (`/exams`, `ExamRunner`, `ExamReview`, `ExamSetupPage`, `getMockHistory`, `getReviewCounts`), interview engine (`getSystemDesignPrompts`, `getDesignReviews`, `getInterviewQuestions`, `getRecordings`), and readiness engine. Did NOT create second certification, interview, or readiness calculators.
   - **Capability-Aware Certification Hub (`/certification`)**: Answers the 5 core certification questions: (1) Target credential profile, (2) Authoritative production readiness verdict (`READY`, `NOT READY`, `NOT MEASURED YET`, `DATA NOT AVAILABLE`) read from `readiness.state` exactly as Home reads it -- the hub must never compute its own verdict (it used to, from streak + recency alone, ignoring domain floors), (3) Qualifying evidence (streak, recency, domain breakdown, all driven by `readiness.rules`), (4) Practice recommendations (targeted drills, spaced repetition queue, question bank), (5) Direct mock start with active sittings or honest disabled lock (`0 Questions Loaded` for Kafka). Non-certification tracks (ADF, Databricks, System Design) render `CapabilityUnavailablePage` without silent switching.
   - **Capability-Aware Interview Hub (`/interview`)**: Answers the 5 core interview questions: (1) Rehearsal formats (System Design Prompts, Design Reviews, Verbal Rounds, AI Rubric), (2) Technical competency evaluated (Distributed Architecture vs Pipeline Reliability), (3) Live production modes, (4) Historical recording & studio attempt ledger, (5) Next unattempted challenge recommendation. Non-interview tracks (PSM I) render `CapabilityUnavailablePage` without silent switching.
-  - **No Silent Fallbacks**: Direct navigation to `/certification` or `/interview` without subject context renders transparent track pickers rather than defaulting to PSM I or System Design. Direct navigation on unsupported subjects renders `CapabilityUnavailablePage` explaining the credential/skill distinction and offering one-click transitions to capable tracks.
+  - **No Silent Fallbacks**: Direct navigation to `/certification` or `/interview` without subject context shows the navigation gate's focus-area list (Domain navigation phase 1; the hubs' own track pickers are gone) rather than defaulting to PSM I or System Design. Direct navigation on unsupported subjects renders `CapabilityUnavailablePage` explaining the credential/skill distinction and offering one-click transitions to capable tracks.
   - **Question-Count Invariants**: `ExamSetupPage` and `HubPages` (`PracticeHubPage`) block mock exam assembly and drill launching when `question_count === 0` (e.g. Kafka CCDAK) with explicit warnings, preventing runtime failures while preserving question bank inspection.
 - **Subject Isolation Hardening (Phase 4 hardening — do not reopen)**:
   - Subject scope is enforced exclusively via `Question.subject_id` (FK, indexed). Certification-string token matching was removed; it was the mechanism by which PSM I questions could leak into a Kafka session.
   - `ExamEngine._select()` resolves a subject from `req.subject_id` (direct FK lookup) or, for legacy `certification`-string-only callers, via `SubjectRepository.get_by_certification(cert.strip())` — never via token/ILIKE domain matching. The "no questions" refusal checks `QuestionRepository.count_for_subject(subject.id)` **before** the global `count() == 0` check, so Kafka (0 questions) returns a correct refusal even when PSM I questions exist globally.
   - `ReviewService.pick_check_question()` → inner `candidates()` filters by `Question.subject_id == missed.subject_id` (or `Question.certification == missed.certification` as a legacy fallback). A check question can never cross subject boundaries.
-  - `QuestionBankPage` honours the `?subject=` URL query parameter (`effectiveSubjectId`) for direct links from `CertificationHubPage` (e.g. `/question-bank?subject=4`), computed immediately from the URL so the API call is scoped correctly before the preparations list has loaded. `ExamSetupPage` is the **opposite**: header context (`selectedId`) strictly wins over any `?subject=` URL param (tested and pinned by `'follows the preparation picked in the header, not the address'`).
-  - Regression suites: `backend/tests/test_subject_isolation_hardening.py` (8 tests — Kafka refuses with 0 questions, no PSM→Kafka token overlap, Kafka mock/drill refused with 400, review queue subject boundary, PSM I positive control, certification-string-only refusal for Kafka, Kafka spaced-review deck/count/drill empty while PSM I cards are due) and `backend/tests/test_preparation_isolation.py` (17 tests). Both must pass green at all times. Frontend: `CertificationHubPage.test.tsx` subject-switch isolation test and `QuestionBankPage.test.tsx` `?subject=` URL param test also pin these invariants.
+  - `?subject=` is a compatibility input, read once by the provider on every page and rewritten in place to `?prep=` (or dropped, for the standalone header's own preparation), once the preparations are read; on `/certification` and `/interview` a slug wins over an id. Pages (Question Bank, Exam setup, the hubs) read only the resolved active preparation, never the address (Domain navigation phase 1, replacing the earlier `effectiveSubjectId` and exam-setup precedence rules).
+  - Regression suites: `backend/tests/test_subject_isolation_hardening.py` (8 tests — Kafka refuses with 0 questions, no PSM→Kafka token overlap, Kafka mock/drill refused with 400, review queue subject boundary, PSM I positive control, certification-string-only refusal for Kafka, Kafka spaced-review deck/count/drill empty while PSM I cards are due) and `backend/tests/test_preparation_isolation.py` (17 tests). Both must pass green at all times. Frontend: `CertificationHubPage.test.tsx` subject-switch isolation test and `QuestionBankPage.test.tsx`'s 'takes its preparation from the resolver, not the address' test also pin these invariants.
 - **Phase 4 stabilization (2026-10-07 -- do not reopen)**:
   - **No silent PSM I default.** `PreparationProvider` resolves a missing, invalid or deleted
     stored choice to `null` (and clears the stale id); it never selects `list[0]`. ExamSetup,
     Practice, Insights and the Preparations "current" card no longer infer a subject either: with
-    nothing chosen they say so. An explicit `?subject=` on ExamSetup still counts as a choice.
-    E2E specs must `pickPreparation()` before anything preparation-scoped -- nothing is chosen for
-    them.
+    nothing chosen they say so. An explicit `?subject=` / `?prep=` in the address is resolved
+    like any other (see Domain navigation). E2E specs must `pickContext()` or `openIn()` before
+    anything preparation-scoped -- nothing is chosen for them.
   - **No fabricated figures.** The Interview hub holds each source as read-or-null and shows
     "… unavailable" on failure (it used to show "10 Tradeoff Reviews" whenever that list failed).
     No `?? 85` / `?? 80` / `?? 60` / `?? 75` stand-ins for a missing exam profile anywhere: say
@@ -478,8 +587,9 @@ retry default is never stated, because the notes record a conflict (§19). Scope
 
 **Browser tests run in parallel, one app per worker** (`PREPBENCH_E2E_WORKERS`, default
 2 -- 4 saturated this machine and kept surfacing new timing races): `e2e/fixtures.ts` gives worker *n* its own backend on 8100+*n* (its own
-`e2e_exam_simulator_w<workerIndex>.db`, recordings and secrets, copied from a template
-`e2e/global-setup.ts` builds once a run) and its own frontend on 5273+*n*; the template
+`e2e_exam_simulator_w<workerIndex>-<n>.db`, recordings and secrets, copied from a template
+`e2e/global-setup.ts` builds once a run, **and started again on a new copy for every spec file**, or every test with
+`test.use({ freshDatabase: 'test' })`: one database for the whole run grew past a hundred preparations and slowed every page) and its own frontend on 5273+*n*; the template
 backend briefly takes 8100+workers. Every spec imports `test`/`expect` from
 `./fixtures`, never `@playwright/test`, and `db.ts` reads the calling worker's database.
 The `chromium` project (every spec but the navigation crawl) runs against the production

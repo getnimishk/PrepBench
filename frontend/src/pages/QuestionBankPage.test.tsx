@@ -10,6 +10,21 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { QuestionBankPage } from './QuestionBankPage';
 import { QUESTIONS_IMPORTED } from '../context/importLauncherContext';
 import { Question } from '../types/question';
+import { withActive } from '../test/activeContext';
+
+// Off by default: the page then reads the provider's empty default, as before. A test that
+// needs a resolved preparation, or a resolver state, sets it.
+let mockPrep: Record<string, unknown> | null = null;
+vi.mock('../context/PreparationContext', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../context/PreparationContext')>();
+  return {
+    ...actual,
+    usePreparation: () => {
+      const real = actual.usePreparation();
+      return mockPrep ?? real;
+    },
+  };
+});
 
 const mockGetQuestions = vi.fn();
 const mockDeleteQuestion = vi.fn();
@@ -156,6 +171,8 @@ const Where: React.FC = () => {
   return <div data-testid="where">{location.pathname}{location.search}</div>;
 };
 
+const PSM = { id: 1, name: 'Professional Scrum Master I', slug: 'psm-i', kind: 'certification', question_count: 709 };
+
 function renderPage(entry: string | { pathname: string; state: unknown } = '/question-bank') {
   return render(
     <MemoryRouter initialEntries={[entry]}>
@@ -167,6 +184,7 @@ function renderPage(entry: string | { pathname: string; state: unknown } = '/que
 }
 
 beforeEach(() => {
+  mockPrep = null;
   vi.clearAllMocks();
   mockGetQuestionBankSummary.mockResolvedValue({
     subject_id: null, questions: 1, attempted: 0, never_attempted: 1, answers: 0, correct_answers: 0,
@@ -432,6 +450,22 @@ describe('QuestionBankPage', () => {
     expect(screen.queryByText('Detail Panel: Who owns the Sprint Backlog?')).not.toBeInTheDocument();
   });
 
+  // Phase 2, Task 6: a stale or foreign link never opens another preparation's question under this one.
+  it("doesn't open another preparation's question, and names whose it is", async () => {
+    const B = { id: 8, name: 'Professional', is_archived: false };
+    mockPrep = { provided: true, selectedId: 7, selected: { id: 7, name: 'Associate' }, context: { kind: 'domain', id: 2 },
+      preparations: [{ id: 7, name: 'Associate' }, B], openPreparation: vi.fn(), loading: false, capabilities: {} } as never;
+    try {
+      mockGetQuestions.mockResolvedValue({ items: [], total: 0 });
+      mockGetQuestion.mockResolvedValue({ ...makeQuestion(42, 'Whose question is this?'), subject_id: 8 });
+      renderPage('/question-bank?question=42&prep=7');
+      expect(await screen.findByText('This question belongs to Professional.')).toBeInTheDocument();
+      expect(screen.queryByText('Detail Panel: Whose question is this?')).not.toBeInTheDocument();
+    } finally {
+      mockPrep = null;
+    }
+  });
+
   it("opens with global search's keyword already applied, so its count and the bank's agree", async () => {
     mockGetQuestions.mockResolvedValue({ items: [makeQuestion(1, 'Who owns the Sprint Goal?')], total: 1 });
     renderPage('/question-bank?keyword=Sprint%20Goal');
@@ -468,13 +502,28 @@ describe('QuestionBankPage', () => {
     expect(await screen.findByText('Question 42 not found')).toBeInTheDocument();
   });
 
-  it('respects URL ?subject= query parameter over context selectedPreparation', async () => {
+  // Navigation design §5.5: the provider turns `?subject=` into `?prep=` and resolves it;
+  // the page reads only what the provider resolved.
+  it('takes its preparation from the resolver, not the address', async () => {
+    mockPrep = withActive({ preparations: [PSM], selected: PSM, selectedId: 1 });
     mockGetQuestions.mockResolvedValue({ items: [], total: 0 });
     renderPage('/question-bank?subject=4');
 
     await waitFor(() => expect(mockGetQuestions).toHaveBeenCalledWith(
-      expect.objectContaining({ subject_id: 4 })
+      expect.objectContaining({ subject_id: 1 })
     ));
-    expect(mockGetQuestionBankSummary).toHaveBeenCalledWith(4);
+    expect(mockGetQuestions).not.toHaveBeenCalledWith(expect.objectContaining({ subject_id: 4 }));
+    expect(mockGetQuestionBankSummary).toHaveBeenCalledWith(1);
+  });
+
+  // The loading, elsewhere, unknown and "Which preparation?" cases are PrepGate's now
+  // (PrepGate.test.tsx): it decides before this page mounts.
+  it('scopes to the resolved preparation id even when its record is not in the list', async () => {
+    mockPrep = { ...withActive({ preparations: [], selected: null, selectedId: 7 }), provided: true, loading: false, prepState: 'ok' };
+    mockGetQuestions.mockResolvedValue({ items: [], total: 0 });
+    renderPage('/question-bank?prep=7');
+
+    await waitFor(() => expect(mockGetQuestions).toHaveBeenCalledWith(expect.objectContaining({ subject_id: 7 })));
+    expect(mockGetQuestions).not.toHaveBeenCalledWith(expect.objectContaining({ subject_id: undefined }));
   });
 });

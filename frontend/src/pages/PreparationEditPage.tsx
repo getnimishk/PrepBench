@@ -20,6 +20,7 @@ import type { Subject, SubjectDeletePreview, SubjectUpdate } from '../types/subj
 import type { ContentPackSummary } from '../types/contentPack';
 import { LoadingState } from '../components/common/States';
 import { Eyebrow, Grid, Note, PageHead, Panel, Row, Section } from '../components/ui/primitives';
+import { usePrepLink } from '../context/usePrepLink';
 
 /**
  * Preparation settings, and the danger zone.
@@ -39,9 +40,10 @@ import { Eyebrow, Grid, Note, PageHead, Panel, Row, Section } from '../component
  */
 
 export const PreparationEditPage: React.FC = () => {
+  const prepLink = usePrepLink();
   const { subjectId } = useParams<{ subjectId: string }>();
   const navigate = useNavigate();
-  const { refresh } = usePreparation();
+  const { refresh, selectedId } = usePreparation();
 
   const [prep, setPrep] = useState<Subject | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -193,7 +195,8 @@ export const PreparationEditPage: React.FC = () => {
       // selection by hand left the picker reading "No preparation" -- it
       // overwrote the good fallback with an id nothing matches.
       await refresh();
-      navigate('/preparations');
+      // The open preparation is kept, unless it is the one just deleted.
+      navigate(prep.id === selectedId ? '/preparations' : prepLink('/preparations'));
     } catch (e: unknown) {
       if ((e as { response?: { status?: number } })?.response?.status === 409) {
         // Something changed since the list was read: nothing was deleted. Show the
@@ -287,7 +290,7 @@ export const PreparationEditPage: React.FC = () => {
         sub="Change how this preparation is described and scheduled. Its questions and history are untouched."
         actions={(
           <>
-            <Button variant="outlined" onClick={() => navigate('/preparations')}>← Cancel</Button>
+            <Button variant="outlined" onClick={() => navigate(prepLink('/preparations'))}>← Cancel</Button>
             <Button
               variant="contained"
               color="ink"
@@ -380,7 +383,7 @@ export const PreparationEditPage: React.FC = () => {
             {prep.learning_domain_id
               ? 'This certification reads its guides through its Domain, which pins none yet. Pin one on the '
               : 'This certification has no guide. A certification reads guides through its Domain: put it in one on the '}
-            <Link component={RouterLink} to="/domains">Domains</Link>
+            <Link component={RouterLink} to={prepLink('/domains')}>Domains</Link>
             {' screen.'}
           </Note>
         </Section>
@@ -436,7 +439,7 @@ export const PreparationEditPage: React.FC = () => {
                   action={(
                     <>
                       {newer && (
-                        <Button variant="text" size="small" component={RouterLink} to={guidePreviewPath(cp.pack_id, cp.latest_version)}>
+                        <Button variant="text" size="small" component={RouterLink} to={prepLink(guidePreviewPath(cp.pack_id, cp.latest_version), Number(subjectId))}>
                           Preview version {cp.latest_version}
                         </Button>
                       )}
@@ -505,6 +508,7 @@ export const PreparationEditPage: React.FC = () => {
           </Panel>
           <PackVersionDialog
             change={packChange}
+            preparationId={Number(subjectId)}
             busy={packChange !== null && packBusyId === packChange.packId}
             onCancel={() => setPackChange(null)}
             onConfirm={() => void confirmPackChange()}

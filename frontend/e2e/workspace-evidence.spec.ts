@@ -5,7 +5,7 @@
 import { type APIRequestContext } from '@playwright/test';
 import { expect, test } from './fixtures';
 import AxeBuilder from '@axe-core/playwright';
-import { createSkillWithPack, pickPreparation, trackApi, waitForApiIdle } from './helpers';
+import { createSkillWithPack, pickContext, openIn, trackApi, waitForApiIdle } from './helpers';
 
 /**
  * Phase 6: Workspace and Evidence, against a real backend. Both read rows the
@@ -49,7 +49,7 @@ test('Workspace and Evidence show the chosen preparation\'s own work, survive a 
   await labRun(request, mine.id);
 
   await page.goto('/');
-  await pickPreparation(page, mine.name);
+  await pickContext(page, mine.name);
 
   // Reached from the sidebar, under its own group.
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Workspace' }).click();
@@ -73,7 +73,7 @@ test('Workspace and Evidence show the chosen preparation\'s own work, survive a 
   await expect(evidence.getByText('Evidenced', { exact: true }).first()).toBeVisible();
 
   // Another preparation on the same pack: nothing of the first, here or through the API.
-  await pickPreparation(page, other.name);
+  await openIn(page, other.name, '/evidence');
   const theirs = page.getByRole('region', { name: other.name });
   await expect(theirs.getByText('No evidence yet')).toBeVisible();
   await expect(page.getByText(EXPLANATION)).toHaveCount(0);
@@ -103,7 +103,7 @@ test('Workspace and Evidence pass axe in both themes, with work on them, and fit
   const prep = await createSkillWithPack(request, 'Workspace Axe', 'adf');
   await labRun(request, prep.id);
   await page.goto('/');
-  await pickPreparation(page, prep.name);
+  await pickContext(page, prep.name);
 
   const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
   try {

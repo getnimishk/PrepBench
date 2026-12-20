@@ -3,10 +3,10 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import React from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { ExamReviewPage } from './ExamReviewPage';
 import { ExamDetail } from '../types/exam';
 
@@ -19,6 +19,14 @@ vi.mock('../services/api', () => ({
   getSubject: (...args: any[]) => mockGetSubject(...args),
   markAnswerReviewed: (...args: any[]) => mockMarkReviewed(...args),
 }));
+
+/** A provider stand-in for the owner tests; null leaves the page outside any provider, as before. */
+const prep = vi.hoisted(() => ({ value: null as null | Record<string, unknown> }));
+vi.mock('../context/PreparationContext', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../context/PreparationContext')>();
+  return { ...real, usePreparation: () => prep.value ?? real.usePreparation() };
+});
+const openPreparation = vi.fn();
 
 /** The subject whose exam profile decides what "passed" means. */
 const SUBJECT = {
@@ -56,6 +64,8 @@ function makeExamDetail(): ExamDetail {
   return {
     id: 1,
     title: 'AWS SAA Practice Exam',
+    seconds_remaining: null,
+    time_up: false,
     exam_mode: 'practice',
     session_kind: 'drill',
     status: 'completed',
@@ -97,6 +107,118 @@ beforeEach(() => {
   mockGetSubject.mockResolvedValue(SUBJECT);
   mockGetExamDetails.mockResolvedValue(makeExamDetail());
   vi.stubGlobal('open', vi.fn());
+});
+
+// Phase 2, Task 2: a review is shown only under the preparation that sat it (T, id 1 here).
+describe('ExamReviewPage: whose review it is', () => {
+  const T = { ...SUBJECT, id: 1, name: 'Scrum / PSM I' };
+  const OTHER = { ...SUBJECT, id: 8, name: 'Professional' };
+  const mockOf = (owner: number | null) => ({ ...makeExamDetail(), session_kind: 'mock' as const, subject_id: owner });
+  const inContext = (selectedId: number | null, context: { kind: 'track' | 'domain'; id: number }) => {
+    prep.value = { provided: true, selectedId, context, preparations: [T, OTHER], openPreparation };
+  };
+  afterEach(() => { prep.value = null; });
+  const reviewShown = async () => {
+    await waitFor(() => expect(mockGetExamDetails).toHaveBeenCalled());
+    return screen.queryByText('Question 1 text') !== null || screen.queryByText(/correct/) !== null;
+  };
+
+  it('shows under its own preparation, in a Domain', async () => {
+    mockGetExamDetails.mockResolvedValue(mockOf(1));
+    inContext(1, { kind: 'domain', id: 2 });
+    renderPage();
+    expect(await screen.findByText('Question 1 text')).toBeInTheDocument();
+  });
+
+  it('with a valid but mismatched prep, names its owner and shows none of it', async () => {
+    mockGetExamDetails.mockResolvedValue(mockOf(1));
+    inContext(8, { kind: 'domain', id: 2 });
+    renderPage();
+    expect(await screen.findByText('This mock review belongs to Scrum / PSM I.')).toBeInTheDocument();
+    expect(screen.queryByText('Question 1 text')).not.toBeInTheDocument();
+    expect(screen.queryByText(/1 of 3 correct/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Open it there' }));
+    expect(openPreparation).toHaveBeenCalledWith(1, '/exam-review/1');
+  });
+
+  it('with no prep in a Domain, names its owner', async () => {
+    mockGetExamDetails.mockResolvedValue(mockOf(1));
+    inContext(null, { kind: 'domain', id: 2 });
+    renderPage();
+    expect(await screen.findByText('This mock review belongs to Scrum / PSM I.')).toBeInTheDocument();
+    expect(screen.queryByText('Question 1 text')).not.toBeInTheDocument();
+  });
+
+  it('shows under its own standalone preparation, and not under another', async () => {
+    mockGetExamDetails.mockResolvedValue(mockOf(1));
+    inContext(1, { kind: 'track', id: 1 });
+    const own = renderPage();
+    expect(await screen.findByText('Question 1 text')).toBeInTheDocument();
+    own.unmount();
+    inContext(8, { kind: 'track', id: 8 });
+    renderPage();
+    expect(await screen.findByText('This mock review belongs to Scrum / PSM I.')).toBeInTheDocument();
+    expect(screen.queryByText('Question 1 text')).not.toBeInTheDocument();
+  });
+
+  it('a sitting of no preparation shows, and says so', async () => {
+    mockGetExamDetails.mockResolvedValue(mockOf(null));
+    inContext(8, { kind: 'domain', id: 2 });
+    renderPage();
+    expect(await screen.findByText('This mock review belongs to no preparation.')).toBeInTheDocument();
+    expect(screen.getByText('Question 1 text')).toBeInTheDocument();
+  });
+
+  // Checkpoint 1, Important 1: a review that isn't shown records nothing -- reading is the review.
+  it('a hidden review marks nothing as reviewed', async () => {
+    const detail = mockOf(1);
+    detail.answers[0] = { ...detail.answers[0], selected_option_ids: [12], is_correct: false };
+    mockGetExamDetails.mockResolvedValue(detail);
+    inContext(8, { kind: 'domain', id: 2 });
+    renderPage();
+    expect(await screen.findByText('This mock review belongs to Scrum / PSM I.')).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(mockMarkReviewed).not.toHaveBeenCalled();
+  });
+
+  it("an owner that can't be read is said, with a retry, and the review isn't shown", async () => {
+    mockGetExamDetails.mockResolvedValue(mockOf(1));
+    mockGetSubject.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(T);
+    inContext(1, { kind: 'domain', id: 2 });
+    renderPage();
+    expect(await screen.findByText('Whose mock review this is could not be read.')).toBeInTheDocument();
+    expect(screen.queryByText('Question 1 text')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('Question 1 text')).toBeInTheDocument();
+  });
+
+  it("moving to another sitting never shows it under the last one's preparation", async () => {
+    mockGetExamDetails.mockImplementation(async (id: number) => ({ ...mockOf(id === 1 ? 1 : 8), id }));
+    let answerOwner: (s: unknown) => void = () => {};
+    mockGetSubject.mockImplementation(async (id: number) => (id === 1 ? T : new Promise((r) => { answerOwner = r; })));
+    inContext(1, { kind: 'domain', id: 2 });
+    const Go = () => { const nav = useNavigate(); return <button onClick={() => nav('/exam-review/2')}>next sitting</button>; };
+    render(
+      <MemoryRouter initialEntries={['/exam-review/1']}>
+        <Routes><Route path="/exam-review/:sessionId" element={<><ExamReviewPage /><Go /></>} /></Routes>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText('Question 1 text')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'next sitting' }));
+    await waitFor(() => expect(mockGetExamDetails).toHaveBeenCalledWith(2));
+    expect(screen.queryByText('Question 1 text')).not.toBeInTheDocument();
+    answerOwner(OTHER);
+    expect(await screen.findByText('This mock review belongs to Professional.')).toBeInTheDocument();
+  });
+
+  it("an archived preparation's sitting isn't shown", async () => {
+    mockGetExamDetails.mockResolvedValue(mockOf(9));
+    mockGetSubject.mockResolvedValue({ ...SUBJECT, id: 9, name: 'Old', is_archived: true });
+    inContext(8, { kind: 'domain', id: 2 });
+    renderPage();
+    expect(await screen.findByText('This mock review belongs to Old, which is archived.')).toBeInTheDocument();
+    expect(await reviewShown()).toBe(false);
+  });
 });
 
 describe('ExamReviewPage', () => {

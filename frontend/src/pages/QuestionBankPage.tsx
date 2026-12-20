@@ -12,6 +12,7 @@ import { Search, Sparkles, CheckCircle2, X } from 'lucide-react';
 import {
   getQuestions, deleteQuestion, createQuestion, updateQuestion, clearAllQuestions,
   autoRefineBatch, confirmImportBatch, bulkDeleteQuestions, getQuestionFilters, getQuestion, getQuestionBankSummary,
+  getSubject,
 } from '../services/api';
 import { usePreparation } from '../context/PreparationContext';
 import { Question, QuestionBankSummary, QuestionOutcome, QuestionType } from '../types/question';
@@ -25,6 +26,7 @@ import { NARROW_QUERY } from '../theme/tokens';
 import {
   Actions, Bar, BigFigure, Detail, Eyebrow, Grid, Note, PageHead, Panel, Section,
 } from '../components/ui/primitives';
+import { RecordOwnerCheck, type RecordOwner } from '../components/common/RecordOwnerCheck';
 
 const LEVELS: { value: '' | 'easy' | 'medium' | 'hard'; label: string }[] = [
   { value: '', label: 'Any level' }, { value: 'easy', label: 'Easy' }, { value: 'medium', label: 'Medium' }, { value: 'hard', label: 'Hard' },
@@ -94,16 +96,18 @@ export const QuestionBankPage: React.FC = () => {
   // away for the jobs that genuinely span preparations: finding unowned questions
   // (the "General Prep" default carries none), checking what an import brought
   // in, and bulk clean-up.
-  const { preparations, selected: selectedPreparation } = usePreparation();
+  //
+  // The preparation is the one the provider resolved from the header and the address
+  // (navigation design §5.1) -- an old `?subject=` link included, which it rewrites to
+  // `?prep=`. This page reads no parameter of its own for it.
+  // PrepGate mounts this page only once the preparation is resolved (or, with no working
+  // context, for the questions that belong to none), so nothing here waits or asks.
+  const { selected: selectedPreparation, selectedId, preparations } = usePreparation();
   const [scope, setScope] = useState<'preparation' | 'all'>('preparation');
-  const urlSubjectParam = new URLSearchParams(location.search).get('subject');
-  const requestedSubjectId = urlSubjectParam ? Number(urlSubjectParam) : null;
-  const effectiveSubjectId = (requestedSubjectId && !Number.isNaN(requestedSubjectId))
-    ? requestedSubjectId
-    : selectedPreparation?.id;
-  const effectiveSubject = (requestedSubjectId && !Number.isNaN(requestedSubjectId))
-    ? (preparations.find((p) => p.id === requestedSubjectId) ?? selectedPreparation)
-    : selectedPreparation;
+  // Scoped by the resolved id, not by its record: an id the address named is still that
+  // preparation's while its record is unavailable (the list couldn't be read), never "all".
+  const effectiveSubjectId = selectedId ?? undefined;
+  const effectiveSubject = selectedPreparation;
   const scopedSubjectId =
     scope === 'preparation' && effectiveSubjectId ? effectiveSubjectId : undefined;
   const [reviewedFilter, setReviewedFilter] = useState<'' | 'true' | 'false'>('');
@@ -400,16 +404,28 @@ export const QuestionBankPage: React.FC = () => {
   // open it again.
   const [searchParams, setSearchParams] = useSearchParams();
   const linkedQuestion = Number(searchParams.get('question'));
+  // A linked question of another preparation: named, never opened here.
+  const [foreign, setForeign] = useState<{ question: number; owner: RecordOwner } | null>(null);
   useEffect(() => {
     if (!Number.isInteger(linkedQuestion) || linkedQuestion <= 0) return;
     let cancelled = false;
+    setForeign(null);
     getQuestion(linkedQuestion)
-      .then((q) => { if (!cancelled) openDetail(q); })
+      .then(async (q) => {
+        if (cancelled) return;
+        // Another preparation's question is never opened under this one (Phase 2, Task 6): its owner
+        // is named instead, with the way to open it there.
+        if (selectedId == null || q.subject_id == null || q.subject_id === selectedId) { openDetail(q); return; }
+        const live = preparations.find((p) => p.id === q.subject_id);
+        setForeign({ question: q.id, owner: undefined });
+        const owner = live ?? await getSubject(q.subject_id).catch(() => 'unavailable' as const);
+        if (!cancelled) setForeign({ question: q.id, owner });
+      })
       .catch((err) => {
         if (!cancelled) setActionError(apiErrorMessage(err, `Question ${linkedQuestion} could not be opened.`));
       });
     return () => { cancelled = true; };
-  }, [linkedQuestion]);
+  }, [linkedQuestion, selectedId, preparations]);
 
   const closeDetail = () => {
     setDetailOpen(false);
@@ -433,6 +449,7 @@ export const QuestionBankPage: React.FC = () => {
   return (
     <Box>
       {actionError && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setActionError(null)}>{actionError}</Alert>}
+      {foreign && <RecordOwnerCheck inline what="question" owner={foreign.owner}>{null}</RecordOwnerCheck>}
 
       <PageHead
         eyebrow={`Question Bank · ${scopeName}`}

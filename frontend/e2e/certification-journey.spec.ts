@@ -4,7 +4,7 @@
 
 import { type APIRequestContext, type Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { pickPreparation, tag } from './helpers';
+import { pickContext, tag } from './helpers';
 import { dbRow, dbRows } from './db';
 
 /**
@@ -120,7 +120,7 @@ test('the certification journey, from picking PSM I to an updated readiness, che
   // 1. Select PSM I.
   // ---------------------------------------------------------------------------
   await page.goto('/');
-  await pickPreparation(page, PSM_I);
+  await pickContext(page, PSM_I);
   expect(await page.evaluate(() => localStorage.getItem('prepbench.selectedContext'))).toBe(`t:${psm.id}`);
 
   // ---------------------------------------------------------------------------

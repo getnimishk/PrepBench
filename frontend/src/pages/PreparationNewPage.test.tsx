@@ -4,9 +4,9 @@
 
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { PreparationNewPage, packMatchingName } from './PreparationNewPage';
 import type { ContentPackSummary } from '../types/contentPack';
 
@@ -43,10 +43,12 @@ vi.mock('../services/api', () => ({
   attachContentPack: (...a: any[]) => api.attachContentPack(...a),
 }));
 
-const select = vi.fn();
+const selectCreatedPreparation = vi.fn();
+/** Where the learner worked before creating one. */
+let mockHeader: Record<string, unknown> = {};
 const refresh = vi.fn();
 vi.mock('../context/PreparationContext', () => ({
-  usePreparation: () => ({ select, refresh }),
+  usePreparation: () => ({ selectCreatedPreparation, refresh, ...mockHeader }),
 }));
 
 const renderPage = () => render(<MemoryRouter><PreparationNewPage /></MemoryRouter>);
@@ -56,7 +58,7 @@ beforeEach(() => {
   api.getContentPacks.mockReset().mockResolvedValue(PACKS);
   api.attachContentPack.mockReset().mockResolvedValue({});
   refresh.mockReset().mockResolvedValue(undefined);
-  select.mockReset();
+  selectCreatedPreparation.mockReset();
 });
 
 describe('PreparationNewPage: the pack-choice step', () => {
@@ -94,7 +96,26 @@ describe('PreparationNewPage: the pack-choice step', () => {
 
     expect(api.createSubject).toHaveBeenCalledWith(expect.objectContaining({ kind: 'skill' }));
     expect(api.attachContentPack).toHaveBeenCalledWith(7, 'adf');
+    // The new preparation becomes where the learner works, after the list is refreshed.
+    await waitFor(() => expect(selectCreatedPreparation).toHaveBeenCalledWith(7));
+    expect(refresh.mock.invocationCallOrder[0]).toBeLessThan(selectCreatedPreparation.mock.invocationCallOrder[0]);
   });
+});
+
+// The new preparation is the header now: an address still naming the old one would be another's.
+it('after creating one from inside a Domain, the address names no preparation', async () => {
+  mockHeader = { selectedId: 7, context: { kind: 'domain', id: 2 } };
+  try {
+    const Where = () => { const l = useLocation(); return <output data-testid="where">{l.pathname + l.search}</output>; };
+    render(<MemoryRouter initialEntries={['/preparations/new?prep=7']}><PreparationNewPage /><Where /></MemoryRouter>);
+    const user = userEvent.setup();
+    await user.click(screen.getByText('An open-ended capability'));
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Something new');
+    await user.click(screen.getByRole('button', { name: /Create preparation/ }));
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/preparations'));
+  } finally {
+    mockHeader = {};
+  }
 });
 
 describe('PreparationNewPage: a job you want', () => {

@@ -6,9 +6,9 @@ import { type APIRequestContext, type Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import AxeBuilder from '@axe-core/playwright';
 import {
-  completedMockWithMisses, createCertification, createDomain, createRole, createSheetRoadmap, createTombstonedDomain, pickPreparation, trackApi,
+  completedMockWithMisses, createCertification, createDomain, createQuestion, createRole, createSheetRoadmap, createTombstonedDomain, pickContext, trackApi,
   waitForApiIdle, waitForTransitionsToSettle,
-  DOMAIN_ROUTES, seedDomainContext,
+  DOMAIN_ROUTES, seedDomainContext, seedDomainHome,
 } from './helpers';
 
 /**
@@ -157,7 +157,7 @@ test.describe('every screen passes an automated accessibility check in both them
       await request.put('/api/v1/settings', { data: { theme: 'light' } });
       try {
         await page.goto('/');
-        await pickPreparation(page, prep.name);
+        await pickContext(page, prep.name);
         await expect(page.getByRole('banner').getByRole('link', { name: 'Profile: Ada Lovelace' })).toHaveText('AL');
 
         const routes = part(allRoutes({ prepId: prep.id, roadmapId, roleId, topicId, examId, promptId, sheets }), index);
@@ -217,8 +217,53 @@ test('a Domain’s screens pass the accessibility check in both themes', async (
   await request.put('/api/v1/settings', { data: { theme: 'light' } });
   try {
     await page.goto('/');
-    await pickPreparation(page, domain.name);
+    await pickContext(page, domain.name);
     await auditBothThemes(page, DOMAIN_ROUTES(domain));
+  } finally {
+    await request.put('/api/v1/settings', { data: { theme: 'light' } });
+  }
+});
+
+// Domain navigation Phase 3: Domain Home with every section in it, in both themes, and again
+// with Recent opened.
+test('Domain Home with every section passes the accessibility check in both themes', async ({ page, request }) => {
+  await trackApi(page);
+  test.setTimeout(300_000);
+  const domain = await seedDomainHome(request, 'Accessible Home');
+  await request.put('/api/v1/settings', { data: { theme: 'light' } });
+  try {
+    await page.goto('/');
+    await pickContext(page, domain.name);
+    await auditBothThemes(page, ['/']);
+    await expect(page.getByRole('region', { name: 'Your path' })).toBeVisible();
+    await page.getByRole('button', { name: /^Show recent activity/ }).click();
+    const violations = await audit(page, '/ (Recent open)', 'light');
+    await switchTo(page, '/', 'dark');
+    violations.push(...await audit(page, '/ (Recent open)', 'dark'));
+    expect(violations, violations.join('\n')).toEqual([]);
+  } finally {
+    await request.put('/api/v1/settings', { data: { theme: 'light' } });
+  }
+});
+
+// Phase 2, Task 7 (D3): the exam runner inside a Domain, with the plain "Where you are" bar on screen.
+test('the exam runner in a Domain, with its plain bar, passes in both themes', async ({ page, request }) => {
+  await trackApi(page);
+  test.setTimeout(300_000);
+  const cert = await createCertification(request, 'Accessible Sitting');
+  for (let i = 0; i < 2; i += 1) await createQuestion(request, cert, `Accessible sitting question ${i}`);
+  const domain = await createDomain(request, 'Accessible Sitting Domain', [cert.id]);
+  const drill = await request.post('/api/v1/exams', { data: { subject_id: cert.id, session_kind: 'drill', total_questions: 2 } });
+  expect(drill.status(), await drill.text()).toBe(201);
+  const route = `/exam/${(await drill.json()).id}?prep=${cert.id}`;
+  await request.put('/api/v1/settings', { data: { theme: 'light' } });
+  try {
+    await page.goto('/');
+    await pickContext(page, domain.name);
+    await page.goto(route);
+    await expect(page.getByRole('navigation', { name: 'Where you are' })).toContainText(cert.name);
+    await auditBothThemes(page, [route]);
+    await expect(page.getByRole('navigation', { name: 'Where you are' })).toContainText(domain.name);
   } finally {
     await request.put('/api/v1/settings', { data: { theme: 'light' } });
   }

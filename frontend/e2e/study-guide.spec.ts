@@ -4,7 +4,7 @@
 
 import { type APIRequestContext } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { createCertification, pickPreparation, tag } from './helpers';
+import { createCertification, openIn, tag } from './helpers';
 
 /**
  * A topic's study guide, in a real browser.
@@ -53,8 +53,7 @@ test('a guide written by the learner is saved, read, and does not complete the t
   const { roadmapId, topicId } = await roadmapTopic(request, prep.id);
 
   await page.goto('/');
-  await pickPreparation(page, prep.name);
-  await page.goto(`/roadmaps/${roadmapId}/topics/${topicId}`);
+  await openIn(page, prep.name, `/roadmaps/${roadmapId}/topics/${topicId}`);
   await page.getByRole('button', { name: 'Study guide' }).click();
 
   await page.getByRole('button', { name: 'Write a section' }).click();

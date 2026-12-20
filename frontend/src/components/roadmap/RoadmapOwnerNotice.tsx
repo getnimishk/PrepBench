@@ -3,13 +3,14 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import React, { useState } from 'react';
-import { Link as RouterLink } from 'react-router-dom';
+import { Link as RouterLink, useLocation } from 'react-router-dom';
 import { Alert, Box, Button } from '@mui/material';
 import { usePreparation } from '../../context/PreparationContext';
 import { associateRoadmap, startRoadmap } from '../../services/api';
 import { apiErrorMessage } from '../../services/apiError';
 import type { RoadmapSummary } from '../../types/roadmap';
 import { Actions, Note } from '../ui/primitives';
+import { usePrepLink } from '../../context/usePrepLink';
 
 /**
  * Says what the roadmap on screen is to the preparation picked in the header, whenever
@@ -31,8 +32,10 @@ export const RoadmapOwnerNotice: React.FC<{
   /** Called after Start here / Restore, so the page reads the roadmap again. */
   onChanged?: () => void;
 }> = ({ roadmap, onChanged }) => {
+  const prepLink = usePrepLink();
   // The picked context: a Track (by id, as before) or a Domain (Domains spec §6.3).
-  const { scope, active, select, preparations } = usePreparation();
+  const { scope, active, openPreparation, preparations } = usePreparation();
+  const location = useLocation();
   const selectedId = scope;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -105,7 +108,7 @@ export const RoadmapOwnerNotice: React.FC<{
       </>
     );
     action = owner && (
-      <Button variant="outlined" size="small" onClick={() => select(owner.id)}>Switch to {owner.name}</Button>
+      <Button variant="outlined" size="small" onClick={() => openPreparation(owner.id, location.pathname)}>Switch to {owner.name}</Button>
     );
   }
 
@@ -114,7 +117,7 @@ export const RoadmapOwnerNotice: React.FC<{
       {message}
       <Actions sx={{ mt: '10px' }}>
         {action}
-        <Button variant="outlined" size="small" component={RouterLink} to="/roadmaps">
+        <Button variant="outlined" size="small" component={RouterLink} to={prepLink('/roadmaps')}>
           {picked ? `Open ${picked.name}'s roadmaps` : 'Open your roadmaps'}
         </Button>
       </Actions>

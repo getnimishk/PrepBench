@@ -50,7 +50,7 @@ describe('the next action', () => {
 
   it('puts out-of-date evidence ahead of reading misses', () => {
     const next = nextAction({ subject: subject({ blockers: [WEAK, STALE] }), unreviewed: 5, resumable: null });
-    expect(next).toMatchObject({ label: 'Out of date', cta: 'Take a mock', to: '/exam-setup?kind=mock&subject=7' });
+    expect(next).toMatchObject({ label: 'Out of date', cta: 'Take a mock', to: '/exam-setup?kind=mock' });
     expect(next.evidence).toEqual(['Last full mock: 20 days ago', 'A mock counts as evidence for 14 days']);
     expect(next.changesWhen).toMatch(/Completing a full mock/);
   });
@@ -62,7 +62,7 @@ describe('the next action', () => {
 
     const weak = nextAction({ subject: subject({ blockers: [WEAK] }), unreviewed: 0, resumable: null });
     expect(weak).toMatchObject({
-      label: 'Weak area', cta: 'Practise it', to: '/exam-setup?kind=drill&subject=7&domain=Scrum%20Events',
+      label: 'Weak area', cta: 'Practise it', to: '/exam-setup?kind=drill&domain=Scrum%20Events',
     });
     expect(weak.evidence).toEqual([
       'Scrum Events: 67% across your last 3 mocks, 24 questions answered',

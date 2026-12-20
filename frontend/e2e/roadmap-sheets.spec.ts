@@ -3,7 +3,7 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import { expect, test } from './fixtures';
-import { createCertification, createSheetRoadmap, pickPreparation } from './helpers';
+import { createCertification, createSheetRoadmap, pickContext, openIn } from './helpers';
 
 /**
  * A workbook's extra sheets, routed by purpose.
@@ -25,15 +25,14 @@ test('a roadmap shows a tab per sheet, and the Study Library lists only referenc
   expect(asOther.resources.map((r: { title: string }) => r.title)).toEqual([mine.referenceName]);
 
   await page.goto('/');
-  await pickPreparation(page, prep.name);
-  await page.goto(`/roadmaps/${mine.roadmapId}`);
+  await openIn(page, prep.name, `/roadmaps/${mine.roadmapId}`);
   await expect(page.getByRole('tab').nth(0)).toHaveText('Mine syllabus');
   await expect(page.getByRole('tab').nth(1)).toHaveText(mine.referenceName);
   await expect(page.getByRole('tab').nth(2)).toHaveText(mine.planName);
   await expect(page.getByRole('tab', { name: 'Schedule' })).toBeVisible();
 
   await page.goto('/');
-  await pickPreparation(page, prep.name);
+  await pickContext(page, prep.name);
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Study Library', exact: true }).click();
 
   const panel = page.getByRole('region', { name: 'Your reference sheets' });
@@ -57,8 +56,7 @@ test('turning "Show in Study Library" off takes a sheet out of the library, and 
 
   // A sheet turned into a plan becomes this preparation's plan, so pick it first.
   await page.goto('/');
-  await pickPreparation(page, prep.name);
-  await page.goto(`/roadmaps/${sheets.roadmapId}?resource=${sheets.referenceId}`);
+  await openIn(page, prep.name, `/roadmaps/${sheets.roadmapId}?resource=${sheets.referenceId}`);
   const toggle = page.getByRole('switch', { name: 'Show in Study Library' });
   await expect(toggle).toBeChecked();
   await toggle.click();

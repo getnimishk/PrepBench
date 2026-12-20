@@ -17,6 +17,7 @@ import type { ContentPackDetail } from '../types/contentPack';
 import type { Role, RoleDiagnostic } from '../types/role';
 import { ErrorState, LoadingState } from '../components/common/States';
 import { BigFigure, Detail, Grid, Metric, PageHead, Panel, PanelHead, Pill, Row, Section } from '../components/ui/primitives';
+import { usePrepLink } from '../context/usePrepLink';
 
 const confidenceLabel = (id: string) => CONFIDENCE.find((c) => c.id === id)?.label ?? id;
 /** A date-only value is a calendar date; a timestamp from the server is naive UTC, so say so before parsing. */
@@ -27,6 +28,7 @@ const confidentCount = (a: RoleDiagnostic) => a.items.filter((i) => i.confidence
 
 /** The first attempt against the latest, question by question. */
 const DiagnosticResults: React.FC<{ attempts: RoleDiagnostic[]; packs: ContentPackDetail[] }> = ({ attempts, packs }) => {
+  const prepLink = usePrepLink();
   const first = attempts[0];
   const latest = attempts[attempts.length - 1];
   const again = attempts.length > 1;
@@ -67,7 +69,7 @@ const DiagnosticResults: React.FC<{ attempts: RoleDiagnostic[]; packs: ContentPa
                     <Typography variant="body2" sx={{ fontWeight: 700 }}>{q?.topic ?? item.question_ref}</Typography>
                     <Detail>
                       {item.fits_requirement ? 'Fits a requirement' : 'Core topic'}
-                      {q && <> · <RouterLink to={q.learn.to}>{q.learn.label}</RouterLink></>}
+                      {q && <> · <RouterLink to={prepLink(q.learn.to)}>{q.learn.label}</RouterLink></>}
                     </Detail>
                   </TableCell>
                   <TableCell>{again ? `${item.covered.length} → ${now.covered.length} of ${total}` : `${item.covered.length} of ${total}`}</TableCell>
@@ -91,9 +93,10 @@ const DiagnosticResults: React.FC<{ attempts: RoleDiagnostic[]; packs: ContentPa
  * a before/after view, never as a score.
  */
 export const RolePreparationPage: React.FC = () => {
+  const prepLink = usePrepLink();
   const roleId = Number(useParams().roleId);
   const navigate = useNavigate();
-  const { preparations, select } = usePreparation();
+  const { preparations, openPreparation } = usePreparation();
   const skills = useMemo(() => preparations.filter((p) => p.kind === 'skill'), [preparations]);
 
   const [role, setRole] = useState<Role | null>(null);
@@ -147,7 +150,7 @@ export const RolePreparationPage: React.FC = () => {
     return (
       <Box>
         <PageHead eyebrow="A job you want" title="Role not found" sub="It may have been deleted." />
-        <Button variant="outlined" component={RouterLink} to="/preparations">All preparations</Button>
+        <Button variant="outlined" component={RouterLink} to={prepLink('/preparations')}>All preparations</Button>
       </Box>
     );
   }
@@ -227,8 +230,8 @@ export const RolePreparationPage: React.FC = () => {
                         </TextField>
                         {r.subject_id != null && skills.some((s) => s.id === r.subject_id) && (
                           <Button
-                            variant="text" size="small" component={RouterLink} to="/"
-                            onClick={() => select(r.subject_id!)}
+                            variant="text" size="small"
+                            onClick={() => openPreparation(r.subject_id!)}
                             sx={{ mt: '4px', textAlign: 'left', justifyContent: 'flex-start' }}
                           >
                             Open {r.subject_name}
@@ -253,7 +256,7 @@ export const RolePreparationPage: React.FC = () => {
                 ? `Taken ${attempts.length} time${attempts.length > 1 ? 's' : ''}; retake it with the same questions to compare`
                 : '10 questions, the ones that fit these requirements first, rated by you. About 30 minutes'}
               action={(
-                <Button variant="outlined" component={RouterLink} to={`/preparations/roles/${role.id}/diagnostic`}>
+                <Button variant="outlined" component={RouterLink} to={prepLink(`/preparations/roles/${role.id}/diagnostic`)}>
                   {attempts.length ? 'Retake' : 'Take it'}
                 </Button>
               )}
@@ -261,7 +264,7 @@ export const RolePreparationPage: React.FC = () => {
             <Row
               title="Scenarios"
               detail="Incidents practised in your role, from the guides of your linked Skills (choose the Skill as your preparation first)"
-              action={<Button variant="outlined" component={RouterLink} to="/scenarios">Open</Button>}
+              action={<Button variant="outlined" component={RouterLink} to={prepLink('/scenarios')}>Open</Button>}
             />
             <Row
               title="Interview questions"
@@ -298,7 +301,7 @@ export const RolePreparationPage: React.FC = () => {
             onClick={async () => {
               try {
                 await deleteRole(role.id);
-                navigate('/preparations');
+                navigate(prepLink('/preparations'));
               } catch (err) {
                 setConfirmDelete(false);
                 setSaveError(`The role wasn't deleted. ${apiErrorMessage(err, '')}`.trim());

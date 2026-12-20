@@ -103,7 +103,7 @@ There is no migration tool. Startup is `prepare_database()` in `app/core/databas
 1. If an existing install has a data step still to run, it copies the database to `backups/` next to it first, before any schema change.
 2. `Base.metadata.create_all(bind=engine)` creates any table that does not exist.
 3. `apply_lightweight_migrations()` adds missing columns, indexes and triggers to tables that already exist.
-4. The data steps run, each once, recorded in `schema_migrations`: `domains_pins_v1` (pins), `domains_m3_v1` (roadmap progress into enrolments), `domains_plans_v1` (plan sheets per enrolment). A reset keeps `schema_migrations`.
+4. The data steps run, each once, recorded in `schema_migrations`: `domains_pins_v1` (pins), `domains_m3_v1` (roadmap progress into enrolments), `domains_plans_v1` (plan sheets per enrolment), `domains_order_v1` (each Domain's preparations numbered in the order they were made). A reset keeps `schema_migrations`.
 
 This is a deliberate trade for a single-user local app. Alembic's value is coordinating schema changes across environments and people; here there is one database, on one machine, owned by one person, and a failed migration means a user's study history is gone with no DBA to call. Additive-only column adds cannot destroy data.
 

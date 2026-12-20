@@ -19,6 +19,8 @@ import {
 import type { EvidenceResponse } from '../types/portfolio';
 import { DailyGoals } from '../components/home/DailyGoals';
 import { usePreparation } from '../context/PreparationContext';
+import { usePrepLink } from '../context/usePrepLink';
+import { FocusAreaList } from '../components/common/FocusAreaList';
 import {
   Blocker, DailyGoals as DailyGoalsData,
   FocusTopic, HomeSummary, OtherPreparation, Readiness, Resumable, Subject, READINESS_LABELS,
@@ -277,6 +279,7 @@ const SkillProgress: React.FC<{ roadmap: RoadmapSummary | null }> = ({ roadmap }
 const NextTopic: React.FC<{ roadmap: RoadmapSummary | null; detail: RoadmapDetail | null | 'failed' }> = ({
   roadmap, detail,
 }) => {
+  const prepLink = usePrepLink();
   const pick = detail && detail !== 'failed' ? nextRoadmapTopic(detail.phases) : null;
   const hasTopics = detail && detail !== 'failed' ? detail.phases.some((ph) => ph.topics.length > 0) : false;
   return (
@@ -286,7 +289,7 @@ const NextTopic: React.FC<{ roadmap: RoadmapSummary | null; detail: RoadmapDetai
         <>
           <Sub sx={{ mb: 0 }}>No roadmap is linked to this preparation. Import or link one to get a next topic.</Sub>
           <Actions sx={{ mt: (t) => t.typography.pxToRem(16) }}>
-            <Button variant="contained" component={RouterLink} to="/roadmaps">Open roadmaps</Button>
+            <Button variant="contained" component={RouterLink} to={prepLink('/roadmaps')}>Open roadmaps</Button>
           </Actions>
         </>
       ) : detail === null ? (
@@ -295,7 +298,7 @@ const NextTopic: React.FC<{ roadmap: RoadmapSummary | null; detail: RoadmapDetai
         <>
           <Sub sx={{ mb: 0 }}>{roadmap.title} could not be read, so no topic is named rather than a guess.</Sub>
           <Actions sx={{ mt: (t) => t.typography.pxToRem(16) }}>
-            <Button variant="outlined" component={RouterLink} to={`/roadmaps/${roadmap.id}`}>Open roadmap</Button>
+            <Button variant="outlined" component={RouterLink} to={prepLink(`/roadmaps/${roadmap.id}`)}>Open roadmap</Button>
           </Actions>
         </>
       ) : pick ? (
@@ -305,10 +308,10 @@ const NextTopic: React.FC<{ roadmap: RoadmapSummary | null; detail: RoadmapDetai
             {pick.phase.name} · {pick.topic.status === 'in_progress' ? 'Resume where you left off' : 'Recommended next topic'}
           </Detail>
           <Actions sx={{ mt: (t) => t.typography.pxToRem(16) }}>
-            <Button variant="contained" component={RouterLink} to={`/roadmaps/${roadmap.id}/topics/${pick.topic.id}`}>
+            <Button variant="contained" component={RouterLink} to={prepLink(`/roadmaps/${roadmap.id}/topics/${pick.topic.id}`)}>
               {pick.topic.status === 'in_progress' ? 'Resume learning' : 'Start next topic'}
             </Button>
-            <Button variant="outlined" component={RouterLink} to={`/roadmaps/${roadmap.id}`}>Open roadmap</Button>
+            <Button variant="outlined" component={RouterLink} to={prepLink(`/roadmaps/${roadmap.id}`)}>Open roadmap</Button>
           </Actions>
         </>
       ) : (
@@ -319,7 +322,7 @@ const NextTopic: React.FC<{ roadmap: RoadmapSummary | null; detail: RoadmapDetai
               : `${roadmap.title} has no topics yet.`}
           </Sub>
           <Actions sx={{ mt: (t) => t.typography.pxToRem(16) }}>
-            <Button variant="outlined" component={RouterLink} to={`/roadmaps/${roadmap.id}`}>Open roadmap</Button>
+            <Button variant="outlined" component={RouterLink} to={prepLink(`/roadmaps/${roadmap.id}`)}>Open roadmap</Button>
           </Actions>
         </>
       )}
@@ -336,6 +339,7 @@ const NextUsefulAction: React.FC<{
   resumable: Resumable | null;
 }> = ({ subject, unreviewed, resumable }) => {
   const navigate = useNavigate();
+  const prepLink = usePrepLink();
   const next = nextAction({ subject, unreviewed, resumable });
   const r = subject.readiness;
   const weak = r.blockers.find((b) => b.kind === 'weak_domain');
@@ -350,9 +354,9 @@ const NextUsefulAction: React.FC<{
       <WhyThis explanation={next} sx={{ mt: 1 }} />
       <Actions sx={{ mt: (t) => t.typography.pxToRem(16) }}>
         {next.cta && next.to && (
-          <Button variant="contained" onClick={() => navigate(next.to!)}>{next.cta}</Button>
+          <Button variant="contained" onClick={() => navigate(prepLink(next.to!))}>{next.cta}</Button>
         )}
-        <Button variant="outlined" component={RouterLink} to={`/subjects/${subject.id}`}>Open preparation</Button>
+        <Button variant="outlined" component={RouterLink} to={prepLink(`/subjects/${subject.id}`, subject.id)}>Open preparation</Button>
       </Actions>
       {r.mock_count > 0 && (plateau || blocker ? (
         <Note sx={{ mt: (t) => t.typography.pxToRem(14) }}>
@@ -375,6 +379,7 @@ const InMotion: React.FC<{
   unreviewed: number;
   roadmap: RoadmapSummary | null;
 }> = ({ subject, resumable, goals, unreviewed, roadmap }) => {
+  const prepLink = usePrepLink();
   const goal = goals?.certification && goals.certification.subject_id === subject.id ? goals.certification : null;
   const dueToday = goal ? goal.remaining : 0;
   const rows: React.ReactNode[] = [];
@@ -388,7 +393,7 @@ const InMotion: React.FC<{
         title={resumable.title}
         detail={`${remaining} ${remaining === 1 ? 'question' : 'questions'} remaining${when ? ` · started ${when}` : ''}`}
         middle={<Pill>In progress</Pill>}
-        action={<Button variant="outlined" component={RouterLink} to={`/exam/${resumable.session_id}`}>Continue</Button>}
+        action={<Button variant="outlined" component={RouterLink} to={prepLink(`/exam/${resumable.session_id}`)}>Continue</Button>}
       />,
     );
   }
@@ -404,7 +409,7 @@ const InMotion: React.FC<{
         title="Review due today"
         detail={parts.join(' · ') || 'Misses from your mocks waiting to be read'}
         middle={<Pill tone="warning">{dueToday > 0 ? `${dueToday} due` : `${unreviewed} to read`}</Pill>}
-        action={<Button variant="outlined" component={RouterLink} to="/review">Review</Button>}
+        action={<Button variant="outlined" component={RouterLink} to={prepLink('/review')}>Review</Button>}
       />,
     );
   }
@@ -427,7 +432,7 @@ const InMotion: React.FC<{
         detail={facts.join(' · ')}
         middle={<Pill tone="accent">Active plan</Pill>}
         action={(
-          <Button variant="contained" component={RouterLink} to={`/roadmaps/${roadmap.id}`}>
+          <Button variant="contained" component={RouterLink} to={prepLink(`/roadmaps/${roadmap.id}`)}>
             Continue roadmap →
           </Button>
         )}
@@ -460,6 +465,7 @@ const ATTENTION: Partial<Record<Blocker['kind'], { label: string; tone: Tone; or
  * Needs Attention across other subjects.
  */
 const NeedsAttention: React.FC<{ subjects: Subject[] }> = ({ subjects }) => {
+  const prepLink = usePrepLink();
   const items = subjects
     .filter((s) => s.readiness.mock_count > 0)
     .map((s) => {
@@ -480,7 +486,7 @@ const NeedsAttention: React.FC<{ subjects: Subject[] }> = ({ subjects }) => {
           title={subject.name}
           detail={blockerSentence(blocker, subject.readiness.rules)}
           middle={<Pill tone={meta.tone}>{meta.label}</Pill>}
-          action={<Button variant="outlined" component={RouterLink} to={`/subjects/${subject.id}`}>Open</Button>}
+          action={<Button variant="outlined" component={RouterLink} to={prepLink(`/subjects/${subject.id}`, subject.id)}>Open</Button>}
         />
       ))}
     </Panel>
@@ -493,6 +499,7 @@ const FOCUS_LIMIT = 4;
  * Focus topics panel for weak areas.
  */
 const FocusTopics: React.FC<{ topics: FocusTopic[]; subject: Subject }> = ({ topics, subject }) => {
+  const prepLink = usePrepLink();
   const theme = useTheme();
   if (topics.length === 0) return null;
   const shown = topics.slice(0, FOCUS_LIMIT);
@@ -511,7 +518,7 @@ const FocusTopics: React.FC<{ topics: FocusTopic[]; subject: Subject }> = ({ top
             <Box
               key={t.topic}
               component={RouterLink}
-              to={`/exam-setup?kind=drill&subject=${subject.id}&topic=${encodeURIComponent(t.topic)}`}
+              to={prepLink(`/exam-setup?kind=drill&topic=${encodeURIComponent(t.topic)}`, subject.id)}
               aria-label={`Practise ${t.topic} — ${t.correct} of ${t.answered} correct in your mocks`}
               sx={{
                 display: 'grid',
@@ -547,7 +554,7 @@ const FocusTopics: React.FC<{ topics: FocusTopic[]; subject: Subject }> = ({ top
       </Stack>
 
       {topics.length > shown.length && (
-        <Button variant="text" component={RouterLink} to="/analytics" sx={{ mt: 1.5, ml: '-6px' }}>
+        <Button variant="text" component={RouterLink} to={prepLink('/analytics')} sx={{ mt: 1.5, ml: '-6px' }}>
           {topics.length - shown.length} more in Insights
         </Button>
       )}
@@ -558,42 +565,41 @@ const FocusTopics: React.FC<{ topics: FocusTopic[]; subject: Subject }> = ({ top
 /**
  * Other practice formats used.
  */
-const OtherPreparationPanel: React.FC<{ items: OtherPreparation[] }> = ({ items }) => (
-  <Panel component="section" aria-labelledby="home-other-formats">
-    <PanelHead eyebrow="Explore" title="Other formats used" titleId="home-other-formats" />
-    {items.map((item) => (
-      <Row
-        key={item.key}
-        title={item.label}
-        detail={item.detail}
-        action={<Button size="small" variant="outlined" component={RouterLink} to={item.href}>Open</Button>}
-      />
-    ))}
-  </Panel>
-);
+const OtherPreparationPanel: React.FC<{ items: OtherPreparation[] }> = ({ items }) => {
+  const prepLink = usePrepLink();
+  return (
+    <Panel component="section" aria-labelledby="home-other-formats">
+      <PanelHead eyebrow="Explore" title="Other formats used" titleId="home-other-formats" />
+      {items.map((item) => (
+        <Row
+          key={item.key}
+          title={item.label}
+          detail={item.detail}
+          action={<Button size="small" variant="outlined" component={RouterLink} to={prepLink(item.href)}>Open</Button>}
+        />
+      ))}
+    </Panel>
+  );
+};
 
 /**
- * Unassigned Home State when no subject is selected (selectedId === null).
+ * Home with no working context: where the learner can work, as the header lists it (Domains,
+ * then preparations that stand alone). Choosing one opens its Home.
  */
-const UnassignedHome: React.FC<{
-  subjects: Subject[];
-  onSelect: (id: number) => void;
-}> = ({ subjects, onSelect }) => {
-  const t = usePb();
-  const navigate = useNavigate();
-
+const UnassignedHome: React.FC = () => {
+  const prepLink = usePrepLink();
   return (
     <Box>
       <PageHead
         eyebrow="PrepBench · Technical Capability, Proven."
         title="Choose Your Focus Area"
-        sub="Select an active subject from your workspace to track certification readiness, practice interview rounds, and explore behaviour sandboxes."
+        sub="Choose where you work: a Domain, or a preparation that stands on its own. You can change it any time from the header."
         actions={
           <Stack direction="row" spacing={1.5}>
-            <Button variant="contained" component={RouterLink} to="/preparations">
+            <Button variant="contained" component={RouterLink} to={prepLink('/preparations')}>
               My Preparations
             </Button>
-            <Button variant="outlined" component={RouterLink} to="/lab">
+            <Button variant="outlined" component={RouterLink} to={prepLink('/lab')}>
               All Sandboxes
             </Button>
           </Stack>
@@ -601,61 +607,8 @@ const UnassignedHome: React.FC<{
       />
 
       <Panel component="section" aria-labelledby="unassigned-subjects-title" sx={{ mt: 3, mb: 3 }}>
-        <PanelHead
-          eyebrow="Available Preparations"
-          title="Registered Subjects & Skill Tracks"
-          titleId="unassigned-subjects-title"
-        >
-          <Detail>Click any preparation below to make it your active focus.</Detail>
-        </PanelHead>
-        <Grid columns={3}>
-          {subjects.map((s) => {
-            const caps = getSubjectCapabilities(s);
-            return (
-              <Box
-                key={s.id}
-                sx={{
-                  p: '16px',
-                  borderRadius: '9px',
-                  bgcolor: t.surface2,
-                  border: `1px solid ${t.line}`,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between',
-                }}
-              >
-                <Box>
-                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
-                    <Pill tone={s.kind === 'certification' ? 'accent' : 'neutral'}>
-                      {s.kind === 'certification' ? 'Certification' : 'Skill Track'}
-                    </Pill>
-                    {caps.learningLabStatus === 'AVAILABLE' && <Pill tone="success">Lab Live</Pill>}
-                    {caps.learningLabStatus === 'INTEGRATION_PENDING' && <Pill tone="warning">Lab Pending (Phase 5)</Pill>}
-                  </Box>
-                  <Typography variant="h6" component="h3" sx={{ fontWeight: 800, color: t.text }}>
-                    {s.name}
-                  </Typography>
-                  <Typography variant="body2" sx={{ color: t.muted, mt: '4px', minHeight: 40 }}>
-                    {s.description || 'Comprehensive syllabus and evaluation materials.'}
-                  </Typography>
-                  <Detail sx={{ mt: '10px' }}>
-                    {s.kind === 'certification'
-                      ? `${s.question_count} Questions · Pass: ${s.pass_mark}%`
-                      : 'Skill track with active curriculum'}
-                  </Detail>
-                </Box>
-                <Button
-                  variant="outlined"
-                  size="small"
-                  onClick={() => onSelect(s.id)}
-                  sx={{ mt: 2, width: '100%' }}
-                >
-                  Select {s.name}
-                </Button>
-              </Box>
-            );
-          })}
-        </Grid>
+        <PanelHead eyebrow="Where you work" title="Domains and preparations" titleId="unassigned-subjects-title" />
+        <FocusAreaList />
       </Panel>
     </Box>
   );
@@ -668,12 +621,13 @@ export const HomePage: React.FC = () => {
     selected,
     selectedId: ctxSelectedId,
     capabilities: ctxCapabilities,
-    select,
     selectContext,
     domain: ctxDomain,
     loading: ctxLoading,
     provided,
   } = usePreparation();
+  // Links that keep the open preparation in the address (navigation design §5.3).
+  const prepLink = usePrepLink();
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [summary, setSummary] = useState<HomeSummary | null>(null);
   const [other, setOther] = useState<OtherPreparation[]>([]);
@@ -710,18 +664,17 @@ export const HomePage: React.FC = () => {
   // 2. If selectedId is null in a loaded PreparationContext (!ctxLoading), render the Unassigned view.
   // 3. Fallback to first subject with exam profile for standalone / unwrapped tests --
   //    never inside a provider: there, nothing chosen (or not yet loaded) is no subject,
-  //    and a still-loading provider is waited for, not guessed at as PSM I.
-  const waitingForProvider = provided && ctxLoading && ctxSelectedId === null;
+  //    and a still-resolving provider never mounts Home at all (PrepGate shows its loading state).
   const primary: Subject | null = useMemo(() => {
     if (subjects.length === 0) return null;
-    if (ctxSelectedId === null && (provided || (ctxLoading === false && typeof select === 'function'))) {
+    if (ctxSelectedId === null && (provided || (ctxLoading === false && typeof selectContext === 'function'))) {
       return null;
     }
     if (ctxSelectedId != null) {
       return subjects.find((s) => s.id === ctxSelectedId) ?? null;
     }
     return subjects.find((s) => s.has_exam_profile) ?? subjects[0];
-  }, [subjects, ctxSelectedId, ctxLoading, select, provided]);
+  }, [subjects, ctxSelectedId, ctxLoading, selectContext, provided]);
 
   const primaryId = primary?.id ?? null;
   const capabilities = useMemo(() => {
@@ -812,7 +765,7 @@ export const HomePage: React.FC = () => {
     return () => { cancelled = true; };
   }, [skillRoadmapId, primaryId]);
 
-  if (loading || waitingForProvider) {
+  if (loading) {
     return <LoadingState label="Loading your progress…" />;
   }
 
@@ -830,16 +783,16 @@ export const HomePage: React.FC = () => {
   // A Domain chosen: its own Home (Domains spec §7), never a Track's and never "nothing chosen" --
   // with no preparations too, since its own roadmaps and guides don't need one.
   if (primary == null && ctxDomain) {
+    // Its members in the learner's order (`tracks` comes ordered), archived ones included.
+    const domainMembers = ctxDomain.tracks
+      .map((t) => subjects.find((s) => s.id === t.id))
+      .filter((s): s is Subject => s !== undefined);
     return (
       <DomainHome
         domain={ctxDomain}
-        tracks={subjects.filter((s) => s.learning_domain_id === ctxDomain.id && !s.is_archived)}
+        tracks={domainMembers.filter((s) => !s.is_archived)}
+        archived={domainMembers.filter((s) => s.is_archived)}
         capabilities={ctxCapabilities ?? UNASSIGNED_CAPABILITIES}
-        onOpenTrack={(id, path) => {
-          // The learner's own click makes the preparation the context, so the screen opened is its own.
-          if (selectContext) selectContext({ kind: 'track', id }); else select(id);
-          if (path) navigate(path);
-        }}
       />
     );
   }
@@ -849,7 +802,7 @@ export const HomePage: React.FC = () => {
       <PageHead
         title="Nothing to measure yet"
         sub="Import a question bank and PrepBench will start keeping track of where you stand."
-        actions={<Button variant="contained" onClick={() => navigate('/question-bank')}>Import questions</Button>}
+        actions={<Button variant="contained" onClick={() => navigate(prepLink('/question-bank'))}>Import questions</Button>}
       />
     );
   }
@@ -857,10 +810,7 @@ export const HomePage: React.FC = () => {
   // Explicit unassigned state:
   if (primary == null) {
     return (
-      <UnassignedHome
-        subjects={subjects}
-        onSelect={(id) => select(id)}
-      />
+      <UnassignedHome />
     );
   }
 
@@ -929,7 +879,7 @@ export const HomePage: React.FC = () => {
         <Button
           variant="contained"
           component={RouterLink}
-          to={labPath}
+          to={prepLink(labPath)}
         >
           {labOpen}
         </Button>
@@ -959,7 +909,7 @@ export const HomePage: React.FC = () => {
         <Button
           variant="contained"
           component={RouterLink}
-          to={`/exam-setup?subject=${primary.id}`}
+          to={prepLink(`/exam-setup`, primary.id)}
         >
           Start Practice Exam
         </Button>
@@ -967,13 +917,13 @@ export const HomePage: React.FC = () => {
     }
     if (capabilities.interview) {
       return (
-        <Button variant="contained" component={RouterLink} to="/interview-practice">
+        <Button variant="contained" component={RouterLink} to={prepLink('/interview-practice')}>
           Practice Interview
         </Button>
       );
     }
     return (
-      <Button variant="contained" component={RouterLink} to={`/subjects/${primary.id}`}>
+      <Button variant="contained" component={RouterLink} to={prepLink(`/subjects/${primary.id}`, primary.id)}>
         Explore Preparation
       </Button>
     );
@@ -985,7 +935,7 @@ export const HomePage: React.FC = () => {
         eyebrow={(
           <Box
             component={RouterLink}
-            to={`/subjects/${primary.id}`}
+            to={prepLink(`/subjects/${primary.id}`, primary.id)}
             sx={{
               color: 'inherit', textDecoration: 'none',
               '&:hover': { color: 'primary.main' },
@@ -1001,7 +951,7 @@ export const HomePage: React.FC = () => {
           : `${description ? `${description}. ` : ''}Learn each roadmap topic, practise it, and demonstrate it against its success criterion.`}
         actions={
           <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-            <Button variant="outlined" component={RouterLink} to={`/subjects/${primary.id}`}>
+            <Button variant="outlined" component={RouterLink} to={prepLink(`/subjects/${primary.id}`, primary.id)}>
               Subject Overview
             </Button>
             {primaryCta}
@@ -1054,7 +1004,7 @@ export const HomePage: React.FC = () => {
             <Detail sx={{ mt: (t) => t.typography.pxToRem(10) }}>
               {targetRoles?.length
                 ? 'Your roles that use this preparation'
-                : <Box component={RouterLink} to="/preparations/roles/new" sx={{ color: 'primary.main' }}>Add a role you are preparing for</Box>}
+                : <Box component={RouterLink} to={prepLink('/preparations/roles/new')} sx={{ color: 'primary.main' }}>Add a role you are preparing for</Box>}
             </Detail>
           </Box>
           <Box sx={{ p: (t) => t.typography.pxToRem(14), borderRadius: '8px', bgcolor: t.surface2, border: `1px solid ${t.line}` }}>
@@ -1148,7 +1098,7 @@ export const HomePage: React.FC = () => {
                 <Detail sx={{ mt: '8px' }}>
                   Read from the work you did in this preparation: each item graded against the model, a
                   scenario's answer key or your own explanation.{' '}
-                  <Box component={RouterLink} to="/evidence" sx={{ color: 'primary.main' }}>See the evidence</Box>
+                  <Box component={RouterLink} to={prepLink('/evidence')} sx={{ color: 'primary.main' }}>See the evidence</Box>
                 </Detail>
               </Box>
             ) : (
@@ -1187,7 +1137,7 @@ export const HomePage: React.FC = () => {
                   detail={`All ${primary.question_count} real questions with option breakdowns and explanations`}
                   middle={<Pill tone="accent">{primary.question_count} Qs</Pill>}
                   action={
-                    <Button size="small" variant="contained" component={RouterLink} to="/question-bank">
+                    <Button size="small" variant="contained" component={RouterLink} to={prepLink('/question-bank')}>
                       Open Bank
                     </Button>
                   }
@@ -1203,7 +1153,7 @@ export const HomePage: React.FC = () => {
                         0 Qs Loaded
                       </Button>
                     ) : (
-                      <Button size="small" variant="outlined" component={RouterLink} to={`/exam-setup?subject=${primary.id}`}>
+                      <Button size="small" variant="outlined" component={RouterLink} to={prepLink(`/exam-setup`, primary.id)}>
                         Start Mock
                       </Button>
                     )
@@ -1213,7 +1163,7 @@ export const HomePage: React.FC = () => {
                   title="Spaced Repetition Queue"
                   detail="Review misses and spaced repetition cards powered by SuperMemo SM-2 algorithm"
                   action={
-                    <Button size="small" variant="outlined" component={RouterLink} to="/review">
+                    <Button size="small" variant="outlined" component={RouterLink} to={prepLink('/review')}>
                       Review Queue
                     </Button>
                   }
@@ -1234,7 +1184,7 @@ export const HomePage: React.FC = () => {
                           ? 'Predict, change and watch: table history, Auto Loader, pipeline datasets, jobs, skew and privileges'
                           : 'Manipulate pipeline parameters, inject transient faults, and observe mechanistic causality'}
                     action={
-                      <Button size="small" variant="contained" component={RouterLink} to={labPath}>
+                      <Button size="small" variant="contained" component={RouterLink} to={prepLink(labPath)}>
                         {labOpen}
                       </Button>
                     }
@@ -1244,7 +1194,7 @@ export const HomePage: React.FC = () => {
                       title="Databricks Lab"
                       detail="Six experiments on the exam topics: table history, Auto Loader, pipeline datasets, jobs, skew and privileges"
                       action={
-                        <Button size="small" variant="outlined" component={RouterLink} to={DATABRICKS_LAB.basePath}>
+                        <Button size="small" variant="outlined" component={RouterLink} to={prepLink(DATABRICKS_LAB.basePath)}>
                           Open Databricks Lab
                         </Button>
                       }
@@ -1270,7 +1220,7 @@ export const HomePage: React.FC = () => {
                 title="Enterprise Production Scenarios"
                 detail="Real incident case studies: RACI bridges, SLA breaches, and production triage"
                 action={
-                  <Button size="small" variant="outlined" component={RouterLink} to="/scenarios">
+                  <Button size="small" variant="outlined" component={RouterLink} to={prepLink('/scenarios')}>
                     Explore Scenarios
                   </Button>
                 }
@@ -1283,7 +1233,7 @@ export const HomePage: React.FC = () => {
                   title="System Design Studio"
                   detail="Interactive architecture prompts: ingestion, partitioning, and service boundaries"
                   action={
-                    <Button size="small" variant="outlined" component={RouterLink} to="/system-design">
+                    <Button size="small" variant="outlined" component={RouterLink} to={prepLink('/system-design')}>
                       Open Studio
                     </Button>
                   }
@@ -1292,7 +1242,7 @@ export const HomePage: React.FC = () => {
                   title="Verbal Interview Practice"
                   detail="Speech-recorded diagnostic questions with automated AI rubric analysis"
                   action={
-                    <Button size="small" variant="outlined" component={RouterLink} to="/interview-practice">
+                    <Button size="small" variant="outlined" component={RouterLink} to={prepLink('/interview-practice')}>
                       Practice Rounds
                     </Button>
                   }
@@ -1314,7 +1264,7 @@ export const HomePage: React.FC = () => {
                 variant="outlined"
                 size="small"
                 component={RouterLink}
-                to={labPath}
+                to={prepLink(labPath)}
               >
                 {hasLakehouse ? 'Lakehouse Sandbox' : hasKafkaLab || labIsDatabricks ? 'All six experiments' : 'All five experiments'}
               </Button>
@@ -1340,12 +1290,12 @@ export const HomePage: React.FC = () => {
             </Typography>
             <Stack direction="row" spacing={1.5} sx={{ mt: (t) => t.typography.pxToRem(16), justifyContent: 'center' }}>
               {isCertification && (
-                <Button variant="contained" component={RouterLink} to="/question-bank">
+                <Button variant="contained" component={RouterLink} to={prepLink('/question-bank')}>
                   Open Question Bank
                 </Button>
               )}
               {capabilities.interview && (
-                <Button variant="outlined" component={RouterLink} to="/interview-practice">
+                <Button variant="outlined" component={RouterLink} to={prepLink('/interview-practice')}>
                   Interview Practice
                 </Button>
               )}
@@ -1406,7 +1356,7 @@ export const HomePage: React.FC = () => {
                   Compose Station A (Ingestion) &rarr; Station B (Storage) &rarr; Station C (Delta Lake ACID engine) with telemetry.
                 </Typography>
                 <Actions sx={{ mt: (t) => t.typography.pxToRem(12) }}>
-                  <Button size="small" variant="contained" component={RouterLink} to="/databricks-sandbox">
+                  <Button size="small" variant="contained" component={RouterLink} to={prepLink('/databricks-sandbox')}>
                     Open Lakehouse Lab
                   </Button>
                 </Actions>
@@ -1423,7 +1373,7 @@ export const HomePage: React.FC = () => {
                     {e.purpose}
                   </Typography>
                   <Actions sx={{ mt: (t) => t.typography.pxToRem(12) }}>
-                    <Button size="small" variant="contained" component={RouterLink} to={`${DATABRICKS_LAB.basePath}/${e.slug}`} aria-label={`Launch ${e.title}`}>
+                    <Button size="small" variant="contained" component={RouterLink} to={prepLink(`${DATABRICKS_LAB.basePath}/${e.slug}`)} aria-label={`Launch ${e.title}`}>
                       Launch Experiment
                     </Button>
                   </Actions>
@@ -1442,7 +1392,7 @@ export const HomePage: React.FC = () => {
                       {e.purpose}
                     </Typography>
                     <Actions sx={{ mt: (t) => t.typography.pxToRem(12) }}>
-                      <Button size="small" variant="contained" component={RouterLink} to={`${KAFKA_LAB.basePath}/${e.slug}`} aria-label={`Launch ${e.title}`}>
+                      <Button size="small" variant="contained" component={RouterLink} to={prepLink(`${KAFKA_LAB.basePath}/${e.slug}`)} aria-label={`Launch ${e.title}`}>
                         Launch Experiment
                       </Button>
                     </Actions>
@@ -1460,7 +1410,7 @@ export const HomePage: React.FC = () => {
                     Manipulate ForEach batchCount, parallelCopies, and DIUs against source connection pool limits to observe throttling.
                   </Typography>
                   <Actions sx={{ mt: (t) => t.typography.pxToRem(12) }}>
-                    <Button size="small" variant="contained" component={RouterLink} to="/lab/adf/concurrency" aria-label="Launch Concurrency Budget">
+                    <Button size="small" variant="contained" component={RouterLink} to={prepLink('/lab/adf/concurrency')} aria-label="Launch Concurrency Budget">
                       Launch Experiment
                     </Button>
                   </Actions>
@@ -1474,7 +1424,7 @@ export const HomePage: React.FC = () => {
                     Inject transient failures mid-copy. Compare updating watermark on completion vs success with Append vs Upsert sink.
                   </Typography>
                   <Actions sx={{ mt: (t) => t.typography.pxToRem(12) }}>
-                    <Button size="small" variant="contained" component={RouterLink} to="/lab/adf/watermark" aria-label="Launch Watermark & Transient Failure">
+                    <Button size="small" variant="contained" component={RouterLink} to={prepLink('/lab/adf/watermark')} aria-label="Launch Watermark & Transient Failure">
                       Launch Experiment
                     </Button>
                   </Actions>

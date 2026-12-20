@@ -10,6 +10,7 @@ import { LoadingState } from '../common/States';
 import { usePreparation } from '../../context/PreparationContext';
 import { ADF_LAB, hasLabPack, type LabSpec } from '../../services/adfLab/lab';
 import type { ActiveContext } from '../../context/PreparationContext';
+import { usePrepLink } from '../../context/usePrepLink';
 
 /**
  * A lab (the ADF Behaviour Lab, the Kafka Lab) is for the preparation the learner is working in,
@@ -19,6 +20,7 @@ import type { ActiveContext } from '../../context/PreparationContext';
  * A Domain that pins the lab's guide runs it too, and the runs are the Domain's (spec §6.9).
  */
 export const LabGate: React.FC<{ lab: LabSpec; title: string; children: (prep: ActiveContext) => React.ReactNode }> = ({ lab, title, children }) => {
+  const prepLink = usePrepLink();
   const { active: selected, loading } = usePreparation();
 
   if (loading) return <LoadingState label="Loading your preparation…" />;
@@ -29,7 +31,7 @@ export const LabGate: React.FC<{ lab: LabSpec; title: string; children: (prep: A
         eyebrow={lab.name}
         title={title}
         sub={`The ${lab.name} works in ${lab.forWhom}. Pick one from the header first.`}
-        actions={<Button component={RouterLink} to="/preparations" variant="outlined">Your preparations</Button>}
+        actions={<Button component={RouterLink} to={prepLink('/preparations')} variant="outlined">Your preparations</Button>}
       />
     );
   }
@@ -41,7 +43,7 @@ export const LabGate: React.FC<{ lab: LabSpec; title: string; children: (prep: A
         title={title}
         sub={`${selected.name} has no ${lab.guideTitle} attached, so the ${lab.name} does not apply to it. `
           + `It works in a preparation with ${lab.guideName} attached.`}
-        actions={<Button component={RouterLink} to="/lab" variant="outlined">Learning Lab</Button>}
+        actions={<Button component={RouterLink} to={prepLink('/lab')} variant="outlined">Learning Lab</Button>}
       />
     );
   }

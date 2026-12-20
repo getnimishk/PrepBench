@@ -28,6 +28,7 @@ import {
 } from '../components/ui/primitives';
 import { GuideMarkdown } from '../components/guide/GuideMarkdown';
 import { MONO_STACK } from '../theme/tokens';
+import { usePrepLink } from '../context/usePrepLink';
 
 /**
  * A topic's study guide.
@@ -62,6 +63,7 @@ function provenance(section: TopicGuideSection): string {
 const blankToNull = (value?: string | null) => (value && value.trim() ? value.trim() : null);
 
 export const TopicGuidePage: React.FC = () => {
+  const prepLink = usePrepLink();
   const { roadmapId, topicId } = useParams<{ roadmapId: string; topicId: string }>();
   const rid = Number(roadmapId);
   const tid = Number(topicId);
@@ -271,7 +273,7 @@ export const TopicGuidePage: React.FC = () => {
     <Row
       title="Chart Sandbox"
       detail="An instrument for this section: predict, manipulate, observe, explain"
-      action={<Button variant="outlined" component={RouterLink} to="/chart-sandbox" aria-label="Open the Chart Sandbox">Open</Button>}
+      action={<Button variant="outlined" component={RouterLink} to={prepLink('/chart-sandbox')} aria-label="Open the Chart Sandbox">Open</Button>}
       sx={{ mt: '18px', borderTop: '1px solid', borderColor: 'divider' }}
     />
   );
@@ -293,7 +295,7 @@ export const TopicGuidePage: React.FC = () => {
       >
         <Link
           component={RouterLink}
-          to="/roadmaps"
+          to={prepLink('/roadmaps')}
           sx={{
             display: 'inline-flex',
             alignItems: 'center',
@@ -308,7 +310,7 @@ export const TopicGuidePage: React.FC = () => {
         <Box component="span" aria-hidden sx={{ opacity: 0.5 }}>›</Box>
         <Link
           component={RouterLink}
-          to={`/roadmaps/${rid}`}
+          to={prepLink(`/roadmaps/${rid}`)}
           sx={{
             display: 'inline-flex',
             alignItems: 'center',
@@ -323,7 +325,7 @@ export const TopicGuidePage: React.FC = () => {
         <Box component="span" aria-hidden sx={{ opacity: 0.5 }}>›</Box>
         <Link
           component={RouterLink}
-          to={`/roadmaps/${rid}/topics/${tid}`}
+          to={prepLink(`/roadmaps/${rid}/topics/${tid}`)}
           sx={{
             display: 'inline-flex',
             alignItems: 'center',
@@ -345,12 +347,12 @@ export const TopicGuidePage: React.FC = () => {
         sub={topic.learning_objective ? `Objective: ${topic.learning_objective}` : 'Reading builds the mental model. Unprompted demonstration proves you can retrieve it.'}
         actions={(
           <>
-            <Button variant="outlined" onClick={() => navigate(`/roadmaps/${rid}/topics/${tid}`)}>← Topic criteria</Button>
+            <Button variant="outlined" onClick={() => navigate(prepLink(`/roadmaps/${rid}/topics/${tid}`))}>← Topic criteria</Button>
             <Button
               variant="contained"
               color="ink"
               disabled={!topic.success_criteria}
-              onClick={() => navigate(`/roadmaps/${rid}/topics/${tid}/demonstrate`)}
+              onClick={() => navigate(prepLink(`/roadmaps/${rid}/topics/${tid}/demonstrate`))}
             >
               Demonstrate
             </Button>
@@ -448,7 +450,7 @@ export const TopicGuidePage: React.FC = () => {
                         variant="contained"
                         color="ink"
                         component={RouterLink}
-                        to={guideChapterPath(ch.pack_id, ch.chapter_id, { roadmapId: rid, topicId: tid })}
+                        to={prepLink(guideChapterPath(ch.pack_id, ch.chapter_id, { roadmapId: rid, topicId: tid }))}
                       >
                         Read Chapter {ch.chapter_number}
                       </Button>
@@ -633,7 +635,7 @@ export const TopicGuidePage: React.FC = () => {
                       variant="contained"
                       color="ink"
                       disabled={!topic.success_criteria}
-                      onClick={() => navigate(`/roadmaps/${rid}/topics/${tid}/demonstrate`)}
+                      onClick={() => navigate(prepLink(`/roadmaps/${rid}/topics/${tid}/demonstrate`))}
                       sx={{ mt: '12px' }}
                     >
                       Demonstrate this topic

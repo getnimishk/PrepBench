@@ -265,6 +265,47 @@ def test_a_failed_migration_stops_startup():
         database._migration_failures.clear()
 
 
+def test_a_failed_migration_points_to_the_first_backup_and_the_recovery_steps():
+    """
+    The message used to say "Restore your last backup of exam_simulator.db and try
+    again". After a failed retry the last backup is the one recovery must never use:
+    it was taken after a failed start and may hold part of that start's changes. And
+    recovery starts the previous release, not this one again (the learner's decision
+    of 2026-12-18; docs/wiki/Domains.md, Recovery).
+    """
+    from app.core import database
+
+    try:
+        database._log_migration_failure("some_step", RuntimeError("boom"))
+        with pytest.raises(database.MigrationFailedError) as raised:
+            database._raise_if_migrations_failed()
+        message = str(raised.value)
+        assert "last backup" not in message
+        assert "try again" not in message
+        assert "because it is newest" not in message
+        assert "Do not choose the newest backup" not in message
+        assert message == (
+            "1 database migration step(s) failed, so the schema is only partially upgraded "
+            "and PrepBench will not start on it. To go back, follow the Recovery steps in "
+            "docs/wiki/Domains.md: stop PrepBench, move exam_simulator.db, -wal and -shm "
+            "aside, and copy to exam_simulator.db, from backups/ (the folder next to it), the "
+            "backup this upgrade took before its first start tried the migration. Select the "
+            "earliest backup from the current upgrade attempt whose name matches this upgrade's "
+            "first data step. The prefix depends on the upgrade: for example, "
+            "pre-domains-pins-v1-<UTC timestamp>.db for the Domains pins upgrade, or "
+            "pre-domains-order-v1-<UTC timestamp>.db for this Domain Home release. Do not select "
+            "a later backup with the same prefix merely because it is newer; a backup made by a "
+            "retry may contain partial changes from the failed start. Never use a backup named "
+            "after another step. If you can't identify that "
+            "backup, stop and do not guess. Once it is restored, start the release you had "
+            "before this upgrade. If this upgrade took no backup at all (PrepBench takes one "
+            "only when a Domains data step is still to run), there is nothing of it to restore: "
+            "restore nothing and read the Details. Details -- some_step: boom"
+        )
+    finally:
+        database._migration_failures.clear()
+
+
 def test_a_clean_migration_run_does_not_raise():
     """The guard must not turn a normal startup into a failure."""
     from app.core import database

@@ -23,6 +23,7 @@ import { Link as RouterLink } from 'react-router-dom';
 import { Box, Button, Card, CardContent, Chip, Stack, Typography, alpha, useTheme } from '@mui/material';
 import { Activity, Database, FlaskConical, Workflow } from 'lucide-react';
 import { PageHead, Eyebrow } from '../components/ui/primitives';
+import { usePrepLink } from '../context/usePrepLink';
 
 interface SandboxCard {
   id: string;
@@ -161,6 +162,7 @@ const LOOP_STEPS = [
 ] as const;
 
 export const LearningLabPage: React.FC = () => {
+  const prepLink = usePrepLink();
   const theme = useTheme();
 
   // Icon box styling uses MUI alpha() to derive theme-safe backgrounds in both modes.
@@ -313,7 +315,7 @@ export const LearningLabPage: React.FC = () => {
                   <Button
                     variant="contained"
                     component={RouterLink}
-                    to={sb.path}
+                    to={prepLink(sb.path)}
                     size="small"
                     // Starts with the visible text, so a voice-control user who
                     // says "click Open sandbox" reaches it (WCAG 2.5.3 Label in

@@ -3,7 +3,7 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Link as RouterLink } from 'react-router-dom';
+import { Link as RouterLink, useLocation } from 'react-router-dom';
 import {
   Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, TextField, Typography,
 } from '@mui/material';
@@ -21,6 +21,7 @@ import { ErrorState, LoadingState } from '../components/common/States';
 import { Actions, Detail, Grid, Note, PageHead, Panel, PanelHead, Pill, Row, Section } from '../components/ui/primitives';
 import type { LearningDomain, LearningDomainDeletePreview, Subject, SubjectContentPack } from '../types/subject';
 import type { ContentPackSummary } from '../types/contentPack';
+import { usePrepLink } from '../context/usePrepLink';
 
 /**
  * Domains (Domains spec v1.0 §6.1; decisions 9 and 10).
@@ -145,7 +146,8 @@ const DomainPanel: React.FC<{
   const titleId = `domain-${domain.id}-title`;
 
   return (
-    <Panel component="section" aria-labelledby={titleId}>
+    // `domain-<id>`: Domain Home's "Domain settings" opens this panel (Domain navigation Phase 3).
+    <Panel component="section" aria-labelledby={titleId} id={`domain-${domain.id}`} tabIndex={-1}>
       <PanelHead
         eyebrow="Domain"
         title={domain.name}
@@ -264,6 +266,7 @@ const DomainPanel: React.FC<{
 
       <PackVersionDialog
         change={change}
+        preparationId={null}
         busy={change !== null && busy === `pack-${change.packId}`}
         onCancel={() => setChange(null)}
         onConfirm={() => void confirmUpgrade()}
@@ -275,6 +278,7 @@ const DomainPanel: React.FC<{
 // ---- the page ------------------------------------------------------------------
 
 export const DomainsPage: React.FC = () => {
+  const prepLink = usePrepLink();
   const { refresh } = usePreparation();
   const [domains, setDomains] = useState<LearningDomain[] | null>(null);
   const [subjects, setSubjects] = useState<Subject[]>([]);
@@ -297,6 +301,21 @@ export const DomainsPage: React.FC = () => {
   const [preview, setPreview] = useState<LearningDomainDeletePreview | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
+
+  // Opened at `#domain-<id>` (Domain Home's "Domain settings"): once the Domains are read,
+  // that panel is scrolled to and focused, once per hash. An id with no panel does nothing.
+  const { hash } = useLocation();
+  const focusedHash = useRef<string | null>(null);
+  useEffect(() => {
+    if (domains === null || !hash || focusedHash.current === hash) return;
+    const id = /^#domain-(\d+)$/.exec(hash)?.[1];
+    if (!id) return;
+    focusedHash.current = hash;
+    const panel = document.getElementById(`domain-${id}`);
+    if (!panel) return;
+    panel.scrollIntoView({ block: 'start' });
+    panel.focus();
+  }, [domains, hash]);
 
   // Two changes in quick succession reload twice; only the latest reload's answer is shown.
   const latestLoad = useRef(0);
@@ -412,7 +431,7 @@ export const DomainsPage: React.FC = () => {
         eyebrow="Preparation portfolio"
         title="Domains"
         sub="A Domain is a broad subject you work in, such as Azure or Data Engineering. Its preparations are your objectives inside it. A preparation sits in one Domain or stands alone, and only you put it there: nothing is grouped by name."
-        actions={<Button variant="outlined" component={RouterLink} to="/preparations">My Preparations</Button>}
+        actions={<Button variant="outlined" component={RouterLink} to={prepLink('/preparations')}>My Preparations</Button>}
       />
 
       {message && (

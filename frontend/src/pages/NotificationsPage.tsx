@@ -11,6 +11,7 @@ import { apiErrorMessage } from '../services/apiError';
 import { EmptyState, ErrorState, LoadingState } from '../components/common/States';
 import type { AppNotification } from '../types/system';
 import { Eyebrow, PageHead, Panel, Pill, Row, Section } from '../components/ui/primitives';
+import { usePrepLink } from '../context/usePrepLink';
 
 /**
  * Only things that change what you should do next -- the prototype's list, and
@@ -21,6 +22,12 @@ import { Eyebrow, PageHead, Panel, Pill, Row, Section } from '../components/ui/p
  * goes away when what it asks for is done.
  */
 export const NotificationsPage: React.FC = () => {
+  const prepLink = usePrepLink();
+  // Every notification opens the preparation it is about, whichever context is open (navigation
+  // design, Phase 2): its own Domain opens it, another context prompts, an empty header adopts it.
+  // The server's old `?subject=` on "Take a mock" is dropped by the same rule.
+  const hrefOf = (n: AppNotification) =>
+    (n.subject_id != null ? prepLink(n.action_path, n.subject_id) : n.action_path);
   const [items, setItems] = useState<AppNotification[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Which triggers are on, for the delivery panel. Unsaid when unreadable.
@@ -53,7 +60,7 @@ export const NotificationsPage: React.FC = () => {
         eyebrow="Activity"
         title="Notifications"
         sub="Only things that change what you should do next. Each one clears itself when it is done, and PrepBench does not notify you to create streaks."
-        actions={<Button component={RouterLink} to="/settings/notifications" variant="outlined">What raises one</Button>}
+        actions={<Button component={RouterLink} to={prepLink('/settings/notifications')} variant="outlined">What raises one</Button>}
       />
 
       {error && <ErrorState what="Could not work out your notifications" saved="nothing_to_save" detail={error} onRetry={load} />}
@@ -84,7 +91,7 @@ export const NotificationsPage: React.FC = () => {
                     {n.severity === 'warning' ? 'Evidence moved' : 'Waiting for you'}
                   </Pill>
                 )}
-                action={<Button component={RouterLink} to={n.action_path} variant="outlined">{n.action_label}</Button>}
+                action={<Button component={RouterLink} to={hrefOf(n)} variant="outlined">{n.action_label}</Button>}
               />
             ))}
           </Box>
@@ -100,7 +107,7 @@ export const NotificationsPage: React.FC = () => {
               ? `${triggers.on} of ${triggers.total} kinds of alert switched on · raised only when something is actually due`
               : 'Raised only when something is actually due'}
             middle={triggers ? <Pill tone={triggers.on > 0 ? 'success' : 'neutral'}>{triggers.on > 0 ? 'On' : 'Off'}</Pill> : undefined}
-            action={<Button component={RouterLink} to="/settings/notifications" variant="outlined" aria-label="Change alert settings">Change</Button>}
+            action={<Button component={RouterLink} to={prepLink('/settings/notifications')} variant="outlined" aria-label="Change alert settings">Change</Button>}
           />
           <Row
             title="Streaks and encouragement"

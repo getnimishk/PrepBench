@@ -53,8 +53,12 @@ export const PageHead: React.FC<{
   /** Something that belongs under the sub-line inside the title column. */
   children?: React.ReactNode;
   titleId?: string;
+  /** For a page that moves focus to its title when it appears: a ref, `tabIndex={-1}` and a description. */
+  titleRef?: React.Ref<HTMLHeadingElement>;
+  titleTabIndex?: number;
+  titleDescribedBy?: string;
   sx?: Sx;
-}> = ({ eyebrow, title, sub, actions, children, titleId, sx }) => (
+}> = ({ eyebrow, title, sub, actions, children, titleId, titleRef, titleTabIndex, titleDescribedBy, sx }) => (
   <Box
     sx={mergeSx(
       { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '22px', flexWrap: 'wrap' },
@@ -67,6 +71,9 @@ export const PageHead: React.FC<{
         variant="h4"
         component="h1"
         id={titleId}
+        ref={titleRef}
+        tabIndex={titleTabIndex}
+        aria-describedby={titleDescribedBy}
         sx={{ mt: '7px', mb: sub != null ? '14px' : '10px', overflowWrap: 'break-word' }}
       >
         {title}
@@ -116,6 +123,7 @@ export const Panel = React.forwardRef<HTMLDivElement, {
   tabIndex?: number;
   'aria-label'?: string;
   'aria-labelledby'?: string;
+  'aria-busy'?: boolean;
 }>(({ children, soft = false, component = 'div', sx, ...rest }, ref) => (
   <Box
     ref={ref}

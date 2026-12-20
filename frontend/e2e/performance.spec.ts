@@ -3,7 +3,7 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import { expect, test } from './fixtures';
-import { pickPreparation, tag } from './helpers';
+import { openIn, pickContext, seedDomainHome, tag } from './helpers';
 import { dbRow } from './db';
 
 /**
@@ -66,8 +66,8 @@ test('screens stay usable with a large bank, a large roadmap and many areas', as
   const header = 'text,question_type,difficulty,domain,topic,certification,explanation,option_1,option_1_correct,option_2,option_2_correct';
   const rows = Array.from({ length: 2000 }, (_, i) =>
     `"Large bank ${t} question ${i}: which of these holds in area ${i % 20}?",single_choice,medium,Area ${i % 20},Topic ${i % 60},${certification},"Explanation ${i}.",Right,true,Wrong,false`);
-  await page.goto('/question-bank');
-  await pickPreparation(page, name);
+  await page.goto('/');
+  await openIn(page, name, '/question-bank');
   await page.getByRole('main').getByRole('button', { name: 'Import', exact: true }).click();
   await timed('import: 2,000 rows checked', async () => {
     await page.locator('input[type="file"]').setInputFiles({
@@ -154,4 +154,49 @@ test('screens stay usable with a large bank, a large roadmap and many areas', as
   for (const [step, ms] of Object.entries(timings)) {
     expect(ms, `${step} took ${ms} ms (budget ${BUDGETS_MS[step]} ms)`).toBeLessThan(BUDGETS_MS[step]);
   }
+});
+
+/**
+ * Domain navigation Phase 3, §13 D11: Domain Home with three preparations and something in
+ * every section settles within a measured budget, never above 2 s. The clock runs from the
+ * navigation until each of the five regions reports aria-busy="false" (§4, "settled").
+ * Measured alone (--project=performance --no-deps) on 2026-12-18, twice: 875 ms and 856 ms, each
+ * with 37 /api/v1 requests. The budget is min(2 x the slower run, 2000 ms) = 1750 ms.
+ */
+const DOMAIN_HOME_SECTIONS = ['Your path', 'Pick up here', 'Study', 'Proven', 'Recent'];
+const DOMAIN_HOME_CEILING_MS = 2_000;
+const DOMAIN_HOME_BUDGET_MS = Math.min(2 * 875, DOMAIN_HOME_CEILING_MS);
+
+test('Domain Home with three preparations settles within budget', async ({ page, request }, testInfo) => {
+  test.setTimeout(180_000);
+  const domain = await seedDomainHome(request, 'Perf Domain');
+  await page.goto('/');
+  await pickContext(page, domain.name);
+
+  const calls: string[] = [];
+  let counting = false;
+  page.on('request', (r) => {
+    if (counting && new URL(r.url()).pathname.startsWith('/api/v1')) calls.push(new URL(r.url()).pathname);
+  });
+  counting = true;
+  const started = Date.now();
+  await page.goto('/');
+  // Exactly the five regions, by name, so the wait below can never pass on nothing.
+  const regions = DOMAIN_HOME_SECTIONS.map((name) => page.getByRole('region', { name }));
+  for (const region of regions) await expect(region).toHaveCount(1);
+  const handles = await Promise.all(regions.map((r) => r.elementHandle()));
+  await page.waitForFunction(
+    (els) => els.every((el) => el !== null && el.getAttribute('aria-busy') === 'false'),
+    handles,
+    { timeout: 30_000 },
+  );
+  const settledMs = Date.now() - started;
+  counting = false;
+
+  await testInfo.attach('domain-home-timing.json', {
+    body: JSON.stringify({ settledMs, apiRequests: calls.length, paths: calls }, null, 2),
+    contentType: 'application/json',
+  });
+  console.log(`Domain Home settled in ${settledMs} ms with ${calls.length} /api/v1 requests`);
+  expect(settledMs, 'Domain Home settles under its budget').toBeLessThanOrEqual(Math.min(DOMAIN_HOME_BUDGET_MS, DOMAIN_HOME_CEILING_MS));
 });

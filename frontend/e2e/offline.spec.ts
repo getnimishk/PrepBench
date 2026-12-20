@@ -14,6 +14,15 @@ import { createCertification, createQuestion, tag, trackApi, waitForApiIdle } fr
 
 const cutOff = (page: Page) => page.route('**/api/v1/**', (route) => route.abort('connectionrefused'));
 const restore = (page: Page) => page.unroute('**/api/v1/**');
+/**
+ * The screen's own reads fail while the preparations and Domains still answer. With the server
+ * gone the navigation gate reports the preparations it could not read before any screen mounts
+ * (Domain navigation phase 1), so this is how a screen's own failure is reached.
+ */
+const cutOffAllButPreparations = (page: Page) => page.route('**/api/v1/**', (route) => {
+  const path = new URL(route.request().url()).pathname;
+  return /\/api\/v1\/(subjects|learning-domains)\/?$/.test(path) ? route.continue() : route.abort('connectionrefused');
+});
 
 test('an answer written while the server is unreachable is kept on the device, then saved when it is back', async ({ page, request }) => {
   const prompts = await (await request.get('/api/v1/system-design/prompts?limit=1')).json();
@@ -68,8 +77,21 @@ test('edits kept on the device survive closing the tab before the server comes b
   await expect.poll(async () => (await (await request.get(`/api/v1/system-design/prompts/${promptId}/draft`)).json()).sections?.trade_offs).toBe(words);
 });
 
-test('a screen that cannot load says why and that nothing changed, and loads on retry', async ({ page }) => {
+test('with the server gone, a screen says the preparations could not be read and nothing changed, and loads on retry', async ({ page }) => {
   await cutOff(page);
+  await page.goto('/roadmaps');
+
+  const failure = page.getByText(/Could not load your preparations\. Could not reach the PrepBench server\..*Nothing was changed\./);
+  await expect(failure).toBeVisible();
+
+  await restore(page);
+  await page.getByRole('button', { name: 'Retry' }).first().click();
+  await expect(failure).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'Roadmaps', level: 1 })).toBeVisible();
+});
+
+test('a screen that cannot load says why and that nothing changed, and loads on retry', async ({ page }) => {
+  await cutOffAllButPreparations(page);
   await page.goto('/roadmaps');
 
   const failure = page.getByText(/Could not load your roadmaps\. Could not reach the PrepBench server\..*Nothing was changed\./);
@@ -83,21 +105,17 @@ test('a screen that cannot load says why and that nothing changed, and loads on 
 
 /**
  * Screens that used to answer a failed read with a claim about the learner's
- * data: an empty list, a zero, a step still to do. Each is opened with the
- * server gone, and must say what failed and claim none of those.
+ * data: an empty list, a zero, a step still to do. Each is opened with its own
+ * reads failing (the preparations still answer), and must say what failed and
+ * claim none of those.
  */
-const SCREENS: { route: string; failure: RegExp }[] = [
-  { route: '/preparations', failure: /Could not load your preparations/ },
-  { route: '/exam-setup', failure: /Could not load your preparations/ },
-  { route: '/practice', failure: /Could not load your preparations/ },
-  // Nothing is chosen in this spec, so Review asks for no queue (Phase 8: never every
-  // preparation's) -- what it could not read is the preparations themselves.
-  { route: '/review', failure: /Could not load your preparations/ },
+const SCREENS: { route: string; failure: RegExp; true?: RegExp[] }[] = [
   { route: '/interview-practice', failure: /Could not load the interview rounds/ },
   { route: '/interview-practice/library', failure: /Could not load the question library/ },
   { route: '/settings/ai', failure: /Could not load your AI providers/ },
   { route: '/settings', failure: /Could not be read/ },
-  { route: '/onboarding', failure: /could not be checked/ },
+  // The preparations answer here, so the steps it counts as to do really are; the unread ones say "Not checked".
+  { route: '/onboarding', failure: /could not be checked/, true: [/steps to go/] },
 ];
 
 const CLAIMS = [
@@ -105,16 +123,35 @@ const CLAIMS = [
   /All · 0/, /\b0 active/, /steps to go/, /Nothing to review/, /None configured/,
 ];
 
-test('no screen calls data it could not read empty', async ({ page }) => {
+// With the server gone, every screen -- these and the ones that need a preparation -- says the
+// preparations could not be read (the gate), and claims nothing.
+const ALL_SCREENS = ['/preparations', '/exam-setup', '/practice', '/review', ...SCREENS.map((s) => s.route)];
+
+test('with the server gone, no screen calls data it could not read empty', async ({ page }) => {
   await trackApi(page);
   test.setTimeout(120_000);
   await cutOff(page);
-  for (const { route, failure } of SCREENS) {
+  for (const route of ALL_SCREENS) {
+    await page.goto(route);
+    const main = page.locator('main');
+    await expect(main.getByText(/Could not load your preparations/).first(), route).toBeVisible();
+    await waitForApiIdle(page);
+    for (const claim of CLAIMS) {
+      await expect(main, `${route} claims ${claim}`).not.toContainText(claim);
+    }
+  }
+});
+
+test('no screen calls data it could not read empty', async ({ page }) => {
+  await trackApi(page);
+  test.setTimeout(120_000);
+  await cutOffAllButPreparations(page);
+  for (const { route, failure, true: holds = [] } of SCREENS) {
     await page.goto(route);
     const main = page.locator('main');
     await expect(main.getByText(failure).first(), route).toBeVisible();
     await waitForApiIdle(page);
-    for (const claim of CLAIMS) {
+    for (const claim of CLAIMS.filter((c) => !holds.some((h) => h.source === c.source))) {
       await expect(main, `${route} claims ${claim}`).not.toContainText(claim);
     }
   }
@@ -123,7 +160,7 @@ test('no screen calls data it could not read empty', async ({ page }) => {
 test('the preparation picker recovers by itself once the server answers', async ({ page }) => {
   await cutOff(page);
   await page.goto('/review');
-  const picker = page.getByRole('button', { name: /^Preparation: / });
+  const picker = page.getByRole('button', { name: /^Working in: / });
   await expect(picker).toHaveAccessibleName(/Preparations unavailable/);
 
   await restore(page);

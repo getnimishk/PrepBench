@@ -127,6 +127,8 @@ export interface Subject {
   lab_interview_question_count?: number;
   /** The Domain this preparation is in (Domains spec §6.1), or none: standalone. */
   learning_domain_id?: number | null;
+  /** Its place in that Domain's order, 1..n; null with no Domain. Read-only. */
+  learning_domain_position?: number | null;
 }
 
 /** A preparation in a Domain, as the Domains page lists it. */
@@ -135,6 +137,8 @@ export interface DomainTrack {
   name: string;
   kind: 'certification' | 'skill';
   is_archived: boolean;
+  /** Its place in the learner's order, 1..n. */
+  position?: number | null;
 }
 
 /** A Domain (`learning_domains`): a learning context of its own that can hold
@@ -303,6 +307,7 @@ export interface SubjectDeleteCounts {
   pins: number;
   learning_attempts_unlinked: number;
   interview_questions_unlinked: number;
+  exam_sittings: number;
 }
 
 /** The counts the confirmation lists, and the token the delete must send back:
@@ -446,4 +451,54 @@ export interface DailyGoals {
   /** Null when no preparation is selected. */
   certification: CertificationGoal | null;
   interview: InterviewGoal;
+}
+
+/** A real exam sitting the learner recorded for a certification: append-only. A
+ *  correction is a new entry that supersedes one. Never readiness, never evidence. */
+export interface ExamSitting {
+  id: number;
+  subject_id: number;
+  /** YYYY-MM-DD */
+  sat_on: string;
+  result: 'passed' | 'failed';
+  /** YYYY-MM-DD, only on a pass. */
+  valid_until: string | null;
+  supersedes_id: number | null;
+  note: string | null;
+  created_at: string;
+  /** False once a later entry corrects it. */
+  effective: boolean;
+  superseded_by_id: number | null;
+  /** YYYY-MM-DD the correction was made, in the learner's local day. */
+  corrected_on: string | null;
+}
+
+export interface ExamSittingCreate {
+  sat_on: string;
+  result: 'passed' | 'failed';
+  valid_until?: string | null;
+  supersedes_id?: number | null;
+  note?: string | null;
+}
+
+/** An unfinished session a preparation may own (Domain navigation Phase 3, D18).
+ *  `uncertain`: no preparation recorded and its certification string names none
+ *  alone; it is listed for each of `possible_subject_ids`. */
+export interface UnfinishedSession {
+  session_id: number;
+  subject_id: number | null;
+  ownership: 'recorded' | 'certification' | 'uncertain';
+  possible_subject_ids: number[];
+  title: string;
+  session_kind: 'mock' | 'drill';
+  status: 'in_progress' | 'paused';
+  answered: number;
+  total: number;
+  started_at: string;
+  time_allowed_seconds: number | null;
+  /** Within Home's 3-day rule. */
+  resumable: boolean;
+  /** The server's clock at the read. */
+  time_up: boolean;
+  seconds_remaining: number | null;
 }

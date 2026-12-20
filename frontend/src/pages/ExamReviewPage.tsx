@@ -20,21 +20,22 @@ import { StructuredAnswerKey } from '../components/exam/StructuredAnswer';
 import {
   Detail, Eyebrow, Grid, PageHead, Panel, Pill, Section, Sub, type Tone,
 } from '../components/ui/primitives';
+import { RecordOwnerCheck } from '../components/common/RecordOwnerCheck';
+import { usePrepLink } from '../context/usePrepLink';
 
 const DIFFICULTY_TONE: Record<string, Tone> = { easy: 'success', medium: 'warning', hard: 'danger' };
 
 export const ExamReviewPage: React.FC = () => {
   const { sessionId } = useParams<{ sessionId: string }>();
-  const navigate = useNavigate();
   const [exam, setExam] = useState<ExamDetail | null>(null);
   // The subject, for the one thing the session row cannot be trusted on: the
   // bar this paper should be judged against.
   const [subject, setSubject] = useState<Subject | null>(null);
+  // Its preparation couldn't be read: the review then can't be shown as anyone's (RecordOwnerCheck).
+  const [subjectUnreadable, setSubjectUnreadable] = useState(false);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
 
-  const [filter, setFilter] = useState<'all' | 'incorrect' | 'correct' | 'flagged'>('all');
-  const [currentIndex, setCurrentIndex] = useState(0);
 
   const sid = sessionId ? parseInt(sessionId, 10) : 0;
 
@@ -42,13 +43,13 @@ export const ExamReviewPage: React.FC = () => {
     if (isNaN(sid) || sid <= 0) return;
     setLoading(true);
     setFetchError(null);
+    setSubjectUnreadable(false);
+    setSubject(null);
     getExamDetails(sid)
       .then((detail) => {
         setExam(detail);
         if (detail.subject_id) {
-          getSubject(detail.subject_id).then(setSubject).catch(() => {
-            /* the page still works; it just cannot name the exam's own bar */
-          });
+          getSubject(detail.subject_id).then(setSubject).catch(() => setSubjectUnreadable(true));
         }
       })
       .catch((err) => {
@@ -64,6 +65,51 @@ export const ExamReviewPage: React.FC = () => {
     // would refetch on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sid]);
+
+
+  if (isNaN(sid) || sid <= 0) {
+    return (
+      <Box sx={{ maxWidth: 800, mt: 4 }}>
+        <Alert severity="error">Invalid Exam Session ID.</Alert>
+      </Box>
+    );
+  }
+
+  if (loading) return <LoadingState label="Loading this review…" />;
+
+  if (fetchError) {
+    return (
+      <Box sx={{ maxWidth: 800, mt: 4 }}>
+        <Alert severity="error" action={<Button color="inherit" size="small" onClick={fetchExamDetails}>Retry</Button>}>
+          {fetchError}
+        </Alert>
+      </Box>
+    );
+  }
+
+  if (!exam) return <Alert severity="error">Exam session #{sid} not found in database.</Alert>;
+
+  const isMock = exam.session_kind === 'mock';
+  // Its own preparation, once read: a preparation read for another sitting never counts.
+  const owner = exam.subject_id == null
+    ? null
+    : subject?.id === exam.subject_id ? subject : subjectUnreadable ? 'unavailable' : undefined;
+
+  // The review mounts only once the owner check passes, so a review not shown records nothing
+  // (it marks misses as reviewed when they are on screen).
+  return (
+    <RecordOwnerCheck what={isMock ? 'mock review' : 'practice review'} owner={owner} onRetry={fetchExamDetails}>
+      <ExamReview exam={exam} subject={subject?.id === exam.subject_id ? subject : null} sid={sid} />
+    </RecordOwnerCheck>
+  );
+};
+
+/** One sitting's review, shown under its own preparation. */
+const ExamReview: React.FC<{ exam: ExamDetail; subject: Subject | null; sid: number }> = ({ exam, subject, sid }) => {
+  const prepLink = usePrepLink();
+  const navigate = useNavigate();
+  const [filter, setFilter] = useState<'all' | 'incorrect' | 'correct' | 'flagged'>('all');
+  const [currentIndex, setCurrentIndex] = useState(0);
 
   // How many were actually got wrong, independent of the current filter --
   // the result screen needs the number before anything has been filtered.
@@ -131,28 +177,6 @@ export const ExamReviewPage: React.FC = () => {
     }
   }, [filteredQuestions.length, currentIndex]);
 
-  if (isNaN(sid) || sid <= 0) {
-    return (
-      <Box sx={{ maxWidth: 800, mt: 4 }}>
-        <Alert severity="error">Invalid Exam Session ID.</Alert>
-      </Box>
-    );
-  }
-
-  if (loading) return <LoadingState label="Loading this review…" />;
-
-  if (fetchError) {
-    return (
-      <Box sx={{ maxWidth: 800, mt: 4 }}>
-        <Alert severity="error" action={<Button color="inherit" size="small" onClick={fetchExamDetails}>Retry</Button>}>
-          {fetchError}
-        </Alert>
-      </Box>
-    );
-  }
-
-  if (!exam) return <Alert severity="error">Exam session #{sid} not found in database.</Alert>;
-
   const currentQData = filteredQuestions[currentIndex];
 
   // Which bar this paper is actually measured against.
@@ -196,10 +220,10 @@ export const ExamReviewPage: React.FC = () => {
           : `${evidence}, ${isPassed ? 'above' : 'under'} the ${Math.round(passMark)}% pass mark${time}.`}
         actions={(
           <>
-            <Button component={RouterLink} to={isMock ? '/exam-setup' : '/practice'} variant="outlined">
+            <Button component={RouterLink} to={prepLink(isMock ? '/exam-setup' : '/practice')} variant="outlined">
               ← {isMock ? 'Mock exam' : 'Back to practice'}
             </Button>
-            <Button variant="outlined" onClick={() => navigate('/practice')}>Practise again</Button>
+            <Button variant="outlined" onClick={() => navigate(prepLink('/practice'))}>Practise again</Button>
             {wrongCount > 0 ? (
               <Button variant="contained" color="ink" onClick={readTheMisses}>
                 Read the {wrongCount} you got wrong

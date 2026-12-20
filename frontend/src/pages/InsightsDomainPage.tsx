@@ -2,8 +2,8 @@
 // Licensed under the PolyForm Noncommercial License 1.0.0 (see LICENSE).
 // Commercial use requires a separate licence from the copyright holder.
 
-import React, { useEffect, useRef, useState } from 'react';
-import { Link as RouterLink, useNavigate, useSearchParams } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { Link as RouterLink, useSearchParams } from 'react-router-dom';
 import { Alert, Box, Button, Typography } from '@mui/material';
 import { getDomainDetail, getSubjects } from '../services/api';
 import { loadFailed } from '../services/apiError';
@@ -17,6 +17,7 @@ import { LoadingState } from '../components/common/States';
 import {
   Bar, BigFigure, Detail, Eyebrow, Grid, PageHead, Panel, Pill, Row, Section, Sub, type Tone,
 } from '../components/ui/primitives';
+import { usePrepLink } from '../context/usePrepLink';
 
 /**
  * One area of one preparation, read in full.
@@ -48,28 +49,19 @@ const Stat: React.FC<{ label: string; value: string; detail: string; color?: str
 );
 
 export const InsightsDomainPage: React.FC = () => {
-  const navigate = useNavigate();
+  const prepLink = usePrepLink();
   const [params] = useSearchParams();
   const { selectedId } = usePreparation();
   const domain = params.get('domain') ?? '';
-  const subjectParam = Number(params.get('subject'));
-  const subjectId = Number.isInteger(subjectParam) && subjectParam > 0 ? subjectParam : selectedId;
+  // The area belongs to the preparation the provider resolved (an old `?subject=` link is
+  // rewritten to `?prep=` there). A header pick now opens Home, so nothing here follows it.
+  const subjectId = selectedId;
 
   const [detail, setDetail] = useState<DomainDetail | null>(null);
   const [subject, setSubject] = useState<Subject | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<{ notFound: boolean; message: string } | null>(null);
   const [attempt, setAttempt] = useState(0);
-
-  // An area belongs to one preparation. Picking another in the header leaves
-  // this page describing something that is no longer on screen, so it goes
-  // back to Insights, which describes the new one.
-  const openedWith = useRef(selectedId);
-  useEffect(() => {
-    if (selectedId !== openedWith.current && selectedId !== null && selectedId !== subjectId) {
-      navigate('/analytics', { replace: true });
-    }
-  }, [selectedId, subjectId, navigate]);
 
   useEffect(() => {
     if (!subjectId || !domain) {
@@ -98,7 +90,7 @@ export const InsightsDomainPage: React.FC = () => {
   }, [subjectId, domain, attempt]);
 
   const back = (
-    <Button component={RouterLink} to="/analytics" variant="outlined">← Back to Insights</Button>
+    <Button component={RouterLink} to={prepLink('/analytics')} variant="outlined">← Back to Insights</Button>
   );
 
   if (!subjectId || !domain) {
@@ -137,8 +129,8 @@ export const InsightsDomainPage: React.FC = () => {
   }
 
   const reading = explainArea(detail, subject?.readiness ?? null);
-  const practise = subject ? drillHref(subject, detail.domain) : null;
-  const reviewDue = `/practice/spaced?domain=${encodeURIComponent(detail.domain)}&from=area`;
+  const practise = subject ? prepLink(drillHref(detail.domain), subject.id) : null;
+  const reviewDue = prepLink(`/practice/spaced?domain=${encodeURIComponent(detail.domain)}&from=area`, subject?.id);
 
   return (
     <Box>
@@ -152,7 +144,7 @@ export const InsightsDomainPage: React.FC = () => {
           <>
             {back}
             {detail.unreviewed_misses > 0 && (
-              <Button component={RouterLink} to="/review" variant="outlined">
+              <Button component={RouterLink} to={prepLink('/review')} variant="outlined">
                 Review {detail.unreviewed_misses} {detail.unreviewed_misses === 1 ? 'miss' : 'misses'}
               </Button>
             )}
@@ -264,7 +256,7 @@ export const InsightsDomainPage: React.FC = () => {
                   action={(
                     <Button
                       component={RouterLink}
-                      to={`/question-bank?question=${q.id}`}
+                      to={prepLink(`/question-bank?question=${q.id}`)}
                       variant="outlined"
                       aria-label={`Open question: ${q.text.slice(0, 60)}`}
                     >

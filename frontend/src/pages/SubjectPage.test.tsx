@@ -3,8 +3,9 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import React from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { SubjectPage } from './SubjectPage';
 import type { Readiness, ReadinessRules, Subject } from '../types/subject';
@@ -51,6 +52,14 @@ function subject(id: number, name: string): Subject {
   };
 }
 
+/** A provider stand-in for the owner tests; null leaves the page outside any provider, as before. */
+const prep = vi.hoisted(() => ({ value: null as null | Record<string, unknown> }));
+vi.mock('../context/PreparationContext', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../context/PreparationContext')>();
+  return { ...real, usePreparation: () => prep.value ?? real.usePreparation() };
+});
+const openPreparation = vi.fn();
+
 /** A link inside the page's router, so a test can move between preparations the way the app does. */
 const GoTo: React.FC<{ to: string }> = ({ to }) => {
   const navigate = useNavigate();
@@ -70,6 +79,52 @@ function renderAt(path: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   mockGetSubjectCoverage.mockResolvedValue([]);
+});
+
+// Phase 2, Task 2: /subjects/:id with no prep under a Domain header names the preparation, never
+// showing it under the Domain.
+describe('SubjectPage: under a Domain with none open', () => {
+  afterEach(() => { prep.value = null; });
+  it('names the preparation and opens it there', async () => {
+    const T = subject(7, 'Associate');
+    mockGetSubject.mockResolvedValue(T);
+    prep.value = { provided: true, selectedId: null, context: { kind: 'domain', id: 2 }, preparations: [T], openPreparation };
+    renderAt('/subjects/7');
+    expect(await screen.findByText('This overview belongs to Associate.')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Associate', level: 1 })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Open it there' }));
+    expect(openPreparation).toHaveBeenCalledWith(7, '/subjects/7');
+  });
+});
+
+// Phase 2, Task 4: every link on a preparation's overview names that preparation (or, under its own
+// standalone header, nothing), so the sidebar and the pages after it are its own.
+describe('SubjectPage: its links', () => {
+  afterEach(() => { prep.value = null; });
+  const T = () => subject(7, 'Associate');
+  const hrefs = async () => {
+    await screen.findByRole('heading', { name: 'Associate', level: 1 });
+    return screen.getAllByRole('link').map((a) => a.getAttribute('href') ?? '').filter((h) => h.startsWith('/'));
+  };
+  const buttonsNavigateTo = () => screen.getAllByRole('button', { name: /^Open$|—/ });
+
+  it('inside a Domain with it open, each names it', async () => {
+    mockGetSubject.mockResolvedValue(T());
+    mockGetSubjectCoverage.mockResolvedValue([{ key: 'mock', label: 'Full mock', detail: '1 sat', available: true, completed: 1 }]);
+    prep.value = { provided: true, selectedId: 7, context: { kind: 'domain', id: 2 }, preparations: [T()], openPreparation };
+    renderAt('/subjects/7?prep=7');
+    const links = await hrefs();
+    expect(links.length).toBeGreaterThan(2);
+    expect(links.filter((h) => new URL(h, 'http://x').searchParams.get('prep') !== '7')).toEqual([]);
+    expect(buttonsNavigateTo().length).toBeGreaterThan(0);
+  });
+
+  it('under its own standalone header, none carries prep', async () => {
+    mockGetSubject.mockResolvedValue(T());
+    prep.value = { provided: true, selectedId: 7, context: { kind: 'track', id: 7 }, preparations: [T()], openPreparation };
+    renderAt('/subjects/7');
+    expect((await hrefs()).filter((h) => h.includes('prep='))).toEqual([]);
+  });
 });
 
 describe('SubjectPage', () => {

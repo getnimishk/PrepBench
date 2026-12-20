@@ -3,7 +3,7 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import { expect, test } from './fixtures';
-import { completedMockWithMisses, createCertification, pickPreparation } from './helpers';
+import { completedMockWithMisses, createCertification, openIn } from './helpers';
 
 /**
  * The review loop, in a browser: miss, understand, verify, and the result kept.
@@ -17,8 +17,8 @@ test('a miss is read, checked with a second question, and stays checked after a 
   const prep = await createCertification(request, 'Review Loop');
   await completedMockWithMisses(request, prep, 3);
 
-  await page.goto('/review?start=1');
-  await pickPreparation(page, prep.name);
+  await page.goto('/');
+  await openIn(page, prep.name, '/review?start=1');
   await expect(page.getByText(/Review today · 1 of 3/)).toBeVisible();
 
   // Understand: the explanation is on the card.

@@ -3,7 +3,7 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link as RouterLink, useSearchParams } from 'react-router-dom';
+import { Link as RouterLink } from 'react-router-dom';
 import {
   Alert,
   Box,
@@ -34,6 +34,7 @@ import {
   Detail,
   Eyebrow,
   Grid,
+  Note,
   PageHead,
   Panel,
   PanelHead,
@@ -59,16 +60,16 @@ import { CapabilityUnavailablePage } from '../components/common/CapabilityUnavai
 import { LoadingState } from '../components/common/States';
 import type { MockHistoryItem } from '../types/exam';
 import type { HomeSummary, Subject } from '../types/subject';
+import { usePrepLink } from '../context/usePrepLink';
 
 
 export const CertificationHubPage: React.FC = () => {
+  const prepLink = usePrepLink();
   const theme = useTheme();
-  const [searchParams] = useSearchParams();
   const {
     selected: ctxSelected,
     selectedId: ctxSelectedId,
     capabilities: ctxCapabilities,
-    select,
   } = usePreparation();
 
   const [subjects, setSubjects] = useState<Subject[]>([]);
@@ -77,8 +78,6 @@ export const CertificationHubPage: React.FC = () => {
   const [spacedDue, setSpacedDue] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-
-  const urlSubjectParam = searchParams.get('subject');
 
   useEffect(() => {
     let cancelled = false;
@@ -103,22 +102,13 @@ export const CertificationHubPage: React.FC = () => {
     };
   }, []);
 
-  // Resolve target subject strictly without silent switching. The slug is a
-  // preparation's identity and is what this hub's links carry, so it is tried
-  // first: a preparation named "4" is reached by "?subject=4", whichever
-  // preparation holds id 4. An id is still read for older links.
+  // The preparation is the one the provider resolved (navigation design §5.1). An old
+  // `?subject=` link -- an id or, here, a slug -- is read and rewritten to `?prep=` there;
+  // this page reads no parameter of its own, so it can never show another preparation.
   const targetSubject = useMemo(() => {
-    if (urlSubjectParam) {
-      const bySlug = subjects.find((s) => s.slug === urlSubjectParam);
-      if (bySlug) return bySlug;
-      const num = Number(urlSubjectParam);
-      return Number.isNaN(num) ? null : subjects.find((s) => s.id === num) ?? null;
-    }
-    if (ctxSelectedId != null) {
-      return subjects.find((s) => s.id === ctxSelectedId) ?? ctxSelected ?? null;
-    }
-    return null;
-  }, [urlSubjectParam, ctxSelectedId, ctxSelected, subjects]);
+    if (ctxSelectedId == null) return null;
+    return subjects.find((s) => s.id === ctxSelectedId) ?? ctxSelected ?? null;
+  }, [ctxSelectedId, ctxSelected, subjects]);
 
   const targetCapabilities = useMemo(() => {
     if (!targetSubject) return UNASSIGNED_CAPABILITIES;
@@ -135,6 +125,8 @@ export const CertificationHubPage: React.FC = () => {
     }
 
     let cancelled = false;
+    // The last preparation's mocks are not this one's: nothing to open until its own arrive.
+    setHistory(null);
     getMockHistory(targetId)
       .then((h) => {
         if (!cancelled) setHistory(h);
@@ -160,50 +152,18 @@ export const CertificationHubPage: React.FC = () => {
     return <LoadingState label="Loading Certification Hub…" />;
   }
 
-  // 1. Unassigned Subject Context Guard: Zero silent default to PSM I!
+  // 1. No preparation: PrepGate asks where the learner works before this page mounts, so this
+  // is only a preparation whose record can't be read. Never a default, and no track picker of
+  // its own (navigation design, Phase 1).
   if (!targetSubject) {
-    const certCapable = subjects.filter((s) => {
-      const caps = getSubjectCapabilities(s);
-      return caps.certification;
-    });
-
     return (
-      <Box sx={{ maxWidth: 840, mx: 'auto', py: 4 }}>
-        <PageHead
-          eyebrow="Certification Hub"
-          title="Select a Certification"
-          sub="No certification preparation is currently selected. Choose a certified track to inspect formal readiness and exam tools."
-        />
-        <Panel sx={{ p: 4, textAlign: 'center', mb: 3 }}>
-          <Box sx={{ display: 'inline-flex', p: 2, borderRadius: '50%', bgcolor: 'pb.surface2', mb: 2 }}>
-            <FileCheck2 size={36} color={theme.palette.primary.main} />
-          </Box>
-          <Typography variant="h5" component="h2" sx={{ fontWeight: 800, mb: 1 }}>
-            Certification Readiness Scoping
-          </Typography>
-          <Typography variant="body1" sx={{ color: 'text.secondary', maxWidth: 600, mx: 'auto', mb: 3 }}>
-            PrepBench certification assessments require formal subject scoping. Mocks, question bank verification, and qualifying streaks are scoped to an explicit credential.
-          </Typography>
-          <Stack direction="row" spacing={2} sx={{ justifyContent: 'center', flexWrap: 'wrap', gap: 1.5 }}>
-            {certCapable.map((s) => (
-              <Button
-                key={s.id}
-                variant="contained"
-                component={RouterLink}
-                to={`/certification?subject=${encodeURIComponent(s.slug)}`}
-              >
-                {s.name} ({s.certification ?? 'Exam'})
-              </Button>
-            ))}
-          </Stack>
-          {certCapable.length === 0 && (
-            <Typography variant="body2" sx={{ color: loadError ? 'error.main' : 'text.secondary' }} role={loadError ? 'alert' : undefined}>
-              {loadError
-                ? `${loadError} Your preparations could not be read, so no certification can be offered.`
-                : 'None of your preparations is a certification yet.'}
-            </Typography>
-          )}
-        </Panel>
+      <Box>
+        <PageHead eyebrow="Certification Hub" title="Certification" />
+        <Note role={loadError ? 'alert' : undefined}>
+          {loadError
+            ? `${loadError} The preparation could not be read.`
+            : 'No preparation is open. Choose where you work from the header.'}
+        </Note>
       </Box>
     );
   }
@@ -212,16 +172,6 @@ export const CertificationHubPage: React.FC = () => {
   if (!targetCapabilities.certification) {
     return <CapabilityUnavailablePage capability="Certification" subject={targetSubject} preparations={subjects} />;
   }
-
-  // This hub can show a preparation other than the one in the header: its own
-  // track chooser and CapabilityUnavailablePage link here with ?subject=. The
-  // screens it links on to are scoped by the header's preparation, so following
-  // one of those links unchanged opened another preparation's cards, drills or bank.
-  // Clicking one makes the shown preparation the one being worked in first:
-  // the learner's own action, on a page titled with it, not a silent switch.
-  const adoptTarget = () => {
-    if (targetSubject.id !== ctxSelectedId) select(targetSubject.id);
-  };
 
   // Authoritative data truth
   const hasQuestions = targetCapabilities.questionAvailability && targetSubject.question_count > 0;
@@ -273,8 +223,7 @@ export const CertificationHubPage: React.FC = () => {
                 variant="contained"
                 color="primary"
                 component={RouterLink}
-                onClick={adoptTarget}
-                to={`/exam-setup?kind=mock&subject=${targetSubject.id}`}
+                to={prepLink(`/exam-setup?kind=mock`, targetSubject.id)}
               >
                 Start Mock Exam
               </Button>
@@ -286,8 +235,7 @@ export const CertificationHubPage: React.FC = () => {
             <Button
               variant="outlined"
               component={RouterLink}
-              onClick={adoptTarget}
-              to={`/question-bank?subject=${targetSubject.id}`}
+              to={prepLink(`/question-bank`, targetSubject.id)}
             >
               Question Bank ({questionCount})
             </Button>
@@ -497,8 +445,7 @@ export const CertificationHubPage: React.FC = () => {
                       size="small"
                       variant="outlined"
                       component={RouterLink}
-                      onClick={adoptTarget}
-                      to={`/exam-setup?kind=drill&subject=${targetSubject.id}`}
+                      to={prepLink(`/exam-setup?kind=drill`, targetSubject.id)}
                     >
                       Start Drill
                     </Button>
@@ -513,8 +460,7 @@ export const CertificationHubPage: React.FC = () => {
                       size="small"
                       variant="outlined"
                       component={RouterLink}
-                      onClick={adoptTarget}
-                      to={`/practice/spaced?subject=${targetSubject.id}`}
+                      to={prepLink(`/practice/spaced`, targetSubject.id)}
                     >
                       Review Queue
                     </Button>
@@ -528,8 +474,7 @@ export const CertificationHubPage: React.FC = () => {
                       size="small"
                       variant="outlined"
                       component={RouterLink}
-                      onClick={adoptTarget}
-                      to={`/question-bank?subject=${targetSubject.id}`}
+                      to={prepLink(`/question-bank`, targetSubject.id)}
                     >
                       Open Bank
                     </Button>
@@ -545,8 +490,7 @@ export const CertificationHubPage: React.FC = () => {
                   size="small"
                   variant="outlined"
                   component={RouterLink}
-                  onClick={adoptTarget}
-                  to={`/question-bank?subject=${targetSubject.id}`}
+                  to={prepLink(`/question-bank`, targetSubject.id)}
                   sx={{ mt: 1.5 }}
                 >
                   Import Questions in Question Bank
@@ -577,15 +521,14 @@ export const CertificationHubPage: React.FC = () => {
                   variant="contained"
                   color="primary"
                   component={RouterLink}
-                  onClick={adoptTarget}
-                  to={`/exam-setup?kind=mock&subject=${targetSubject.id}`}
+                  to={prepLink(`/exam-setup?kind=mock`, targetSubject.id)}
                 >
                   Configure & Start Mock Exam
                 </Button>
                 <Button
                   variant="outlined"
                   component={RouterLink}
-                  to={`/exam-review/${history?.[0]?.session_id ?? ''}`}
+                  to={prepLink(`/exam-review/${history?.[0]?.session_id ?? ''}`)}
                   disabled={!history || history.length === 0}
                 >
                   Latest Mock Review
@@ -601,7 +544,7 @@ export const CertificationHubPage: React.FC = () => {
                 limit and a pass mark. Add them in this preparation's settings.
               </Alert>
               <Actions>
-                <Button variant="outlined" component={RouterLink} to={`/preparations/${targetSubject.id}/edit`}>
+                <Button variant="outlined" component={RouterLink} to={prepLink(`/preparations/${targetSubject.id}/edit`)}>
                   Preparation settings
                 </Button>
               </Actions>
@@ -621,8 +564,7 @@ export const CertificationHubPage: React.FC = () => {
                 <Button
                   variant="outlined"
                   component={RouterLink}
-                  onClick={adoptTarget}
-                  to={`/question-bank?subject=${targetSubject.id}`}
+                  to={prepLink(`/question-bank`, targetSubject.id)}
                 >
                   Open Question Bank to Import
                 </Button>

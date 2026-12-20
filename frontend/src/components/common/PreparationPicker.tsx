@@ -9,8 +9,10 @@ import {
 } from '@mui/material';
 import { Check, ChevronDown, Layers, Plus } from 'lucide-react';
 import { usePreparation } from '../../context/PreparationContext';
-import type { LearningDomain, Subject } from '../../types/subject';
+import { headerEntries } from '../../context/resolvePreparation';
+import type { Subject } from '../../types/subject';
 import { NARROW_QUERY } from '../../theme/tokens';
+import { usePrepLink } from '../../context/usePrepLink';
 
 /**
  * Which preparation you are in, and the way to change it.
@@ -19,9 +21,10 @@ import { NARROW_QUERY } from '../../theme/tokens';
  * *while* looking at something else -- a picker you have to navigate to in order
  * to use is a page, not a control.
  *
- * Domains come first, each with its preparations indented under it: a Domain is a
- * context of its own, and so is each preparation in it (Domains spec §8). The
- * preparations in no Domain follow, grouped by kind because the two behave
+ * It lists where you work (navigation design, Phase 1): the Domains, then the
+ * preparations in no Domain -- the same entries as the focus-area list, from
+ * `headerEntries`. A preparation inside a Domain is opened from its Domain, never
+ * from here. The standalone ones are grouped by kind because the two behave
  * differently in a way that matters before you pick: a certification has a pass
  * mark and can be "ready", a skill has neither and can only be practised.
  */
@@ -54,7 +57,8 @@ function summarise(prep: Subject): string {
 }
 
 export const PreparationPicker: React.FC = () => {
-  const { preparations, domains, active, context, selectContext, loading, error, refresh } = usePreparation();
+  const prepLink = usePrepLink();
+  const { preparations, domains, domainsRead, active, context, selectContext, loading, error, refresh } = usePreparation();
   // Not "No preparation": with the list unread, that is a claim about data the
   // picker does not have.
   const unread = !loading && error !== null && preparations.length === 0;
@@ -63,22 +67,27 @@ export const PreparationPicker: React.FC = () => {
 
   const close = () => setAnchor(null);
 
-  const domainIds = new Set(domains.map((d) => d.id));
-  const inDomain = (d: LearningDomain) => preparations.filter((p) => p.learning_domain_id === d.id);
-  // A preparation whose Domain is not live (or not read) is shown as standalone.
-  const standalone = preparations.filter((p) => p.learning_domain_id == null || !domainIds.has(p.learning_domain_id));
+  // One rule for what the header lists: the resolver's own (`headerEntries`).
+  const entries = headerEntries(preparations, domainsRead ? domains : null);
+  const standaloneIds = new Set(entries.filter((e) => e.ref.kind === 'track').map((e) => e.ref.id));
+  const standalone = preparations.filter((p) => standaloneIds.has(p.id));
   const certifications = standalone.filter((p) => p.kind === 'certification');
   const skills = standalone.filter((p) => p.kind === 'skill');
   const prefix = domains.length > 0 ? 'Standalone ' : '';
 
+  // The header names where the learner works -- the Domain, even while one of its
+  // preparations is open (navigation design §3) -- not the page's preparation.
+  const headerName = context?.kind === 'domain'
+    ? domains.find((d) => d.id === context.id)?.name
+    : context?.kind === 'track' ? preparations.find((p) => p.id === context.id)?.name : undefined;
   const label = loading
     ? 'Loading…'
-    : unread ? 'Preparations unavailable' : active?.name ?? 'No preparation';
+    : unread ? 'Preparations unavailable' : headerName ?? active?.name ?? 'No preparation';
 
   const isTrack = (id: number) => context?.kind === 'track' && context.id === id;
   const isDomain = (id: number) => context?.kind === 'domain' && context.id === id;
 
-  const trackItem = (prep: Subject, indented: boolean) => (
+  const trackItem = (prep: Subject) => (
     <MenuItem
       key={`t${prep.id}`}
       selected={isTrack(prep.id)}
@@ -86,7 +95,7 @@ export const PreparationPicker: React.FC = () => {
         selectContext({ kind: 'track', id: prep.id });
         close();
       }}
-      sx={{ alignItems: 'flex-start', gap: 1, py: 1, ...(indented ? { pl: 4.5 } : {}) }}
+      sx={{ alignItems: 'flex-start', gap: 1, py: 1 }}
     >
       <Box sx={{ width: 18, pt: 0.25, flexShrink: 0 }}>
         {isTrack(prep.id) && <Check size={14} />}
@@ -94,7 +103,7 @@ export const PreparationPicker: React.FC = () => {
       <Box sx={{ minWidth: 0 }}>
         <Typography sx={{ fontWeight: 700, fontSize: (t) => t.typography.pxToRem(14) }}>{prep.name}</Typography>
         <Typography variant="caption" color="text.secondary">
-          {indented ? `${prep.kind === 'certification' ? 'Certification' : 'Skill'} · ` : ''}{summarise(prep)}
+          {summarise(prep)}
         </Typography>
       </Box>
     </MenuItem>
@@ -106,7 +115,7 @@ export const PreparationPicker: React.FC = () => {
       <ListSubheader key={`${heading}-heading`} sx={headingSx}>
         {heading.toUpperCase()}
       </ListSubheader>,
-      ...items.map((prep) => trackItem(prep, false)),
+      ...items.map((prep) => trackItem(prep)),
     ];
   };
 
@@ -114,9 +123,7 @@ export const PreparationPicker: React.FC = () => {
     if (domains.length === 0) return null;
     return [
       <ListSubheader key="domains-heading" sx={headingSx}>DOMAINS</ListSubheader>,
-      ...domains.flatMap((d) => {
-        const tracks = inDomain(d);
-        return [
+      ...domains.map((d) => (
           <MenuItem
             key={`d${d.id}`}
             selected={isDomain(d.id)}
@@ -132,13 +139,11 @@ export const PreparationPicker: React.FC = () => {
             <Box sx={{ minWidth: 0 }}>
               <Typography sx={{ fontWeight: 700, fontSize: (t) => t.typography.pxToRem(14) }}>{d.name}</Typography>
               <Typography variant="caption" color="text.secondary">
-                Domain · {plural(tracks.length, 'preparation')}
+                Domain · {plural(preparations.filter((p) => p.learning_domain_id === d.id).length, 'preparation')}
               </Typography>
             </Box>
-          </MenuItem>,
-          ...tracks.map((prep) => trackItem(prep, true)),
-        ];
-      }),
+          </MenuItem>
+      )),
     ];
   };
 
@@ -149,7 +154,7 @@ export const PreparationPicker: React.FC = () => {
         endIcon={<ChevronDown size={16} />}
         aria-haspopup="menu"
         aria-expanded={anchor ? true : undefined}
-        aria-label={`Preparation: ${label}. Change preparation`}
+        aria-label={`Working in: ${label}. Change where you work`}
         variant="outlined"
         // The prototype's .prep-picker: the preparation's name at body size,
         // heavy, with the caret pushed to the far edge.
@@ -210,9 +215,9 @@ export const PreparationPicker: React.FC = () => {
           <MenuItem
             selected={context === null}
             onClick={() => {
+              // selectContext opens Home itself: a second navigate would make Back need two presses.
               selectContext(null);
               close();
-              navigate('/');
             }}
             sx={{ gap: 1, fontWeight: 700 }}
           >
@@ -228,7 +233,7 @@ export const PreparationPicker: React.FC = () => {
         <MenuItem
           onClick={() => {
             close();
-            navigate('/preparations/new');
+            navigate(prepLink('/preparations/new'));
           }}
           sx={{ color: 'primary.main', fontWeight: 700, gap: 1 }}
         >
@@ -238,7 +243,7 @@ export const PreparationPicker: React.FC = () => {
         <MenuItem
           onClick={() => {
             close();
-            navigate('/preparations');
+            navigate(prepLink('/preparations'));
           }}
           sx={{ gap: 1 }}
         >
@@ -247,7 +252,7 @@ export const PreparationPicker: React.FC = () => {
         <MenuItem
           onClick={() => {
             close();
-            navigate('/domains');
+            navigate(prepLink('/domains'));
           }}
           sx={{ gap: 1 }}
         >

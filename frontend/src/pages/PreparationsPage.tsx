@@ -18,6 +18,7 @@ import {
   InsideRows, KIND_LABEL, ReadinessBlock, RecommendedBlock, cardMeta, useOverviewFacts,
 } from '../components/preparation/PreparationOverview';
 import { NARROW_QUERY, RAIL_QUERY } from '../theme/tokens';
+import { usePrepLink } from '../context/usePrepLink';
 
 /**
  * My Preparations: the portfolio, as the prototype draws it -- a card for every
@@ -40,7 +41,8 @@ function measuredBy(prep: Subject): string {
 }
 
 export const PreparationsPage: React.FC = () => {
-  const { selectedId, select, refresh } = usePreparation();
+  const prepLink = usePrepLink();
+  const { selectedId, openPreparation, refresh } = usePreparation();
   const navigate = useNavigate();
 
   const [all, setAll] = useState<Subject[] | null>(null);
@@ -112,12 +114,12 @@ export const PreparationsPage: React.FC = () => {
       action={(
         <Actions sx={{ gap: '6px', flexWrap: 'nowrap' }}>
           {!prep.is_archived && !isSelected && (
-            <Button variant="outlined" onClick={() => select(prep.id)}>Switch to</Button>
+            <Button variant="outlined" onClick={() => openPreparation(prep.id)}>Switch to</Button>
           )}
           <Button variant="outlined" onClick={() => void toggleArchive(prep)} disabled={busyId === prep.id}>
             {prep.is_archived ? 'Restore' : 'Archive'}
           </Button>
-          <Button variant="outlined" component={RouterLink} to={`/preparations/${prep.id}/edit`} aria-label={`Edit ${prep.name}`}>
+          <Button variant="outlined" component={RouterLink} to={prepLink(`/preparations/${prep.id}/edit`)} aria-label={`Edit ${prep.name}`}>
             Edit
           </Button>
         </Actions>
@@ -133,8 +135,8 @@ export const PreparationsPage: React.FC = () => {
         sub="Each certification or skill track keeps its own content, learning path, practice history and evidence."
         actions={(
           <Actions>
-            <Button variant="outlined" onClick={() => navigate('/domains')}>Domains</Button>
-            <Button variant="contained" color="ink" onClick={() => navigate('/preparations/new')}>
+            <Button variant="outlined" onClick={() => navigate(prepLink('/domains'))}>Domains</Button>
+            <Button variant="contained" color="ink" onClick={() => navigate(prepLink('/preparations/new'))}>
               + Add preparation
             </Button>
           </Actions>
@@ -184,7 +186,7 @@ export const PreparationsPage: React.FC = () => {
                   <Box
                     component="button"
                     type="button"
-                    onClick={() => select(prep.id)}
+                    onClick={() => openPreparation(prep.id)}
                     aria-pressed={on}
                     aria-label={`${prep.name}: ${cardMeta(prep)}`}
                     sx={{
@@ -216,8 +218,8 @@ export const PreparationsPage: React.FC = () => {
                   titleId="current-preparation"
                   aside={(
                     <Actions sx={{ flexWrap: 'nowrap' }}>
-                      <Button variant="outlined" component={RouterLink} to={`/preparations/${current.id}/edit`}>Settings</Button>
-                      <Button variant="contained" color="ink" component={RouterLink} to={`/subjects/${current.id}`}>Open overview</Button>
+                      <Button variant="outlined" component={RouterLink} to={prepLink(`/preparations/${current.id}/edit`)}>Settings</Button>
+                      <Button variant="contained" color="ink" component={RouterLink} to={prepLink(`/subjects/${current.id}`, current.id)}>Open overview</Button>
                     </Actions>
                   )}
                 >

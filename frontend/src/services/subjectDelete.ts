@@ -32,6 +32,9 @@ export function deleteSummary(counts: SubjectDeleteCounts): { removed: string[];
   if (counts.plan_sheets > 0) removed.push(plural(counts.plan_sheets, 'plan sheet'));
   if (counts.chapter_reads > 0) removed.push(plural(counts.chapter_reads, 'chapter marked read', 'chapters marked read'));
   if (counts.pins > 0) removed.push(plural(counts.pins, 'attached study guide'));
+  if (counts.exam_sittings > 0) {
+    removed.push(plural(counts.exam_sittings, 'exam sitting you recorded', 'exam sittings you recorded'));
+  }
 
   const unlinked: string[] = [];
   if (counts.learning_attempts_unlinked > 0) unlinked.push(plural(counts.learning_attempts_unlinked, 'lab or scenario attempt'));

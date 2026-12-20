@@ -7,6 +7,7 @@ import { useLocation } from 'react-router-dom';
 import { Bell } from 'lucide-react';
 import { getNotifications } from '../../services/api';
 import { HeaderAction } from './HeaderAction';
+import { usePrepLink } from '../../context/usePrepLink';
 
 /**
  * The header's Alerts button, with the count of notifications on its corner.
@@ -17,6 +18,7 @@ import { HeaderAction } from './HeaderAction';
  * nothing needs you.
  */
 export const NotificationBell: React.FC = () => {
+  const prepLink = usePrepLink();
   const location = useLocation();
   const [count, setCount] = useState<number | null>(null);
 
@@ -34,5 +36,5 @@ export const NotificationBell: React.FC = () => {
       ? 'Alerts: nothing needs you'
       : `Alerts: ${count} ${count === 1 ? 'needs' : 'need'} you`;
 
-  return <HeaderAction label="Alerts" ariaLabel={label} icon={<Bell size={16} />} badge={count} to="/notifications" />;
+  return <HeaderAction label="Alerts" ariaLabel={label} icon={<Bell size={16} />} badge={count} to={prepLink('/notifications')} />;
 };

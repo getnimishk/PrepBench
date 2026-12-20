@@ -4,6 +4,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link as RouterLink, useNavigate, useParams } from 'react-router-dom';
+import { usePrepLink } from '../context/usePrepLink';
 import {
   Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Stack,
   Typography, alpha,
@@ -65,6 +66,8 @@ export const InterviewSessionPage: React.FC = () => {
   const t = usePb();
   // Read and ended as the chosen preparation: a session of its own questions is reachable only as it.
   const { selectedId } = usePreparation();
+  // Inside a Domain, interview addresses keep the open preparation (navigation design, Phase 1).
+  const prepLink = usePrepLink();
   const scope = selectedId ?? null;
 
   const refresh = useCallback(
@@ -87,13 +90,13 @@ export const InterviewSessionPage: React.FC = () => {
     setEnding(true);
     try {
       await finishInterviewSession(sid, scope);
-      navigate(`/interview-practice/sessions/${sid}/report`);
+      navigate(prepLink(`/interview-practice/sessions/${sid}/report`));
     } catch (err) {
       setLoadError(apiErrorMessage(err, 'Could not end the session.'));
       setEnding(false);
       setConfirmEnd(false);
     }
-  }, [sid, scope, navigate]);
+  }, [sid, scope, navigate, prepLink]);
 
   // Esc ends the session, as the prototype has it -- but never mid-answer.
   useShortcuts([{
@@ -130,7 +133,7 @@ export const InterviewSessionPage: React.FC = () => {
         action={(
           <Stack direction="row" sx={{ gap: 1 }}>
             <Button color="inherit" size="small" onClick={() => setLoadAttempt((n) => n + 1)}>Retry</Button>
-            <Button color="inherit" size="small" onClick={() => navigate('/interview-practice')}>Leave</Button>
+            <Button color="inherit" size="small" onClick={() => navigate(prepLink('/interview-practice'))}>Leave</Button>
           </Stack>
         )}
       >
@@ -155,8 +158,8 @@ export const InterviewSessionPage: React.FC = () => {
           sub="Its answers are kept. Start another session to practise again."
           actions={(
             <>
-              <Button component={RouterLink} to="/interview-practice/setup" variant="outlined">New session</Button>
-              <Button component={RouterLink} to={`/interview-practice/sessions/${sid}/report`} variant="contained" color="ink">
+              <Button component={RouterLink} to={prepLink('/interview-practice/setup')} variant="outlined">New session</Button>
+              <Button component={RouterLink} to={prepLink(`/interview-practice/sessions/${sid}/report`)} variant="contained" color="ink">
                 Session report
               </Button>
             </>

@@ -37,7 +37,8 @@ vi.mock('../services/api', () => ({
 
 const mockPreparation = vi.fn();
 vi.mock('../context/PreparationContext', () => ({
-  usePreparation: () => mockPreparation(),
+  // With nothing said by the test, no preparation is chosen.
+  usePreparation: () => mockPreparation() ?? { selected: null, selectedId: null, context: null },
 }));
 
 const LOCAL = { id: 1, name: 'Laptop Ollama', is_local: true, is_enabled: true };
@@ -115,7 +116,8 @@ describe('Notifications', () => {
     render(<MemoryRouter><NotificationsPage /></MemoryRouter>);
 
     expect(await screen.findByText('Misses to review')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Review the mock' })).toHaveAttribute('href', '/exam-review/9');
+    // With nothing chosen, the review names the preparation that sat it, which the resolver adopts.
+    expect(screen.getByRole('link', { name: 'Review the mock' })).toHaveAttribute('href', '/exam-review/9?prep=1');
     expect(screen.getByText('Evidence moved')).toBeInTheDocument();
   });
 
@@ -195,7 +197,7 @@ describe('Getting started', () => {
     expect(screen.getByRole('listitem', { name: 'Pick what you are preparing for: done' })).toBeInTheDocument();
     expect(screen.getByRole('listitem', { name: 'Add questions: done' })).toHaveTextContent('709 questions');
     const mock = screen.getByRole('listitem', { name: 'Take a baseline mock: not done' });
-    expect(within(mock).getByRole('link', { name: 'Set up a mock' })).toHaveAttribute('href', '/exam-setup?kind=mock&subject=1');
+    expect(within(mock).getByRole('link', { name: 'Set up a mock' })).toHaveAttribute('href', '/exam-setup?kind=mock&prep=1');
     expect(screen.getByRole('listitem', { name: 'Connect an AI model: not done' })).toHaveTextContent('Optional');
     expect(screen.getByText(/1 of 4 steps to go/)).toBeInTheDocument();
   });

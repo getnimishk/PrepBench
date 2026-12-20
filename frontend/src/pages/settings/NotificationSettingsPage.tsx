@@ -9,6 +9,7 @@ import { getSettings, updateSettings } from '../../services/api';
 import { apiErrorMessage } from '../../services/apiError';
 import { SettingsRow, SettingsSection, SettingsSubpage } from '../../components/settings/SettingsSubpage';
 import type { AppSettings, NotificationTrigger } from '../../types/settings';
+import { usePrepLink } from '../../context/usePrepLink';
 
 /**
  * What raises a notification, each one switchable.
@@ -28,6 +29,7 @@ const TRIGGERS: { key: NotificationTrigger; label: string; detail: string }[] = 
 ];
 
 export const NotificationSettingsPage: React.FC = () => {
+  const prepLink = usePrepLink();
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState<NotificationTrigger | null>(null);
@@ -66,7 +68,7 @@ export const NotificationSettingsPage: React.FC = () => {
     <SettingsSubpage
       title="Notifications"
       description="A notification should change what you do next. If it cannot, it should not exist."
-      actions={<Button component={RouterLink} to="/notifications" variant="outlined">View notifications</Button>}
+      actions={<Button component={RouterLink} to={prepLink('/notifications')} variant="outlined">View notifications</Button>}
     >
       {loadError && (
         <Alert severity="error" action={<Button color="inherit" size="small" onClick={() => setAttempt((n) => n + 1)}>Retry</Button>}>

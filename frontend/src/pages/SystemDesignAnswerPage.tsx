@@ -23,6 +23,7 @@ import {
 } from '../services/systemDesignSections';
 import { MONO_STACK } from '../theme/tokens';
 import { Actions, Detail, Eyebrow, PageHead, Panel, Section } from '../components/ui/primitives';
+import { usePrepLink } from '../context/usePrepLink';
 
 /**
  * Write the design, in the parts an interviewer listens for, and do not lose it.
@@ -62,6 +63,7 @@ const same = (a: Sections, b: Sections) => SECTIONS.every((s) => a[s.key] === b[
 interface KeptAnswer { sections: Sections; targetRole: string }
 
 export const SystemDesignAnswerPage: React.FC = () => {
+  const prepLink = usePrepLink();
   const { promptId } = useParams<{ promptId: string }>();
   const navigate = useNavigate();
   const pid = promptId ? parseInt(promptId, 10) : 0;
@@ -224,7 +226,7 @@ export const SystemDesignAnswerPage: React.FC = () => {
   const handleExit = async () => {
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     if (dirty) await persist();
-    navigate('/system-design');
+    navigate(prepLink('/system-design'));
   };
 
   const handleSubmit = async () => {
@@ -245,7 +247,7 @@ export const SystemDesignAnswerPage: React.FC = () => {
       submittedRef.current = true;
       setDirty(false);
       clearLocalDraft(draftKey);
-      navigate(`/system-design/attempts/${attempt.id}`);
+      navigate(prepLink(`/system-design/attempts/${attempt.id}`));
     } catch (err) {
       setSubmitError(apiErrorMessage(err, 'Failed to submit your answer. Please try again.'));
     } finally {

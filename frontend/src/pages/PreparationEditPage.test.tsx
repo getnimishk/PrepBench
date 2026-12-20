@@ -3,10 +3,10 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import React from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { PreparationEditPage } from './PreparationEditPage';
 
 const api = {
@@ -26,8 +26,10 @@ vi.mock('../services/api', () => ({
 }));
 
 const refresh = vi.fn();
+/** Where the learner works; nothing is open in the editor itself. */
+let mockHeader: Record<string, unknown> = {};
 vi.mock('../context/PreparationContext', () => ({
-  usePreparation: () => ({ refresh }),
+  usePreparation: () => ({ refresh, ...mockHeader }),
 }));
 
 const ADF = {
@@ -43,11 +45,13 @@ const counts = (over: object = {}) => ({
 });
 const preview = (token: string, over: object = {}) => ({ ...counts(over), subject_id: 6, subject_name: 'ADF', preview_token: token });
 
+const PreparationsStub = () => <div>Preparations list<output data-testid="search">{useLocation().search}</output></div>;
+
 const renderPage = () => render(
   <MemoryRouter initialEntries={['/preparations/6/edit']}>
     <Routes>
       <Route path="/preparations/:subjectId/edit" element={<PreparationEditPage />} />
-      <Route path="/preparations" element={<div>Preparations list</div>} />
+      <Route path="/preparations" element={<PreparationsStub />} />
     </Routes>
   </MemoryRouter>,
 );
@@ -66,6 +70,35 @@ beforeEach(() => {
   api.getContentPacks.mockResolvedValue([]);
   api.getSubjectDeletePreview.mockResolvedValue(preview('t1'));
   api.deleteSubject.mockResolvedValue({ ...counts(), deleted_subject_id: 6, deleted_subject_name: 'ADF' });
+});
+
+// The learner's audit rule (2026-12-12): links to pages that open without asking keep the open
+// preparation -- but not one that has just been deleted.
+describe('PreparationEditPage: where it leaves the learner, inside a Domain', () => {
+  const inDomain = (selectedId: number | null) => { mockHeader = { selectedId, context: { kind: 'domain', id: 2 } }; };
+  afterEach(() => { mockHeader = {}; });
+  const deleteIt = async () => {
+    const { user, dialog } = await openDelete();
+    await user.type(within(dialog).getByRole('textbox'), 'ADF');
+    await user.click(within(dialog).getByRole('button', { name: 'Delete permanently' }));
+    expect(await screen.findByText('Preparations list')).toBeInTheDocument();
+  };
+
+  it('keeps the open preparation after cancelling, and after deleting another one', async () => {
+    inDomain(7);
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: '← Cancel' }));
+    expect(screen.getByTestId('search')).toHaveTextContent('?prep=7');
+    cleanup();
+    await deleteIt();
+    expect(screen.getByTestId('search')).toHaveTextContent('?prep=7');
+  });
+
+  it('names none after deleting the open one', async () => {
+    inDomain(6);
+    await deleteIt();
+    expect(screen.getByTestId('search')).toBeEmptyDOMElement();
+  });
 });
 
 describe('PreparationEditPage: a certification with no guide', () => {
@@ -141,17 +174,35 @@ describe('PreparationEditPage: guide versions (Domains spec §6.2)', () => {
   });
   const skill = (cp: object) => ({ ...ADF, kind: 'skill', content_packs: [cp] });
 
+  // Review finding N1 (C1): the editor's address has no `?prep`, so inside a Domain its previews
+  // opened as the Domain -- and the version the Domain pins is no preview there: it is live, and
+  // a mark made in it is the Domain's.
+  it('inside a Domain, both previews name the preparation being edited', async () => {
+    mockHeader = { selectedId: null, context: { kind: 'domain', id: 2 } };
+    try {
+      api.getSubject.mockResolvedValue(skill(pack({ pack_version: 1, domain_name: 'Databricks', domain_version: 2, latest_version: 3 })));
+      const user = userEvent.setup();
+      renderPage();
+      expect(await screen.findByRole('link', { name: 'Preview version 3' })).toHaveAttribute('href', '/learn/guides/adf?preview=3&prep=6');
+      await user.click(screen.getByRole('button', { name: /^Follow Databricks/ }));
+      const dialog = await screen.findByRole('dialog', { name: 'Follow Databricks for Azure Data Factory?' });
+      expect(within(dialog).getByRole('link', { name: 'Preview version 2 first' })).toHaveAttribute('href', '/learn/guides/adf?preview=2&prep=6');
+    } finally {
+      mockHeader = {};
+    }
+  });
+
   it('asks before an update, saying what starts fresh and offering a preview first', async () => {
     api.getSubject.mockResolvedValue(skill(pack()));
     api.upgradeContentPack.mockResolvedValue(pack({ pack_version: 3 }));
     const user = userEvent.setup();
     renderPage();
 
-    expect(await screen.findByRole('link', { name: 'Preview version 3' })).toHaveAttribute('href', '/learn/guides/adf?preview=3');
+    expect(await screen.findByRole('link', { name: 'Preview version 3' })).toHaveAttribute('href', '/learn/guides/adf?preview=3&prep=6');
     await user.click(screen.getByRole('button', { name: 'Update to version 3' }));
     const dialog = await screen.findByRole('dialog', { name: 'Update Azure Data Factory to version 3?' });
     expect(within(dialog).getByText(/Scenario checks start fresh under version 3/)).toBeInTheDocument();
-    expect(within(dialog).getByRole('link', { name: 'Preview version 3 first' })).toHaveAttribute('href', '/learn/guides/adf?preview=3');
+    expect(within(dialog).getByRole('link', { name: 'Preview version 3 first' })).toHaveAttribute('href', '/learn/guides/adf?preview=3&prep=6');
     expect(api.upgradeContentPack).not.toHaveBeenCalled();
 
     await user.click(within(dialog).getByRole('button', { name: 'Update to version 3' }));

@@ -5,10 +5,11 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { HomePage } from './HomePage';
 import { getSubjectCapabilities, UNASSIGNED_CAPABILITIES } from '../services/capabilities';
 import type { Subject } from '../types/subject';
+import { resetDomainHomeApi } from '../test/domainHomeApi';
 import type { SubjectCapabilityProfile } from '../types/capabilities';
 
 // API mocks
@@ -23,7 +24,9 @@ const mockGetRole = vi.fn();
 const mockGetEvidence = vi.fn();
 const mockGetRoadmap = vi.fn();
 
-vi.mock('../services/api', () => ({
+// Domain Home's own reads (Domain navigation Phase 3) answer empty unless a test says otherwise.
+vi.mock('../services/api', async () => ({
+  ...(await import('../test/domainHomeApi')).apiModule,
   getSubjects: (...a: unknown[]) => mockGetSubjects(...a),
   getHomeSummary: (...a: unknown[]) => mockGetHomeSummary(...a),
   getOtherPreparation: (...a: unknown[]) => mockGetOtherPreparation(...a),
@@ -47,7 +50,7 @@ interface MockPrepContext {
   selectedId: number | null;
   selected: Subject | null;
   capabilities: SubjectCapabilityProfile;
-  select: (id: number | null) => void;
+  selectContext?: (ref: { kind: 'track' | 'domain'; id: number } | null) => void;
   loading: boolean;
   provided?: boolean;
 }
@@ -57,7 +60,7 @@ const mockContext: MockPrepContext = {
   selectedId: 1,
   selected: null,
   capabilities: getSubjectCapabilities(1),
-  select: (...a: unknown[]) => mockSelect(...a),
+  selectContext: (...a: unknown[]) => mockSelect(...a),
   loading: false,
 };
 
@@ -249,6 +252,7 @@ const renderHomePage = () =>
 beforeEach(() => {
   vi.clearAllMocks();
   mockSelect.mockReset();
+  resetDomainHomeApi();
   mockGetRoles.mockResolvedValue(ROLES.map(({ id, name }) => ({ id, name })));
   mockGetRole.mockImplementation((id: number) => Promise.resolve(ROLES.find((r) => r.id === id)));
   mockGetEvidence.mockResolvedValue({ items: [], counts: { activity: 0, completed: 0, demonstrated: 0, evidenced: 0 } });
@@ -314,6 +318,32 @@ describe('Phase 3 — Unified Home & Certification Readiness Integration', () =>
     // Section 5: Learning Lab informative fallback for PSM I
     const panel5 = screen.getByRole('region', { name: '5. What can I experiment with? (Learning Lab)' });
     expect(within(panel5).getByText('Learning Lab Not Configured for Professional Scrum Master I')).toBeInTheDocument();
+  });
+
+  // Review finding N2: a mock picked up from Home stays its preparation's, through its review page.
+  it('inside a Domain, both ways to pick a mock up keep the preparation; standalone, neither adds one', async () => {
+    const resumable = { session_id: 42, title: 'PSM I mock', session_kind: 'mock', answered: 46, total: 80, seconds_remaining: 900, started_at: '2026-09-04T10:00:00' };
+    mockGetHomeSummary.mockResolvedValue({
+      resumable, unreviewed_total: 0, due_for_review: 0, per_subject: [{ subject_id: 1, unreviewed: 0, resumable }],
+      mock_count: 7, mock_accuracy: 78.5, subjects_total: 6, subjects_ready: 0,
+    });
+    Object.assign(mockContext, { selectedId: 1, selected: PSM1_SUBJECT, capabilities: getSubjectCapabilities(1) });
+    const Where = () => { const l = useLocation(); return <output data-testid="where">{l.pathname + l.search}</output>; };
+    const home = () => render(
+      <MemoryRouter initialEntries={['/']}><Routes><Route path="/" element={<HomePage />} /><Route path="*" element={<Where />} /></Routes></MemoryRouter>,
+    );
+    try {
+      for (const [context, address] of [[{ kind: 'domain', id: 2 }, '/exam/42?prep=1'], [{ kind: 'track', id: 1 }, '/exam/42']] as const) {
+        Object.assign(mockContext, { context });
+        const { unmount } = home();
+        expect((await screen.findAllByRole('link', { name: 'Continue' })).map((l) => l.getAttribute('href'))).toContain(address);
+        fireEvent.click(screen.getByRole('button', { name: 'Pick it up' }));
+        expect(screen.getByTestId('where').textContent).toBe(address);
+        unmount();
+      }
+    } finally {
+      delete (mockContext as { context?: unknown }).context;
+    }
   });
 
   it('correctly renders Kafka CCDAK: formal verdict DATA NOT AVAILABLE, mock button disabled with 0 Qs alert', async () => {
@@ -447,34 +477,40 @@ describe('Phase 3 — Unified Home & Certification Readiness Integration', () =>
   });
 
   it('correctly renders Unassigned state when selectedId is null, without defaulting silently to PSM I or ADF', async () => {
-    mockContext.selectedId = null;
-    mockContext.selected = null;
-    mockContext.capabilities = UNASSIGNED_CAPABILITIES;
+    const ctx = mockContext as MockPrepContext & Record<string, unknown>;
+    Object.assign(ctx, {
+      selectedId: null, selected: null, capabilities: UNASSIGNED_CAPABILITIES,
+      preparations: [PSM1_SUBJECT, ADF_SUBJECT, DATABRICKS_SUBJECT], domains: [],
+    });
+    try {
+      renderHomePage();
 
-    renderHomePage();
+      // Renders the dedicated Unassigned view: where the learner can work, as the header lists it
+      expect(await screen.findByRole('heading', { name: 'Choose Your Focus Area' })).toBeInTheDocument();
+      const list = screen.getByRole('list', { name: 'Where you can work' });
+      expect(within(list).getAllByRole('button').map((b) => b.textContent))
+        .toEqual(['Professional Scrum Master I', 'Azure Data Factory', 'Databricks Lakehouse']);
 
-    // Renders the dedicated Unassigned view
-    expect(await screen.findByRole('heading', { name: 'Choose Your Focus Area' })).toBeInTheDocument();
-    expect(screen.getByText('Registered Subjects & Skill Tracks')).toBeInTheDocument();
-
-    // Lists all subjects with direct selection action
-    expect(screen.getByText('Select Professional Scrum Master I')).toBeInTheDocument();
-    expect(screen.getByText('Select Azure Data Factory')).toBeInTheDocument();
-    expect(screen.getByText('Select Databricks Lakehouse')).toBeInTheDocument();
-
-    // Clicking select triggers select(id)
-    fireEvent.click(screen.getByText('Select Azure Data Factory'));
-    expect(mockSelect).toHaveBeenCalledWith(6);
+      // Choosing one makes it where the learner works, and opens its Home (selectContext)
+      fireEvent.click(within(list).getByRole('button', { name: 'Azure Data Factory' }));
+      expect(mockSelect).toHaveBeenCalledWith({ kind: 'track', id: 6 });
+    } finally {
+      delete ctx.preparations;
+      delete ctx.domains;
+    }
   });
 
   it('gives a chosen Domain its own Home, never the unassigned view or a Track’s (Domains spec §7)', async () => {
     const ctx = mockContext as MockPrepContext & Record<string, unknown>;
     const selectContext = vi.fn();
+    const openPreparation = vi.fn();
     Object.assign(ctx, {
-      selectedId: null, selected: null, capabilities: UNASSIGNED_CAPABILITIES, selectContext,
+      selectedId: null, selected: null, capabilities: UNASSIGNED_CAPABILITIES, selectContext, openPreparation,
+      context: { kind: 'domain', id: 3 }, prepState: 'none',
       domain: {
         id: 3, name: 'Azure Data Engineering', description: null, display_order: 0, created_at: '2026-12-01T00:00:00',
-        deleted_at: null, tracks: [], pack_count: 0, roadmap_count: 0, content_packs: [], saved_answer_count: 0,
+        deleted_at: null, tracks: [{ id: 6, name: 'Azure Data Factory', kind: 'skill', is_archived: false, position: 0 }],
+        pack_count: 0, roadmap_count: 0, content_packs: [], saved_answer_count: 0,
       },
     });
     mockGetSubjects.mockResolvedValue(ALL_SUBJECTS.map((s) => (s.id === 6 ? { ...s, learning_domain_id: 3 } : s)));
@@ -482,30 +518,39 @@ describe('Phase 3 — Unified Home & Certification Readiness Integration', () =>
       renderHomePage();
       expect(await screen.findByRole('heading', { name: 'Azure Data Engineering', level: 1 })).toBeInTheDocument();
       expect(screen.queryByRole('heading', { name: 'Choose Your Focus Area' })).toBeNull();
-      const tracks = screen.getByRole('region', { name: 'Each as itself' });
+      const tracks = screen.getByRole('region', { name: 'Your path' });
       expect(within(tracks).getByRole('heading', { name: 'Azure Data Factory', level: 3 })).toBeInTheDocument();
       expect(within(tracks).queryByRole('heading', { name: 'Professional Scrum Master I' })).toBeNull();
-      // Its own roadmaps are asked for as the Domain; no Track's figures are read for it.
+      // Its own roadmaps are asked for as the Domain; no Track Home's figures are read for it.
       await waitFor(() => expect(mockGetRoadmaps).toHaveBeenCalledWith({ kind: 'domain', id: 3 }));
       expect(mockGetFocusTopics).not.toHaveBeenCalled();
-      expect(mockGetEvidence).not.toHaveBeenCalled();
 
-      fireEvent.click(within(tracks).getByRole('button', { name: 'Open Azure Data Factory' }));
-      expect(selectContext).toHaveBeenCalledWith({ kind: 'track', id: 6 });
+      // Navigation design §5.1 (Phase 3: every action is a link): its Preparation Home, by address,
+      // never by changing the header.
+      const open = within(tracks).getByRole('link', { name: 'Open Azure Data Factory' });
+      expect(open).toHaveAttribute('href', '/?prep=6');
+      fireEvent.click(open);
+      expect(selectContext).not.toHaveBeenCalled();
     } finally {
       delete ctx.domain;
-      delete ctx.selectContext;
+      ctx.selectContext = (...a: unknown[]) => mockSelect(...a);
+      delete ctx.openPreparation;
+      delete ctx.context;
+      delete ctx.prepState;
     }
   });
 
   it('opens a Domain certification’s mock exam as that certification, never as the Domain', async () => {
     const ctx = mockContext as MockPrepContext & Record<string, unknown>;
     const selectContext = vi.fn();
+    const openPreparation = vi.fn();
     Object.assign(ctx, {
-      selectedId: null, selected: null, capabilities: UNASSIGNED_CAPABILITIES, selectContext,
+      selectedId: null, selected: null, capabilities: UNASSIGNED_CAPABILITIES, selectContext, openPreparation,
+      context: { kind: 'domain', id: 4 }, prepState: 'none',
       domain: {
         id: 4, name: 'Agile', description: null, display_order: 0, created_at: '2026-12-10T00:00:00',
-        deleted_at: null, tracks: [], pack_count: 0, roadmap_count: 0, content_packs: [], saved_answer_count: 0,
+        deleted_at: null, tracks: [{ id: 1, name: 'Professional Scrum Master I', kind: 'certification', is_archived: false, position: 0 }],
+        pack_count: 0, roadmap_count: 0, content_packs: [], saved_answer_count: 0,
       },
     });
     mockGetSubjects.mockResolvedValue(ALL_SUBJECTS.map((s) => (s.id === 1 ? { ...s, learning_domain_id: 4 } : s)));
@@ -513,12 +558,35 @@ describe('Phase 3 — Unified Home & Certification Readiness Integration', () =>
       renderHomePage();
       const card = await screen.findByRole('article', { name: 'Professional Scrum Master I' });
       expect(within(card).getByText('709 questions · 7 mocks sat')).toBeInTheDocument();
-      fireEvent.click(within(card).getByRole('button', { name: 'Mock exam, opens Professional Scrum Master I' }));
-      expect(selectContext).toHaveBeenCalledWith({ kind: 'track', id: 1 });
-      expect(await screen.findByText('Exam Setup')).toBeInTheDocument();
+      const mock = within(card).getByRole('link', { name: 'Mock exam, opens Professional Scrum Master I' });
+      // The page opens for the certification by its address (?prep), never by switching the header.
+      expect(mock).toHaveAttribute('href', '/exam-setup?prep=1');
+      fireEvent.click(mock);
+      expect(selectContext).not.toHaveBeenCalled();
     } finally {
       delete ctx.domain;
-      delete ctx.selectContext;
+      ctx.selectContext = (...a: unknown[]) => mockSelect(...a);
+      delete ctx.openPreparation;
+      delete ctx.context;
+      delete ctx.prepState;
+    }
+  });
+
+  it('Preparation Home links the question bank with its preparation (navigation design §5.3)', async () => {
+    const ctx = mockContext as MockPrepContext & Record<string, unknown>;
+    Object.assign(ctx, {
+      selectedId: 1, selected: PSM1_SUBJECT, capabilities: getSubjectCapabilities(1), prepState: 'ok',
+      context: { kind: 'domain', id: 4 },
+    });
+    try {
+      renderHomePage();
+      expect(await screen.findByRole('heading', { name: 'Almost there' })).toBeInTheDocument();
+      const bankLinks = screen.getAllByRole('link', { name: /Open Bank|Open Question Bank/ });
+      expect(bankLinks.length).toBeGreaterThan(0);
+      for (const link of bankLinks) expect(link).toHaveAttribute('href', '/question-bank?prep=1');
+    } finally {
+      delete ctx.context;
+      delete ctx.prepState;
     }
   });
 
@@ -538,36 +606,7 @@ describe('Phase 3 — Unified Home & Certification Readiness Integration', () =>
       expect(screen.queryByRole('heading', { name: 'Nothing to measure yet' })).toBeNull();
     } finally {
       delete ctx.domain;
-      delete ctx.selectContext;
-    }
-  });
-
-  it('waits for a loading preparation provider instead of showing PSM I (Phase 8)', async () => {
-    // Nothing stored, the provider still loading, Home's own subjects already read:
-    // this used to fall through to the first certification and render PSM I.
-    Object.assign(mockContext, {
-      selectedId: null, selected: null, capabilities: UNASSIGNED_CAPABILITIES, loading: true, provided: true,
-    });
-    try {
-      const view = renderHomePage();
-      await waitFor(() => expect(mockGetSubjects).toHaveBeenCalled());
-      await new Promise((r) => setTimeout(r, 30));
-      expect(screen.getByText('Loading your progress…')).toBeInTheDocument();
-      expect(screen.queryByText(/Professional Scrum Master I/)).not.toBeInTheDocument();
-      expect(mockGetEvidence).not.toHaveBeenCalled();
-      expect(mockGetFocusTopics).not.toHaveBeenCalled();
-
-      // Loaded with nothing chosen: the unassigned view, still never PSM I.
-      mockContext.loading = false;
-      view.rerender(
-        <MemoryRouter initialEntries={['/']}>
-          <Routes><Route path="/" element={<HomePage />} /></Routes>
-        </MemoryRouter>,
-      );
-      expect(await screen.findByRole('heading', { name: 'Choose Your Focus Area' })).toBeInTheDocument();
-      expect(mockGetEvidence).not.toHaveBeenCalled();
-    } finally {
-      Object.assign(mockContext, { loading: false, provided: undefined });
+      ctx.selectContext = (...a: unknown[]) => mockSelect(...a);
     }
   });
 

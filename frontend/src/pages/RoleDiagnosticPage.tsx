@@ -19,6 +19,7 @@ import type { ContentPackDetail, ScenarioRole } from '../types/contentPack';
 import type { Role, RoleDiagnostic } from '../types/role';
 import { ErrorState, LoadingState } from '../components/common/States';
 import { Actions, CheckRow, Detail, Eyebrow, PageHead, Panel, PanelHead, Pill, Section, Sub } from '../components/ui/primitives';
+import { usePrepLink } from '../context/usePrepLink';
 
 interface Draft {
   answer: string;
@@ -37,6 +38,7 @@ const EMPTY: Draft = { answer: '', covered: [], confidence: null, compared: fals
  * browser.
  */
 export const RoleDiagnosticPage: React.FC = () => {
+  const prepLink = usePrepLink();
   const roleId = Number(useParams().roleId);
   const navigate = useNavigate();
 
@@ -95,13 +97,13 @@ export const RoleDiagnosticPage: React.FC = () => {
     return pickQuestions(lens, role.requirements, linkedPacks, corePacks);
   }, [role, ready, first, retakePacks, lens, linkedPacks, corePacks]);
 
-  const back = <Button variant="outlined" component={RouterLink} to={`/preparations/roles/${roleId}`}>Back to the role</Button>;
+  const back = <Button variant="outlined" component={RouterLink} to={prepLink(`/preparations/roles/${roleId}`)}>Back to the role</Button>;
 
   if (notFound || Number.isNaN(roleId)) {
     return (
       <Box>
         <PageHead eyebrow="A job you want · Diagnostic" title="Role not found" sub="It may have been deleted." />
-        <Button variant="outlined" component={RouterLink} to="/preparations">All preparations</Button>
+        <Button variant="outlined" component={RouterLink} to={prepLink('/preparations')}>All preparations</Button>
       </Box>
     );
   }
@@ -228,7 +230,7 @@ export const RoleDiagnosticPage: React.FC = () => {
           fits_requirement: qq.fits,
         })),
       });
-      navigate(`/preparations/roles/${role.id}`);
+      navigate(prepLink(`/preparations/roles/${role.id}`));
     } catch (err) {
       setSaveError(`The attempt wasn't saved. ${apiErrorMessage(err, '')}`.trim());
       setSaving(false);
@@ -288,7 +290,7 @@ export const RoleDiagnosticPage: React.FC = () => {
               {CONFIDENCE.map((c) => <ToggleButton key={c.id} value={c.id}>{c.label}</ToggleButton>)}
             </ToggleButtonGroup>
             <Sub sx={{ mt: '12px' }}>
-              To study it: <RouterLink to={q.learn.to}>{q.learn.label}</RouterLink>.
+              To study it: <RouterLink to={prepLink(q.learn.to)}>{q.learn.label}</RouterLink>.
             </Sub>
           </>
         )}

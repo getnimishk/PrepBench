@@ -55,6 +55,9 @@ export interface ExamSession {
 
 export interface ExamDetail extends ExamSession {
   questions: Question[];
+  /** The server's clock when it answered (R8): null for an untimed paper. */
+  seconds_remaining: number | null;
+  time_up: boolean;
 }
 
 /** What an exam request would draw from, before anything is created. */

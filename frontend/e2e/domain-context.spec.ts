@@ -4,7 +4,7 @@
 
 import { type APIRequestContext } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { createDomain, pickPreparation, tag } from './helpers';
+import { createDomain, pickContext, tag } from './helpers';
 
 /**
  * A Domain as a learning context of its own (Domains spec §6.9, §7, phase D part 2),
@@ -65,7 +65,7 @@ test('2: completing a topic in Azure leaves ADF unchanged', async ({ page, reque
   await linkAndStart(request, roadmapId, { subject_id: adf.id });
 
   await page.goto('/');
-  await pickPreparation(page, azure.name);
+  await pickContext(page, azure.name);
   await expect(page.getByRole('heading', { name: azure.name, level: 1 })).toBeVisible();
   await demonstrateOnScreen(page, roadmapId, topicId);
 
@@ -73,9 +73,8 @@ test('2: completing a topic in Azure leaves ADF unchanged', async ({ page, reque
   expect((await topicIn(request, roadmapId, topicId, { learning_domain_id: azure.id })).topic.status).toBe('completed');
   expect((await topicIn(request, roadmapId, topicId, { subject_id: adf.id })).topic.status).toBe('not_started');
 
-  // And the page, in ADF.
-  await pickPreparation(page, adf.name);
-  await page.goto(`/roadmaps/${roadmapId}/topics/${topicId}`);
+  // And the page, in ADF: a preparation inside a Domain is opened by its address (navigation design §5.3).
+  await page.goto(`/roadmaps/${roadmapId}/topics/${topicId}?prep=${adf.id}`);
   await expect(page.getByRole('heading', { name: 'Triggers', level: 1 })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Demonstrate', exact: true })).toBeVisible();
   await expect(page.getByText(ANSWER)).toHaveCount(0);
@@ -84,13 +83,12 @@ test('2: completing a topic in Azure leaves ADF unchanged', async ({ page, reque
 test('14: Start here gives a preparation new progress of its own', async ({ page, request }) => {
   const { azure, adf, roadmapId, domainEnrolment, topicId } = await azureWithAdf(request);
   await page.goto('/');
-  await pickPreparation(page, azure.name);
+  await pickContext(page, azure.name);
   await demonstrateOnScreen(page, roadmapId, topicId);
 
   // ADF is given the roadmap, not started.
   expect((await request.post(`/api/v1/roadmaps/${roadmapId}/associations`, { params: { subject_id: adf.id } })).status()).toBe(201);
-  await pickPreparation(page, adf.name);
-  await page.goto(`/roadmaps/${roadmapId}`);
+  await page.goto(`/roadmaps/${roadmapId}?prep=${adf.id}`);
   await expect(page.getByText(`Not started in ${adf.name}.`)).toBeVisible();
   await page.getByRole('button', { name: 'Start here' }).click();
   await expect(page.getByText(`Not started in ${adf.name}.`)).toHaveCount(0);
@@ -105,7 +103,7 @@ test('14: Start here gives a preparation new progress of its own', async ({ page
 test('5: deleting a roadmap with work offers retirement, and retiring keeps the work', async ({ page, request }) => {
   const { azure, roadmapId, title, topicId } = await azureWithAdf(request);
   await page.goto('/');
-  await pickPreparation(page, azure.name);
+  await pickContext(page, azure.name);
   await demonstrateOnScreen(page, roadmapId, topicId);
 
   await page.goto('/roadmaps');
@@ -131,9 +129,9 @@ test('a Domain has its own Home, and its scenario work and Say-it answers are it
   const azure = await createDomain(request, 'Azure', [adf.id], 'adf');
 
   await page.goto('/');
-  await pickPreparation(page, azure.name);
+  await pickContext(page, azure.name);
   await expect(page.getByRole('heading', { name: azure.name, level: 1 })).toBeVisible();
-  const tracks = page.getByRole('region', { name: 'Each as itself' });
+  const tracks = page.getByRole('region', { name: 'Your path' });
   await expect(tracks.getByRole('heading', { name: adf.name, level: 3 })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Azure Data Factory' })).toBeVisible();
 

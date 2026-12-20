@@ -5,7 +5,7 @@
 import { type APIRequestContext, type Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import AxeBuilder from '@axe-core/playwright';
-import { createCertification, createSkillWithPack, pickPreparation, trackApi, waitForApiIdle } from './helpers';
+import { createCertification, createSkillWithPack, pickContext, openIn, trackApi, waitForApiIdle } from './helpers';
 
 /**
  * The ADF Behaviour Lab (Phase 5): five experiments, Fault Tolerance with two modes, against a
@@ -124,9 +124,7 @@ test('Watermark & Transient Failure: every stage, a reload mid-run, all on the s
   test.setTimeout(180_000);
   const prep = await createSkillWithPack(request, 'ADF Lab Journey', 'adf');
   await page.goto('/');
-  await pickPreparation(page, prep.name);
-
-  await page.goto('/lab/adf');
+  await openIn(page, prep.name, '/lab/adf');
   await expect(page.getByRole('heading', { level: 1, name: 'ADF Behaviour Lab' })).toBeVisible();
   await expect(page.getByText(/Integration in progress/)).toHaveCount(0);
   await page.getByRole('link', { name: 'Open Watermark & Transient Failure' }).click();
@@ -171,7 +169,7 @@ test('all five experiments, both Fault Tolerance modes, run end to end and each 
   test.setTimeout(420_000);
   const prep = await createSkillWithPack(request, 'ADF Lab Five', 'adf');
   await page.goto('/');
-  await pickPreparation(page, prep.name);
+  await pickContext(page, prep.name);
 
   for (const j of JOURNEYS) await workThrough(page, j);
 
@@ -194,7 +192,7 @@ test('live: Home, the sidebar and the Learning Lab lead to the Behaviour Lab for
   const adf = await createSkillWithPack(request, 'ADF Lab Entry', 'adf');
   const cert = await createCertification(request, 'ADF Lab Elsewhere');
   await page.goto('/');
-  await pickPreparation(page, adf.name);
+  await pickContext(page, adf.name);
 
   // Home: the lab CTA opens the Behaviour Lab.
   await expect(page.getByRole('link', { name: 'Open Behaviour Lab' }).first()).toHaveAttribute('href', '/lab/adf');
@@ -210,7 +208,7 @@ test('live: Home, the sidebar and the Learning Lab lead to the Behaviour Lab for
   await expect(page.getByRole('link', { name: 'Open sandbox: Lakehouse Lab' })).toHaveAttribute('href', '/databricks-sandbox');
 
   // Another preparation, by the address: told it does not apply, for every experiment, and nothing is written.
-  await pickPreparation(page, cert.name);
+  await pickContext(page, cert.name);
   for (const path of ['/lab/adf', ...JOURNEYS.map((j) => j.path)]) {
     await page.goto(path);
     await expect(page.getByText(/has no Azure Data Factory guide attached/)).toBeVisible();
@@ -224,7 +222,7 @@ test('the Behaviour Lab passes axe in both themes, every stage open, and fits a 
   test.setTimeout(600_000);
   const prep = await createSkillWithPack(request, 'ADF Lab Axe', 'adf');
   await page.goto('/');
-  await pickPreparation(page, prep.name);
+  await pickContext(page, prep.name);
   for (const j of JOURNEYS) await workThrough(page, j);
 
   const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];

@@ -69,6 +69,9 @@ import {
   FormatCoverage,
   OtherPreparation,
   FocusTopic,
+  ExamSitting,
+  ExamSittingCreate,
+  UnfinishedSession,
 } from '../types/subject';
 import { CheckResult, ReviewCounts, ReviewQueue } from '../types/review';
 import type { SearchResponse } from '../types/search';
@@ -287,6 +290,19 @@ export const getMockHistory = async (subjectId: number, limit = 20) => {
   const res = await api.get<MockHistoryItem[]>(`/subjects/${subjectId}/mocks`, { params: { limit } });
   return res.data;
 };
+
+/** Every unfinished session this preparation may own, newest first, with no time
+ *  bound, and whose it is (Domain navigation Phase 3, D18). */
+export const getUnfinishedSessions = async (subjectId: number) =>
+  (await api.get<UnfinishedSession[]>(`/subjects/${subjectId}/sessions/unfinished`)).data;
+
+/** A certification's recorded exam sittings, newest first. A skill has none. */
+export const getSittings = async (subjectId: number) =>
+  (await api.get<ExamSitting[]>(`/subjects/${subjectId}/sittings`)).data;
+
+/** Record a sitting, or a correction (`supersedes_id`). Nothing is edited or deleted. */
+export const recordSitting = async (subjectId: number, body: ExamSittingCreate) =>
+  (await api.post<ExamSitting>(`/subjects/${subjectId}/sittings`, body)).data;
 
 export const getExamDetails = async (sessionId: number) => {
   const res = await api.get<ExamDetail>(`/exams/${sessionId}`);
@@ -1387,6 +1403,10 @@ export const setSubjectLearningDomain = async (subjectId: number, learningDomain
   (await api.put<SubjectDomainResult>(`/subjects/${subjectId}/learning-domain`, {
     learning_domain_id: learningDomainId,
   })).data;
+
+/** The learner's order of a Domain's preparations: every one of them, once. */
+export const setLearningDomainOrder = async (domainId: number, subjectIds: number[]) =>
+  (await api.put<LearningDomain>(`/learning-domains/${domainId}/order`, { subject_ids: subjectIds })).data;
 
 /** The guides a Domain pins. */
 export const getDomainContentPacks = async (id: number) =>

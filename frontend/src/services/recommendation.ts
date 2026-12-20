@@ -39,14 +39,14 @@ export interface NextAction extends Explanation {
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
-const mockHref = (subject: Subject) => `/exam-setup?kind=mock&subject=${subject.id}`;
+// Pages, not addresses: whoever renders one names its preparation (`prepLink(to, id)`), so a link
+// built here never names the wrong one (navigation design, Phase 2).
+const MOCK = '/exam-setup?kind=mock';
 
-export const drillHref = (subject: Subject, domain: string) =>
-  `/exam-setup?kind=drill&subject=${subject.id}&domain=${encodeURIComponent(domain)}`;
+export const drillHref = (domain: string) => `/exam-setup?kind=drill&domain=${encodeURIComponent(domain)}`;
 
-/** Where one area of one preparation is read in full. */
-export const areaHref = (subjectId: number, domain: string) =>
-  `/analytics/area?subject=${subjectId}&domain=${encodeURIComponent(domain)}`;
+/** Where one area of a preparation is read in full. */
+export const areaHref = (domain: string) => `/analytics/area?domain=${encodeURIComponent(domain)}`;
 
 /** The scores, oldest to newest, the way the verdict reads them. */
 const scoreRun = (scores: number[]) => scores.map((s) => pct(s)).join(' → ');
@@ -216,7 +216,7 @@ export function nextAction({
       evidence: reading.evidence,
       changesWhen: reading.changesWhen,
       cta: 'Take a mock',
-      to: mockHref(subject),
+      to: MOCK,
     };
   }
   if (unreviewed > 0) {
@@ -239,7 +239,7 @@ export function nextAction({
       label: 'Weak area',
       ...explainBlocker(r, weak)!,
       cta: 'Practise it',
-      to: drillHref(subject, weak.domain ?? ''),
+      to: drillHref(weak.domain ?? ''),
     };
   }
   // A fresh install has subjects and no questions. Offering a mock that
@@ -280,7 +280,7 @@ export function nextAction({
         ? `Completing your first full mock. Readiness needs ${needed}.`
         : 'Completing your first full mock.',
       cta: 'Take your first mock',
-      to: mockHref(subject),
+      to: MOCK,
     };
   }
   if (r.state === 'ready') {
@@ -318,7 +318,7 @@ export function nextAction({
     evidence: reading?.evidence ?? [`Full mocks sat: ${r.mock_count}`],
     changesWhen: reading?.changesWhen ?? 'Completing another full mock.',
     cta: 'Take a mock',
-    to: mockHref(subject),
+    to: MOCK,
   };
 }
 

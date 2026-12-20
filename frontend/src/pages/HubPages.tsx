@@ -20,6 +20,7 @@ import { LoadingState } from '../components/common/States';
 import {
   Actions, Detail, Eyebrow, Grid, PageHead, Panel, PanelHead, Row, Section, Sub,
 } from '../components/ui/primitives';
+import { usePrepLink } from '../context/usePrepLink';
 
 /** The prototype's practice formats, in its order. The tab lives in the URL so a
  *  format can be linked to and survives a reload. */
@@ -219,7 +220,8 @@ const RecommendedPractice: React.FC<{
   spacedDue: number | null;
   onChooseTab: (tab: PracticeTab) => void;
 }> = ({ loadFailed, onRetry, primary, resumable, weak, spacedDue, onChooseTab }) => {
-  const mockHref = primary ? `/exam-setup?kind=mock&subject=${primary.id}` : '/exam-setup?kind=mock';
+  const prepLink = usePrepLink();
+  const mockHref = prepLink('/exam-setup?kind=mock', primary?.id);
   const mockIsRecommendation = !!primary && !resumable && !weak;
 
   let recommended: React.ReactNode;
@@ -235,7 +237,7 @@ const RecommendedPractice: React.FC<{
         </Sub>
         <WhyThis explanation={explainResumable(resumable)} sx={{ mt: 1 }} />
         <Actions sx={{ mt: '15px' }}>
-          <Button variant="contained" component={RouterLink} to={`/exam/${resumable.session_id}`}>Continue</Button>
+          <Button variant="contained" component={RouterLink} to={prepLink(`/exam/${resumable.session_id}`)}>Continue</Button>
         </Actions>
       </>
     );
@@ -255,7 +257,7 @@ const RecommendedPractice: React.FC<{
           <Button
             variant="contained"
             component={RouterLink}
-            to={`/exam-setup?kind=drill&subject=${primary.id}&domain=${encodeURIComponent(weak.domain ?? '')}`}
+            to={prepLink(`/exam-setup?kind=drill&domain=${encodeURIComponent(weak.domain ?? '')}`, primary.id)}
           >
             Start focused drill
           </Button>
@@ -271,7 +273,7 @@ const RecommendedPractice: React.FC<{
             {primary.name} is tracked as a Professional Skill Track, evaluated through applied sandboxes, incident scenarios, and technical interviews.
           </Sub>
           <Actions sx={{ mt: '15px' }}>
-            {skillActions(primary).map((a) => (
+            {skillActions(primary, prepLink).map((a) => (
               <Button key={a.to} variant="contained" component={RouterLink} to={a.to}>{a.label}</Button>
             ))}
           </Actions>
@@ -285,7 +287,7 @@ const RecommendedPractice: React.FC<{
             The credential profile for {primary.name} is configured ({primary.pass_mark}% pass threshold), but 0 questions are currently loaded in the database. Questions must be imported before starting a mock exam.
           </Sub>
           <Actions sx={{ mt: '15px' }}>
-            <Button variant="contained" component={RouterLink} to={`/question-bank?subject=${primary.id}`}>Open Question Bank</Button>
+            <Button variant="contained" component={RouterLink} to={prepLink(`/question-bank`, primary.id)}>Open Question Bank</Button>
           </Actions>
         </>
       );
@@ -319,10 +321,10 @@ const RecommendedPractice: React.FC<{
   }
 
   const alternatives = [
-    { key: 'design-review', label: 'Design Review', detail: 'Two defensible architectures; name the deciding axis', href: '/design-reviews', verb: 'Start' },
-    { key: 'system-design', label: 'System Design', detail: 'Blank-page design, graded against a rubric', href: '/system-design', verb: 'Start' },
-    { key: 'interview', label: 'Interview Answer', detail: 'Answer out loud and have the delivery analysed', href: '/interview-practice', verb: 'Start' },
-    { key: 'sandbox', label: 'Chart Sandbox', detail: 'Change one thing and see what moves', href: '/chart-sandbox', verb: 'Explore' },
+    { key: 'design-review', label: 'Design Review', detail: 'Two defensible architectures; name the deciding axis', href: prepLink('/design-reviews'), verb: 'Start' },
+    { key: 'system-design', label: 'System Design', detail: 'Blank-page design, graded against a rubric', href: prepLink('/system-design'), verb: 'Start' },
+    { key: 'interview', label: 'Interview Answer', detail: 'Answer out loud and have the delivery analysed', href: prepLink('/interview-practice'), verb: 'Start' },
+    { key: 'sandbox', label: 'Chart Sandbox', detail: 'Change one thing and see what moves', href: prepLink('/chart-sandbox'), verb: 'Explore' },
   ];
 
   return (
@@ -401,14 +403,14 @@ const RecommendedPractice: React.FC<{
  * 7.10) -- never from its id, so a preparation created with the same content gets
  * the same doors. Its overview when it has none of them.
  */
-function skillActions(primary: Parameters<typeof getSubjectCapabilities>[0]): { to: string; label: string }[] {
+function skillActions(primary: Parameters<typeof getSubjectCapabilities>[0], prepLink: (to: string, prepId?: number | null) => string): { to: string; label: string }[] {
   const caps = getSubjectCapabilities(primary);
   const out: { to: string; label: string }[] = [];
-  if (caps.lakehouseLab) out.push({ to: '/databricks-sandbox', label: 'Open Lakehouse Lab' });
-  else if (caps.learningLabStatus === 'AVAILABLE') out.push({ to: '/lab', label: 'Open the Learning Lab' });
-  if (caps.scenarios) out.push({ to: '/scenarios', label: 'Explore Scenarios' });
-  if (caps.interview) out.push({ to: '/system-design', label: 'Open System Design Studio' });
+  if (caps.lakehouseLab) out.push({ to: prepLink('/databricks-sandbox'), label: 'Open Lakehouse Lab' });
+  else if (caps.learningLabStatus === 'AVAILABLE') out.push({ to: prepLink('/lab'), label: 'Open the Learning Lab' });
+  if (caps.scenarios) out.push({ to: prepLink('/scenarios'), label: 'Explore Scenarios' });
+  if (caps.interview) out.push({ to: prepLink('/system-design'), label: 'Open System Design Studio' });
   const id = typeof primary === 'object' && primary ? (primary as { id?: number }).id : undefined;
-  if (out.length === 0 && id != null) out.push({ to: `/subjects/${id}`, label: 'Open Overview' });
+  if (out.length === 0 && id != null) out.push({ to: prepLink(`/subjects/${id}`, id), label: 'Open Overview' });
   return out;
 }

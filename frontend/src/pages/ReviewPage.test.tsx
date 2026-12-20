@@ -6,7 +6,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { ReviewPage } from './ReviewPage';
 import { ReviewItem } from '../types/review';
 
@@ -329,6 +329,16 @@ describe('ReviewPage', () => {
 
     beforeEach(() => {
       mockPreparation.mockReturnValue({ selectedId: 7, selected: databricks });
+    });
+
+    // Review finding N2: a past sitting reopens as the same preparation's.
+    it('inside a Domain, opens a past sitting in that preparation', async () => {
+      mockPreparation.mockReturnValue({ selectedId: 7, selected: databricks, context: { kind: 'domain', id: 2 } });
+      mockActivity.mockResolvedValue([{ kind: 'exam', title: 'Databricks mock', detail: '80%', at: null, href: '/exam-review/41' }]);
+      const Where = () => { const l = useLocation(); return <output data-testid="where">{l.pathname + l.search}</output>; };
+      render(<MemoryRouter initialEntries={['/review?prep=7']}><Routes><Route path="/review" element={<ReviewPage />} /><Route path="*" element={<Where />} /></Routes></MemoryRouter>);
+      await userEvent.click(await screen.findByRole('button', { name: /^Databricks mock/ }));
+      expect(screen.getByTestId('where')).toHaveTextContent('/exam-review/41?prep=7');
     });
 
     // Unscoped, Home said "nothing due" for one preparation and Review then

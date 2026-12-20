@@ -25,11 +25,16 @@ Restore on the Roadmaps screen brings it back (§4.4).
 """
 from typing import List, Optional, Tuple
 
-from sqlalchemy import func
+from sqlalchemy import func, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import ConflictException, InvalidExamStateException, ResourceNotFoundException
+from app.core.exceptions import (
+    ConflictException,
+    InvalidExamStateException,
+    ResourceNotFoundException,
+    UnprocessableException,
+)
 from app.core.timeutils import utc_now_naive
 from app.models.chapter_read import ChapterRead
 from app.models.context_pack_pin import ContextPackPin
@@ -52,6 +57,16 @@ from app.schemas.learning_domain import (
 )
 
 TOMBSTONED = "This Domain was deleted and is kept read-only."
+
+
+# A Domain's members in the learner's order: positioned first, by position, then any
+# stray unpositioned member by when it was made (plan §5.1).
+MEMBER_ORDER = (
+    Subject.learning_domain_position.is_(None),
+    Subject.learning_domain_position.asc(),
+    Subject.created_at.asc(),
+    Subject.id.asc(),
+)
 
 
 def live_domain_named(db: Session, name: str, exclude_id: Optional[int] = None) -> Optional[LearningDomain]:
@@ -87,7 +102,7 @@ class LearningDomainService:
         tracks = (
             self.db.query(Subject)
             .filter(Subject.learning_domain_id == domain.id)
-            .order_by(Subject.display_order.asc(), Subject.name.asc())
+            .order_by(*MEMBER_ORDER)
             .all()
         )
         return LearningDomainResponse(
@@ -97,7 +112,13 @@ class LearningDomainService:
             display_order=domain.display_order,
             created_at=domain.created_at,
             deleted_at=domain.deleted_at,
-            tracks=[DomainTrack(id=t.id, name=t.name, kind=t.kind.value, is_archived=bool(t.is_archived)) for t in tracks],
+            tracks=[
+                DomainTrack(
+                    id=t.id, name=t.name, kind=t.kind.value, is_archived=bool(t.is_archived),
+                    position=t.learning_domain_position,
+                )
+                for t in tracks
+            ],
             pack_count=self.db.query(ContextPackPin).filter(ContextPackPin.learning_domain_id == domain.id).count(),
             roadmap_count=self.db.query(RoadmapAssociation).filter(
                 RoadmapAssociation.learning_domain_id == domain.id
@@ -199,7 +220,21 @@ class LearningDomainService:
             enrolment.archived_at = now
             archived += 1
         subject.learning_domain_id = None
+        subject.learning_domain_position = None
         return archived
+
+    def _join(self, subject: Subject, domain_id: int) -> None:
+        """Append the Track after the Domain's last position, in one statement: SQLite
+        runs it under its single writer lock, so two joins never take one number."""
+        self.db.flush()
+        self.db.execute(
+            text(
+                "UPDATE subjects SET learning_domain_id = :d, learning_domain_position = "
+                "(SELECT COALESCE(MAX(learning_domain_position), 0) + 1 FROM subjects WHERE learning_domain_id = :d) "
+                "WHERE id = :id"
+            ),
+            {"d": domain_id, "id": subject.id},
+        )
 
     def set_track_domain(self, subject_id: int, domain_id: Optional[int]) -> SubjectDomainResult:
         """Put a Track in a Domain (any skill or certification, decision 9), move it
@@ -212,10 +247,40 @@ class LearningDomainService:
         if subject.learning_domain_id == domain_id:
             return SubjectDomainResult(subject_id=subject.id, learning_domain_id=domain_id)
 
-        archived = self._leave(subject)
-        subject.learning_domain_id = domain_id
-        self.db.commit()
+        # A move is leave then join in one transaction (D19): anything failing before
+        # the commit leaves the Track in its Domain, at its position, with its enrolments.
+        try:
+            archived = self._leave(subject)
+            if domain_id is not None:
+                self._join(subject, domain_id)
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
         return SubjectDomainResult(subject_id=subject.id, learning_domain_id=domain_id, enrolments_archived=archived)
+
+    def set_order(self, domain_id: int, subject_ids: List[int]) -> LearningDomainResponse:
+        """The learner's order of the Domain's members: exactly its members, each once,
+        numbered 1..n in one transaction."""
+        domain = self._require_live(domain_id)
+        members = {
+            sid for (sid,) in self.db.query(Subject.id).filter(Subject.learning_domain_id == domain.id)
+        }
+        if len(subject_ids) != len(set(subject_ids)) or set(subject_ids) != members:
+            raise UnprocessableException(
+                "The order must list each of this Domain's preparations exactly once, and nothing else."
+            )
+        try:
+            for position, sid in enumerate(subject_ids, start=1):
+                self.db.query(Subject).filter(Subject.id == sid).update(
+                    {Subject.learning_domain_position: position}, synchronize_session=False
+                )
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
+        self.db.expire_all()
+        return self._to_response(domain)
 
     # ---- delete ----------------------------------------------------------
 
@@ -236,7 +301,7 @@ class LearningDomainService:
         tracks = (
             self.db.query(Subject)
             .filter(Subject.learning_domain_id == domain.id)
-            .order_by(Subject.display_order.asc(), Subject.name.asc())
+            .order_by(*MEMBER_ORDER)
             .all()
         )
         counts = {

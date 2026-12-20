@@ -3,7 +3,7 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import React from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
@@ -24,7 +24,9 @@ vi.mock('../services/api', () => Object.fromEntries(
 ));
 
 const refresh = vi.fn();
-vi.mock('../context/PreparationContext', () => ({ usePreparation: () => ({ refresh }) }));
+/** What is open in the header's Domain when the learner comes here. */
+let mockHeader: Record<string, unknown> = {};
+vi.mock('../context/PreparationContext', () => ({ usePreparation: () => ({ refresh, ...mockHeader }) }));
 
 const subject = (id: number, name: string, kind: 'skill' | 'certification', learning_domain_id: number | null = null) => ({
   id, name, slug: name.toLowerCase(), kind, is_archived: false, display_order: id, has_exam_profile: false,
@@ -126,6 +128,25 @@ describe('DomainsPage (Domains spec §6.1)', () => {
     await waitFor(() => expect(api.upgradeDomainContentPack).toHaveBeenCalledWith(1, 'adf', 3));
   });
 
+  // Review, Phase 1: this screen is about the Domains, so a preparation that happens to be open must
+  // not lend its name to a Domain's preview -- at the version it reads itself, that is no preview.
+  it("with a preparation open, a Domain's previews stay the Domain's, and My Preparations keeps it", async () => {
+    mockHeader = { selectedId: 6, context: { kind: 'domain', id: 1 } };
+    try {
+      api.getPackFollowers.mockResolvedValue({ learning_domain_id: 1, pack_id: 'adf', domain_version: 2, following: [], overriding: [] });
+      const user = userEvent.setup();
+      renderPage();
+      expect(await screen.findByRole('link', { name: 'My Preparations' })).toHaveAttribute('href', '/preparations?prep=6');
+      const azure = await screen.findByRole('region', { name: 'Azure' });
+      expect(await within(azure).findByRole('link', { name: 'Preview version 3' })).toHaveAttribute('href', '/learn/guides/adf?preview=3');
+      await user.click(within(azure).getByRole('button', { name: 'Update to version 3' }));
+      expect(within(await screen.findByRole('dialog')).getByRole('link', { name: 'Preview version 3 first' }))
+        .toHaveAttribute('href', '/learn/guides/adf?preview=3');
+    } finally {
+      mockHeader = {};
+    }
+  });
+
   it('says before a delete whether the Domain is kept as a tombstone, and deletes on confirm', async () => {
     const user = userEvent.setup();
     api.getLearningDomainDeletePreview.mockResolvedValue({
@@ -190,5 +211,34 @@ describe('deletePreviewLines', () => {
       '2 roadmaps its preparations had only through it are archived; Restore on the Roadmaps screen brings them back.',
       'It has no history of its own, so it is removed completely.',
     ]);
+  });
+});
+
+describe('DomainsPage, opened at a Domain (Domain navigation Phase 3)', () => {
+  const BETA = { ...AZURE, id: 3, name: 'Beta', description: null, tracks: [] };
+  const renderAt = (entry: string) => render(<MemoryRouter initialEntries={[entry]}><DomainsPage /></MemoryRouter>);
+  let scrolled: Element[] = [];
+  beforeEach(() => {
+    scrolled = [];
+    api.getLearningDomains.mockResolvedValue([AZURE, BETA, OLD]);
+    Element.prototype.scrollIntoView = vi.fn(function (this: Element) { scrolled.push(this); });
+  });
+  // jsdom has no scrollIntoView: the stand-in leaves with this block.
+  afterEach(() => { delete (Element.prototype as Partial<Element>).scrollIntoView; });
+
+  it("opening /domains#domain-<id> scrolls to and focuses that Domain's panel", async () => {
+    renderAt('/domains#domain-3');
+    const panel = await screen.findByRole('region', { name: 'Beta' });
+    await waitFor(() => expect(document.activeElement).toBe(panel));
+    expect(panel).toHaveAttribute('id', 'domain-3');
+    expect(scrolled).toEqual([panel]);
+  });
+
+  it('an unknown hash focuses nothing', async () => {
+    renderAt('/domains#domain-999');
+    await screen.findByRole('region', { name: 'Beta' });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(scrolled).toEqual([]);
+    expect(document.activeElement).toBe(document.body);
   });
 });

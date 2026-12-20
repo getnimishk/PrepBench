@@ -6,7 +6,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { InterviewPracticeRecordPage } from './InterviewPracticeRecordPage';
 
 const mockGetQuestion = vi.fn();
@@ -24,7 +24,15 @@ vi.mock('../services/api', () => ({
 
 // The chosen preparation: none by default, as the bare context.
 let mockSelectedId: number | null = null;
-vi.mock('../context/PreparationContext', () => ({ usePreparation: () => ({ selectedId: mockSelectedId }) }));
+let mockContext: { kind: 'track' | 'domain'; id: number } | null = null;
+vi.mock('../context/PreparationContext', () => ({
+  usePreparation: () => ({ selectedId: mockSelectedId, context: mockContext }),
+}));
+
+const ResultsStub: React.FC = () => {
+  const { search } = useLocation();
+  return <div>Results Page{search && ` at ${search}`}</div>;
+};
 
 class FakeMediaRecorder {
   ondataavailable: ((e: { data: Blob }) => void) | null = null;
@@ -40,6 +48,7 @@ class FakeMediaRecorder {
 beforeEach(() => {
   vi.clearAllMocks();
   mockSelectedId = null;
+  mockContext = null;
   (globalThis as any).MediaRecorder = FakeMediaRecorder;
   Object.defineProperty(globalThis.navigator, 'mediaDevices', {
     value: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [{ stop: vi.fn() }] }) },
@@ -56,7 +65,7 @@ function renderPage(path: string) {
     <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/interview-practice/:questionId/record" element={<InterviewPracticeRecordPage />} />
-        <Route path="/interview-practice/recordings/:recordingId/results" element={<div>Results Page</div>} />
+        <Route path="/interview-practice/recordings/:recordingId/results" element={<ResultsStub />} />
       </Routes>
     </MemoryRouter>
   );
@@ -79,6 +88,22 @@ describe('InterviewPracticeRecordPage', () => {
     expect(call[3]).toBe(7); // interviewQuestionId positional arg
 
     await waitFor(() => expect(screen.getByText('Results Page')).toBeInTheDocument());
+  });
+
+  // Navigation design, Phase 1: inside a Domain the results keep the preparation the round was for.
+  it('inside a Domain, the saved take opens its results with the preparation in the address', async () => {
+    mockSelectedId = 7;
+    mockContext = { kind: 'domain', id: 2 };
+    const user = userEvent.setup();
+    mockUpload.mockResolvedValue({ id: 99 });
+    renderPage('/interview-practice/7/record?prep=7');
+
+    await waitFor(() => expect(screen.getByText(/Tell me about a time you failed\./)).toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: /start answering/i }));
+    await waitFor(() => expect(screen.getByRole('button', { name: /stop answering/i })).toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: /stop answering/i }));
+
+    expect(await screen.findByText('Results Page at ?prep=7')).toBeInTheDocument();
   });
 
   it('General Practice ("general") skips fetching a question and uploads with no interview_question_id', async () => {

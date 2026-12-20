@@ -13,6 +13,13 @@ import { usePreparation } from '../../context/PreparationContext';
 import { useConnection } from '../../hooks/useConnection';
 import { getReviewCounts } from '../../services/api';
 import { NAV_GROUPS, isNavKeySupported, sectionFor, type NavEntry } from './navigation';
+import { getSubjectCapabilities } from '../../services/capabilities';
+import { routeFor } from '../../services/routeContext';
+import { withPrep } from '../../services/prepLinks';
+import { usePrepLink } from '../../context/usePrepLink';
+import type { ContextRef } from '../../services/scope';
+import type { LearningDomain, Subject } from '../../types/subject';
+import type { SubjectCapabilityProfile } from '../../types/capabilities';
 import { BrandLogo } from './BrandLogo';
 import { usePb } from '../../theme/usePb';
 import { RAIL_QUERY } from '../../theme/tokens';
@@ -24,6 +31,68 @@ import { RAIL_QUERY } from '../../theme/tokens';
 // are rendered in a disabled state with an explanatory tooltip indicating why,
 // ensuring context integrity and clear capability boundaries.
 
+/** What one rail item needs to decide where it goes (navigation design, Phase 1). */
+interface SidebarContext {
+  prepState: string | undefined;
+  /** The header's choice: a Domain, a standalone preparation, or nothing. */
+  context: ContextRef | null | undefined;
+  domain: LearningDomain | null | undefined;
+  preparations: Subject[] | undefined;
+  selected: Subject | null;
+  selectedId: number | null;
+  capabilities: SubjectCapabilityProfile | undefined;
+  prepLink: (to: string) => string;
+}
+
+/**
+ * Where one rail item goes, or why it is disabled -- the one place that decides (navigation
+ * design, Phase 1):
+ * - while the address is checked, nothing but Home and Settings, and no preparation named;
+ * - a preparation open inside a Domain: its own capabilities, every link but Home keeping it;
+ * - a Domain with none open: a page that needs a preparation counts the Domain's preparations
+ *   that have it -- none disabled, one opened directly, several asked for by the gate;
+ * - otherwise (a standalone preparation, or nothing chosen), as before.
+ */
+function sidebarTarget(item: NavEntry, ctx: SidebarContext): { to: string } | { disabledReason: string } {
+  const { selected, selectedId, capabilities } = ctx;
+  if (ctx.prepState === 'resolving') {
+    if (item.key === 'home') return { to: item.path };
+    // Settings stays open, and keeps whatever preparation the address names until it is checked.
+    if (item.key === 'settings') return { to: ctx.prepLink(item.path) };
+    return { disabledReason: `${item.label} (Loading)` };
+  }
+  const inDomain = ctx.context?.kind === 'domain';
+  const subjectName = selected?.name ?? (selectedId ? `Subject ${selectedId}` : 'current subject');
+  const pending = item.key === 'lab' && capabilities?.learningLabStatus === 'INTEGRATION_PENDING';
+
+  if (inDomain && selectedId !== null) {
+    if (!isNavKeySupported(item.key, capabilities, selected ?? { id: selectedId }, 'track')) {
+      return { disabledReason: pending ? `${item.label} (Integration pending for ${subjectName})` : `${item.label} (Not configured for ${subjectName})` };
+    }
+    return { to: item.key === 'home' ? '/' : ctx.prepLink(item.path) };
+  }
+
+  if (inDomain) {
+    const need = routeFor(item.path)?.need;
+    if ((need === 'preparation' || need === 'unowned') && ctx.domain) {
+      const members = new Set(ctx.domain.tracks.map((t) => t.id));
+      const having = (ctx.preparations ?? []).filter((p) => members.has(p.id)
+        && isNavKeySupported(item.key, getSubjectCapabilities(p), p, 'track'));
+      if (having.length === 0) return { disabledReason: `${item.label} (No preparation in ${ctx.domain.name} has this page)` };
+      return { to: having.length === 1 ? withPrep(item.path, having[0].id) : item.path };
+    }
+    if (!isNavKeySupported(item.key, capabilities, null, 'domain')) {
+      return { disabledReason: pending ? `${item.label} (Integration pending for ${subjectName})` : `${item.label} (Not in a Domain in v1)` };
+    }
+    return { to: item.path };
+  }
+
+  if (!isNavKeySupported(item.key, capabilities, selected ?? (selectedId ? { id: selectedId } : null), 'track')) {
+    return { disabledReason: pending ? `${item.label} (Integration pending for ${subjectName})` : `${item.label} (Not configured for ${subjectName})` };
+  }
+  return { to: item.path };
+}
+
 /**
  * Review waiting in the picked preparation: unreviewed mock misses plus questions
  * the schedule has brought round -- the two things the Review Queue asks for.
@@ -34,7 +103,7 @@ import { RAIL_QUERY } from '../../theme/tokens';
  */
 function useReviewWaiting(): { unreviewed: number; spacedDue: number } | null {
   const location = useLocation();
-  const { selectedId, loading } = usePreparation();
+  const { selectedId, loading, prepState } = usePreparation();
   const online = useConnection() === 'online';
   const [counts, setCounts] = useState<{ unreviewed: number; spacedDue: number } | null>(null);
 
@@ -42,7 +111,7 @@ function useReviewWaiting(): { unreviewed: number; spacedDue: number } | null {
     if (loading || !online) return undefined;
     // No preparation, no badge: the counts are always one preparation's, never every
     // preparation's added together (Phase 8).
-    if (selectedId == null) {
+    if (selectedId == null || prepState === 'resolving') {
       setCounts(null);
       return undefined;
     }
@@ -51,7 +120,7 @@ function useReviewWaiting(): { unreviewed: number; spacedDue: number } | null {
       .then((c) => { if (!cancelled) setCounts({ unreviewed: c.unreviewed, spacedDue: c.spaced_due }); })
       .catch(() => { if (!cancelled) setCounts(null); });
     return () => { cancelled = true; };
-  }, [location.pathname, selectedId, loading, online]);
+  }, [location.pathname, selectedId, loading, online, prepState]);
 
   return counts;
 }
@@ -71,8 +140,13 @@ export const Sidebar: React.FC = () => {
 
   const location = useLocation();
   const section = sectionFor(location.pathname);
-  const { selected, selectedId, capabilities, active } = usePreparation();
-  const inDomain = active?.kind === 'domain';
+  const {
+    selected, selectedId, capabilities, active, prepState, context, domain, preparations,
+  } = usePreparation();
+  const prepLink = usePrepLink();
+  const resolving = prepState === 'resolving';
+  // A Domain is the header's choice, whether or not one of its preparations is open.
+  const inDomain = context?.kind === 'domain' || active?.kind === 'domain';
   const review = useReviewWaiting();
   const waiting = review ? review.unreviewed + review.spacedDue : 0;
   const waitingText = review && waiting > 0
@@ -82,10 +156,9 @@ export const Sidebar: React.FC = () => {
   const renderItems = (items: NavEntry[]) => items.filter((item) => !item.domainOnly || inDomain).map((item) => {
     const Icon = item.icon;
     const active = section.key === item.key;
-    const supported = isNavKeySupported(
-      item.key, capabilities, selected ?? (selectedId ? { id: selectedId } : null), inDomain ? 'domain' : 'track',
-    );
-    const subjectName = selected?.name ?? (selectedId ? `Subject ${selectedId}` : 'current subject');
+    const target = sidebarTarget(item, {
+      prepState, context, domain, preparations, selected, selectedId, capabilities, prepLink,
+    });
 
     // The count sits on the Review Queue entry only, and only when there is
     // something to count. Its words go in the link's name, so a screen reader
@@ -93,14 +166,9 @@ export const Sidebar: React.FC = () => {
     const count = item.key === 'review' && waitingText ? waiting : null;
     const name = count !== null ? `${item.label}, ${waitingText}` : item.label;
 
-    if (!supported) {
+    if ('disabledReason' in target) {
       // Disabled non-clickable control for unsupported capabilities (Strict P0 requirement)
-      const isPending = item.key === 'lab' && capabilities?.learningLabStatus === 'INTEGRATION_PENDING';
-      const disabledReason = isPending
-        ? `${item.label} (Integration pending for ${subjectName})`
-        : inDomain
-          ? `${item.label} (Not in a Domain in v1)`
-          : `${item.label} (Not configured for ${subjectName})`;
+      const { disabledReason } = target;
       const disabledButton = (
         <ListItemButton
           disabled
@@ -163,7 +231,7 @@ export const Sidebar: React.FC = () => {
     const link = (
       <ListItemButton
         component={RouterLink}
-        to={item.path}
+        to={target.to}
         className={active ? 'active' : undefined}
         aria-current={active ? 'page' : undefined}
         aria-label={name}
@@ -312,7 +380,24 @@ export const Sidebar: React.FC = () => {
       </Box>
 
       {/* Active Subject Context Indicator (Bound to Active Subject) */}
-      {!collapsed && active?.domain && (
+      {/* While the address is checked, the rail names no preparation and no Domain. */}
+      {!collapsed && resolving && (
+        <Box
+          data-testid="sidebar-active-subject"
+          sx={{
+            p: '10px',
+            borderRadius: '8px',
+            bgcolor: t.surface2,
+            border: `1px solid ${t.line}`,
+            mt: 'auto',
+            mb: 1,
+            [RAIL_QUERY]: { display: 'none' },
+          }}
+        >
+          <Typography variant="body2" sx={{ fontWeight: 780, color: t.muted, lineHeight: 1.3 }}>Loading…</Typography>
+        </Box>
+      )}
+      {!collapsed && !resolving && active?.domain && (
         <Box
           data-testid="sidebar-active-subject"
           sx={{
@@ -346,7 +431,7 @@ export const Sidebar: React.FC = () => {
           </Typography>
         </Box>
       )}
-      {!collapsed && selected && (
+      {!collapsed && !resolving && selected && (
         <Box
           data-testid="sidebar-active-subject"
           sx={{

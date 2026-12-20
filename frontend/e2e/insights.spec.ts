@@ -3,7 +3,7 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import { expect, test } from './fixtures';
-import { completedMockWithMisses, createCertification, pickPreparation, tag } from './helpers';
+import { completedMockWithMisses, createCertification, openIn, tag } from './helpers';
 
 /**
  * Insights, against real answers: one preparation's areas and no other's, an
@@ -19,8 +19,8 @@ test("Insights shows the picked preparation's areas only, and opens one to what 
   await completedMockWithMisses(request, mine, 3, myArea);
   await completedMockWithMisses(request, theirs, 3, theirArea);
 
-  await page.goto('/analytics');
-  await pickPreparation(page, mine.name);
+  await page.goto('/');
+  await openIn(page, mine.name, '/analytics');
 
   const row = page.getByRole('link', { name: new RegExp(`^${myArea}: 0%`) }).last();
   await expect(row).toBeVisible();
@@ -32,12 +32,14 @@ test("Insights shows the picked preparation's areas only, and opens one to what 
   await expect(page.getByRole('region', { name: 'Why am I seeing this' }).first()).toContainText('What would change it');
 
   await row.click();
-  await expect(page).toHaveURL(new RegExp(`/analytics/area\\?subject=${mine.id}&domain=`));
+  // The link's old `subject` is rewritten in place: a standalone preparation's address carries none.
+  await expect(page).toHaveURL(/\/analytics\/area\?domain=/);
   await expect(page.getByRole('heading', { name: myArea })).toBeVisible();
   await expect(page.getByText('0 of 3 answers')).toBeVisible();
   await expect(page.getByText('answered wrong at least once')).toBeVisible();
   await expect(page.getByRole('link', { name: /Practise this area/ })).toHaveAttribute(
-    'href', `/exam-setup?kind=drill&subject=${mine.id}&domain=${encodeURIComponent(myArea)}`,
+    // Standalone, the preparation is the header: its addresses carry no prep (Phase 2).
+    'href', `/exam-setup?kind=drill&domain=${encodeURIComponent(myArea).replace(/%20/g, '+')}`,
   );
 
   // The server said the same thing the page shows.
@@ -56,7 +58,7 @@ test("Insights shows the picked preparation's areas only, and opens one to what 
   await expect(page.getByText(first.text).first()).toBeVisible();
 });
 
-test('picking another preparation on an area page goes back to Insights for that preparation', async ({ page, request }) => {
+test("opening another preparation's Insights from an area page shows only that preparation's areas", async ({ page, request }) => {
   const one = await createCertification(request, 'Area One');
   const two = await createCertification(request, 'Area Two');
   const oneArea = `One Area ${tag()}`;
@@ -64,12 +66,12 @@ test('picking another preparation on an area page goes back to Insights for that
   await completedMockWithMisses(request, one, 3, oneArea);
   await completedMockWithMisses(request, two, 3, twoArea);
 
-  await page.goto('/analytics');
-  await pickPreparation(page, one.name);
+  await page.goto('/');
+  await openIn(page, one.name, '/analytics');
   await page.getByRole('link', { name: new RegExp(`^${oneArea}: 0%`) }).last().click();
   await expect(page.getByRole('heading', { name: oneArea })).toBeVisible();
 
-  await pickPreparation(page, two.name);
+  await openIn(page, two.name, '/analytics');
 
   await expect(page).toHaveURL(/\/analytics$/);
   await expect(page.getByRole('link', { name: new RegExp(`^${twoArea}: 0%`) }).last()).toBeVisible();

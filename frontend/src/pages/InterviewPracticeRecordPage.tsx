@@ -5,6 +5,7 @@
 import React, { useEffect, useState } from 'react';
 import { usePreparation } from '../context/PreparationContext';
 import { useParams, useNavigate } from 'react-router-dom';
+import { usePrepLink } from '../context/usePrepLink';
 import { Alert, Box, Button, Chip, Typography } from '@mui/material';
 import { getInterviewQuestion, getInterviewRoundTypes } from '../services/api';
 import { InterviewQuestion, RoundTypeInfo } from '../types/interviewQuestion';
@@ -26,6 +27,8 @@ export const InterviewPracticeRecordPage: React.FC = () => {
   const isGeneral = questionId === 'general';
   // The question is read as the chosen preparation: shared or its own, never another's.
   const { selectedId } = usePreparation();
+  // Inside a Domain, interview addresses keep the open preparation (navigation design, Phase 1).
+  const prepLink = usePrepLink();
   const qid = !isGeneral && questionId ? parseInt(questionId, 10) : 0;
 
   const [question, setQuestion] = useState<InterviewQuestion | null>(null);
@@ -75,7 +78,7 @@ export const InterviewPracticeRecordPage: React.FC = () => {
         <Typography variant="overline" sx={{ color: 'text.secondary' }}>
           {isGeneral ? 'General Practice' : `Interview practice${round ? ` · ${round.label}` : ''}`}
         </Typography>
-        <Button size="small" onClick={() => navigate('/interview-practice')}>
+        <Button size="small" onClick={() => navigate(prepLink('/interview-practice'))}>
           Exit
         </Button>
       </Box>
@@ -109,7 +112,7 @@ export const InterviewPracticeRecordPage: React.FC = () => {
         title={title}
         preparedAnswer={question?.prepared_answer ?? null}
         keyTalkingPoints={question?.key_talking_points ?? []}
-        onSaved={(recording) => navigate(`/interview-practice/recordings/${recording.id}/results`)}
+        onSaved={(recording) => navigate(prepLink(`/interview-practice/recordings/${recording.id}/results`))}
       />
 
     </Box>

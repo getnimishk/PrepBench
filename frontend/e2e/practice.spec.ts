@@ -3,7 +3,7 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import { expect, test } from './fixtures';
-import { completedMockWithMisses, createCertification, createQuestion, pickPreparation, tag } from './helpers';
+import { completedMockWithMisses, createCertification, createQuestion, openIn, tag } from './helpers';
 
 /**
  * Practice, end to end: a format is chosen, its controls change the session, the
@@ -17,8 +17,8 @@ test('custom practice changes what is drawn, runs to a result, and its answers b
   for (let i = 0; i < 3; i += 1) await createQuestion(request, prep, `Events question ${i} ${t}`, 'Scrum Events');
   for (let i = 0; i < 2; i += 1) await createQuestion(request, prep, `Roles question ${i} ${t}`, 'Scrum Roles');
 
-  await page.goto('/practice?tab=custom');
-  await pickPreparation(page, prep.name);
+  await page.goto('/');
+  await openIn(page, prep.name, '/practice?tab=custom');
 
   await expect(page.getByText(/will be drawn from the 5 that match/)).toBeVisible();
   await expect(page.getByText(/5 never attempted/)).toBeVisible();
@@ -56,15 +56,15 @@ test('the formats follow the picked preparation', async ({ page, request }) => {
   const empty = await createCertification(request, 'Formats Empty');
   await createQuestion(request, withBank, `Formats question ${tag()}`);
 
-  await page.goto('/practice?tab=custom');
-  await pickPreparation(page, withBank.name);
+  await page.goto('/');
+  await openIn(page, withBank.name, '/practice?tab=custom');
   await expect(page.getByText(/will be drawn from the 1 that match/)).toBeVisible();
 
-  await pickPreparation(page, empty.name);
+  await openIn(page, empty.name, '/practice?tab=custom');
   await expect(page.getByText(new RegExp(`${empty.name} has no questions yet`))).toBeVisible();
   await expect(page.getByRole('button', { name: 'Start set' })).toBeDisabled();
 
-  await pickPreparation(page, withBank.name);
+  await openIn(page, withBank.name, '/practice?tab=custom');
   await expect(page.getByText(/will be drawn from the 1 that match/)).toBeVisible();
 });
 
@@ -73,8 +73,8 @@ test('nothing due on the spaced schedule is stated as the system working', async
   // Misses enter the schedule a day out, so nothing is due yet.
   await completedMockWithMisses(request, prep, 3);
 
-  await page.goto('/practice?tab=spaced');
-  await pickPreparation(page, prep.name);
+  await page.goto('/');
+  await openIn(page, prep.name, '/practice?tab=spaced');
 
   await expect(page.getByText('0 due today')).toBeVisible();
   await expect(page.getByText(/That is the system working, not a missed day/)).toBeVisible();
@@ -89,8 +89,8 @@ test('a full mock the bank cannot fill says so before Start', async ({ page, req
   const prep = await createCertification(request, 'Short Bank');
   await createQuestion(request, prep, `Only question ${tag()}`);
 
-  await page.goto('/practice?tab=mock');
-  await pickPreparation(page, prep.name);
+  await page.goto('/');
+  await openIn(page, prep.name, '/practice?tab=mock');
 
   await expect(page.getByText(/mock is 3 questions and only 1 are available/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Start full mock' })).toBeDisabled();

@@ -3,13 +3,15 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import React from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { ExamRunnerPage } from './ExamRunnerPage';
 import { ExamDetail } from '../types/exam';
 import { connection } from '../services/connection';
+import { readKeptAnswers, storeKeptAnswers } from '../services/examOutbox';
+import { withActive } from '../test/activeContext';
 
 // QuestionView's internal MUI radio/checkbox rendering isn't what these tests
 // are targeting -- the bugs being guarded against live in ExamRunnerPage's own
@@ -33,9 +35,27 @@ vi.mock('../components/exam/ExplanationDrawer', () => ({
   ExplanationDrawer: () => <div>Explanation</div>,
 }));
 
-vi.mock('../components/exam/ExamTimer', () => ({
-  ExamTimer: () => <div>Timer</div>,
-}));
+// Off by default: these tests are not about the countdown. The time-up guard's tests turn it
+// on, so the on-screen countdown reaches zero at the paper's real deadline.
+const timer = vi.hoisted(() => ({ fires: false }));
+vi.mock('../components/exam/ExamTimer', async () => {
+  const { useEffect } = await import('react');
+  return {
+    ExamTimer: ({ startTime, timeAllowedSeconds, onTimeUp }: any) => {
+      useEffect(() => {
+        if (!timer.fires || !timeAllowedSeconds) return undefined;
+        const left = Date.parse(startTime) + timeAllowedSeconds * 1000 - Date.now();
+        const t = setTimeout(onTimeUp, Math.max(0, left));
+        return () => clearTimeout(t);
+      }, [startTime, timeAllowedSeconds, onTimeUp]);
+      return <div>Timer</div>;
+    },
+  };
+});
+
+// No provider unless a test gives one: links are as written (usePrepLink outside a provider).
+const prep = vi.hoisted(() => ({ value: { provided: false } as Record<string, unknown> }));
+vi.mock('../context/PreparationContext', () => ({ usePreparation: () => prep.value }));
 
 const mockGetExamDetails = vi.fn();
 const mockSaveExamAnswer = vi.fn();
@@ -72,6 +92,8 @@ function makeExamDetail(): ExamDetail {
   return {
     id: 1,
     title: 'Test Exam',
+    seconds_remaining: null,
+    time_up: false,
     exam_mode: 'practice',
     session_kind: 'drill',
     status: 'in_progress',
@@ -534,5 +556,287 @@ describe('ExamRunnerPage practice flow', () => {
     expect(screen.queryByRole('button', { name: 'Save & exit' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Finish' })).toBeInTheDocument();
     expect(screen.getByText('0 answered · 0 flagged · 2 remaining')).toBeInTheDocument();
+  });
+});
+
+describe('ExamRunnerPage opened from Domain Home after its time ran out', () => {
+  const Where = () => { const l = useLocation(); return <div data-testid="where">{`${l.pathname}${l.search}`}</div>; };
+  const open = (entry: string) => render(
+    <MemoryRouter initialEntries={[entry]}>
+      <Routes>
+        <Route path="/exam/:sessionId" element={<ExamRunnerPage />} />
+        <Route path="*" element={<Where />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+  const iso = (msAgo: number) => new Date(Date.now() - msAgo).toISOString();
+  /** A timed paper, id 7, started `msAgo` before now, with `limit` seconds. */
+  const paper = (msAgo: number, limit: number, over: Partial<ExamDetail> = {}): ExamDetail => ({
+    ...makeExamDetail(), id: 7, exam_mode: 'timed', session_kind: 'mock', time_allowed_seconds: limit,
+    start_time: iso(msAgo), ...over,
+  });
+  const flush = async () => { for (let i = 0; i < 6; i += 1) await act(async () => { await vi.advanceTimersByTimeAsync(0); }); };
+  const refused = { response: { status: 400, data: { detail: 'Time is up for this paper.' } } };
+  const kept = (questionId: number) => ({
+    question_id: questionId, selected_option_ids: [questionId * 10 + 1], time_spent_seconds: 3, confidence_level: 'not_set' as const,
+    is_flagged: false, is_bookmarked: false, current_question_index: 0,
+  });
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+    timer.fires = true;
+    localStorage.clear();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    timer.fires = false;
+    prep.value = { provided: false };
+    localStorage.clear();
+  });
+
+  it('asks before submitting, and submits nothing until the learner confirms', async () => {
+    mockGetExamDetails.mockResolvedValue(paper(2 * 3600_000, 3600, { time_up: true, answered_questions: 3 }));
+    open('/exam/7?timeUp=ask');
+    await flush();
+    expect(screen.getByRole('heading', { name: 'Time ran out on this paper' })).toBeInTheDocument();
+    expect(screen.getByText('3 answers are already saved on the server.')).toBeInTheDocument();
+    expect(screen.getByText(/it counts as a mock toward readiness/)).toBeInTheDocument();
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(mockFinishExam).not.toHaveBeenCalled();
+    expect(mockSaveExamAnswer).not.toHaveBeenCalled();
+    expect(screen.queryByText(/^Question: /)).toBeNull();
+  });
+
+  it("asks when the server has called time even though the browser's clock shows time left", async () => {
+    mockGetExamDetails.mockResolvedValue(paper(30_000, 3600, { time_up: true, answered_questions: 4 }));
+    open('/exam/7?timeUp=ask');
+    await flush();
+    expect(screen.getByRole('heading', { name: 'Time ran out on this paper' })).toBeInTheDocument();
+    expect(screen.queryByText('Timer')).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(mockFinishExam).not.toHaveBeenCalled();
+    expect(mockSaveExamAnswer).not.toHaveBeenCalled();
+  });
+
+  it('a save the server refuses as late asks instead of submitting', async () => {
+    mockGetExamDetails
+      .mockResolvedValueOnce(paper(60_000, 3600))
+      .mockResolvedValueOnce(paper(60_000, 3600, { time_up: true, answered_questions: 2 }));
+    mockSaveExamAnswer.mockRejectedValue(refused);
+    open('/exam/7?timeUp=ask');
+    await flush();
+    fireEvent.click(screen.getByText('Select Option A'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+    await flush();
+    expect(screen.getByText('2 answers are already saved on the server.')).toBeInTheDocument();
+    expect(screen.getByText(/^1 answer kept on this device/)).toBeInTheDocument();
+    expect(mockFinishExam).not.toHaveBeenCalled();
+  });
+
+  it('after a refused save, focus moves to the time-up heading, which says what the server holds', async () => {
+    mockGetExamDetails
+      .mockResolvedValueOnce(paper(60_000, 3600))
+      .mockResolvedValueOnce(paper(60_000, 3600, { time_up: true, answered_questions: 2 }));
+    mockSaveExamAnswer.mockRejectedValue(refused);
+    open('/exam/7?timeUp=ask');
+    await flush();
+    const option = screen.getByText('Select Option A');
+    option.focus();
+    fireEvent.click(option);
+    await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+    await flush();
+    const heading = screen.getByRole('heading', { name: 'Time ran out on this paper' });
+    // The question view is gone; focus is on the panel's heading, not lost to the page.
+    expect(heading).toHaveFocus();
+    // Announced with what changed: what the server holds, and that the refused pick won't be sent.
+    expect(heading).toHaveAccessibleDescription(
+      "2 answers are already saved on the server. 1 answer kept on this device isn't saved on the server, and this page won't send them.",
+    );
+    // The heading is focusable by script only, so Tab goes on to the panel's controls in order.
+    expect(heading).toHaveAttribute('tabindex', '-1');
+    vi.useRealTimers(); // user-event waits on real timers
+    const user = userEvent.setup();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Submit saved answers' })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('link', { name: 'Not now' })).toHaveFocus();
+  });
+
+  it('a paper already out of time on load puts focus on the time-up heading', async () => {
+    mockGetExamDetails.mockResolvedValue(paper(2 * 3600_000, 3600, { time_up: true, answered_questions: 3 }));
+    open('/exam/7?timeUp=ask');
+    await flush();
+    const heading = screen.getByRole('heading', { name: 'Time ran out on this paper' });
+    expect(heading).toHaveFocus();
+    expect(heading).toHaveAccessibleDescription('3 answers are already saved on the server.');
+  });
+
+  it("without the marker, a refused save with the browser's time left is handled as today", async () => {
+    mockGetExamDetails.mockResolvedValue(paper(60_000, 3600));
+    mockSaveExamAnswer.mockRejectedValue(refused);
+    open('/exam/7');
+    await flush();
+    fireEvent.click(screen.getByText('Select Option A'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+    await flush();
+    expect(screen.getByText(/^That answer was not saved\./)).toBeInTheDocument();
+    expect(screen.getByText(/^0 answered/)).toBeInTheDocument();
+    expect(mockGetExamDetails).toHaveBeenCalledTimes(1);
+    expect(mockFinishExam).not.toHaveBeenCalled();
+  });
+
+  it('a refused save whose re-read says time is left is handled as today', async () => {
+    mockGetExamDetails.mockResolvedValue(paper(60_000, 3600));
+    mockSaveExamAnswer.mockRejectedValue(refused);
+    open('/exam/7?timeUp=ask');
+    await flush();
+    fireEvent.click(screen.getByText('Select Option A'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+    await flush();
+    expect(mockGetExamDetails).toHaveBeenCalledTimes(2);
+    expect(screen.getByText(/^That answer was not saved\./)).toBeInTheDocument();
+    expect(screen.getByText(/^0 answered/)).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Time ran out on this paper' })).toBeNull();
+  });
+
+  it("a refused save whose re-read fails finishes nothing and says it couldn't check", async () => {
+    mockGetExamDetails.mockResolvedValueOnce(paper(60_000, 3600)).mockRejectedValueOnce(new Error('offline'));
+    mockSaveExamAnswer.mockRejectedValue(refused);
+    open('/exam/7?timeUp=ask');
+    await flush();
+    fireEvent.click(screen.getByText('Select Option A'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+    await flush();
+    expect(screen.getByText(/Couldn't check whether this paper's time ran out\./)).toBeInTheDocument();
+    expect(screen.getByText(/^0 answered/)).toBeInTheDocument();
+    expect(mockFinishExam).not.toHaveBeenCalled();
+  });
+
+  it('after Submit saved answers, kept answers are never sent (on load)', async () => {
+    storeKeptAnswers(7, [kept(1), kept(2)]);
+    mockGetExamDetails.mockResolvedValue(paper(2 * 3600_000, 3600, { time_up: true, answered_questions: 1 }));
+    open('/exam/7?timeUp=ask');
+    await flush();
+    expect(screen.getByText(/^2 answers kept on this device aren't saved on the server/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Submit saved answers' }));
+    await flush();
+    expect(mockFinishExam).toHaveBeenCalledTimes(1);
+    expect(mockFinishExam).toHaveBeenCalledWith(7);
+    expect(mockSaveExamAnswer).not.toHaveBeenCalled();
+    expect(readKeptAnswers(7)).toEqual([]);
+    expect(screen.getByRole('dialog', { name: 'Time is up' })).toBeInTheDocument();
+  });
+
+  it('after Submit saved answers, the refused pick is never sent', async () => {
+    mockGetExamDetails
+      .mockResolvedValueOnce(paper(60_000, 3600))
+      .mockResolvedValueOnce(paper(60_000, 3600, { time_up: true, answered_questions: 2 }));
+    mockSaveExamAnswer.mockRejectedValue(refused);
+    open('/exam/7?timeUp=ask');
+    await flush();
+    fireEvent.click(screen.getByText('Select Option A'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+    await flush();
+    const before = mockSaveExamAnswer.mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: 'Submit saved answers' }));
+    await flush();
+    expect(mockFinishExam).toHaveBeenCalledTimes(1);
+    expect(mockSaveExamAnswer.mock.calls.length).toBe(before);
+    expect(screen.getByRole('dialog', { name: 'Time is up' })).toBeInTheDocument();
+  });
+
+  it('while it asks, the server coming back sends nothing and submits nothing', async () => {
+    storeKeptAnswers(7, [kept(1)]);
+    connection.report('unreachable');
+    mockGetExamDetails.mockResolvedValue(paper(2 * 3600_000, 3600, { time_up: true, answered_questions: 1 }));
+    open('/exam/7?timeUp=ask');
+    await flush();
+    act(() => connection.report('online'));
+    await flush();
+    expect(mockSaveExamAnswer).not.toHaveBeenCalled();
+    expect(mockFinishExam).not.toHaveBeenCalled();
+    expect(screen.getByRole('heading', { name: 'Time ran out on this paper' })).toBeInTheDocument();
+  });
+
+  it('Not now leaves the paper unfinished', async () => {
+    storeKeptAnswers(7, [kept(1)]);
+    mockGetExamDetails.mockResolvedValue(paper(2 * 3600_000, 3600, { time_up: true, answered_questions: 1 }));
+    open('/exam/7?timeUp=ask');
+    await flush();
+    fireEvent.click(screen.getByRole('link', { name: 'Not now' }));
+    await flush();
+    expect(screen.getByTestId('where').textContent).toBe('/');
+    expect(mockSaveExamAnswer).not.toHaveBeenCalled();
+    expect(mockFinishExam).not.toHaveBeenCalled();
+    expect(readKeptAnswers(7)).toHaveLength(1);
+  });
+
+  it("a drill's panel has no readiness line", async () => {
+    mockGetExamDetails.mockResolvedValue(paper(2 * 3600_000, 600, { session_kind: 'drill', time_up: true, answered_questions: 1 }));
+    open('/exam/7?timeUp=ask');
+    await flush();
+    expect(screen.getByText('1 answer is already saved on the server.')).toBeInTheDocument();
+    expect(screen.getByText('Submitting it records the paper with those answers.')).toBeInTheDocument();
+    expect(screen.queryByText(/readiness/)).toBeNull();
+  });
+
+  it('a paper whose on-screen countdown reaches zero after it loaded is submitted at zero, as before, even with the marker', async () => {
+    mockGetExamDetails.mockResolvedValue(paper(3595_000, 3600));
+    open('/exam/7?timeUp=ask');
+    await flush();
+    expect(screen.getByText('Question: Question 1')).toBeInTheDocument();
+    await act(async () => { await vi.advanceTimersByTimeAsync(6_000); });
+    await flush();
+    expect(mockFinishExam).toHaveBeenCalledWith(7);
+    expect(screen.queryByRole('heading', { name: 'Time ran out on this paper' })).toBeNull();
+  });
+
+  it('without the marker, an out-of-time paper is submitted on open, as before', async () => {
+    mockGetExamDetails.mockResolvedValue(paper(2 * 3600_000, 3600, { time_up: true }));
+    open('/exam/7');
+    await flush();
+    expect(mockFinishExam).toHaveBeenCalledWith(7);
+    expect(screen.queryByRole('heading', { name: 'Time ran out on this paper' })).toBeNull();
+  });
+
+  it("without the marker, a server time_up with the browser's time left changes nothing", async () => {
+    mockGetExamDetails.mockResolvedValue(paper(30_000, 3600, { time_up: true }));
+    open('/exam/7');
+    await flush();
+    expect(screen.getByText('Question: Question 1')).toBeInTheDocument();
+    expect(screen.getByText('Timer')).toBeInTheDocument();
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(mockFinishExam).not.toHaveBeenCalled();
+  });
+
+  it('an untimed practice paper with the marker opens as usual', async () => {
+    mockGetExamDetails.mockResolvedValue({ ...makeExamDetail(), id: 7 });
+    open('/exam/7?timeUp=ask');
+    await flush();
+    expect(screen.getByText('Question: Question 1')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Time ran out on this paper' })).toBeNull();
+  });
+
+  it('a paper opened in a Domain with no prep can be answered and finished', async () => {
+    prep.value = withActive({
+      provided: true, context: { kind: 'domain', id: 50 }, selected: null, selectedId: null, prepState: 'none',
+    });
+    mockGetExamDetails.mockResolvedValue(paper(60_000, 3600));
+    open('/exam/7');
+    await flush();
+    fireEvent.click(screen.getByText('Select Option A'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+    await flush();
+    fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
+    await flush();
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, submit' }));
+    await flush();
+    expect(mockSaveExamAnswer).toHaveBeenCalled();
+    for (const call of mockSaveExamAnswer.mock.calls) {
+      expect(call[0]).toBe(7);
+      expect(JSON.stringify(call)).not.toMatch(/subject_id|learning_domain_id|prep/);
+    }
+    expect(mockFinishExam.mock.calls).toEqual([[7]]);
+    expect(screen.getByTestId('where').textContent).toBe('/exam-review/7');
   });
 });

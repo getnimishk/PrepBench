@@ -16,6 +16,7 @@ import { LoadingState } from '../components/common/States';
 import {
   Actions, Bar, BigFigure, Detail, Eyebrow, Good, Grid, Note, PageHead, Panel, Row, Section, Sub,
 } from '../components/ui/primitives';
+import { usePrepLink } from '../context/usePrepLink';
 
 /**
  * Demonstrate a topic: the step between reading and practising.
@@ -75,6 +76,7 @@ const shortDate = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
 export const TopicDemonstratePage: React.FC = () => {
+  const prepLink = usePrepLink();
   const { roadmapId, topicId } = useParams<{ roadmapId: string; topicId: string }>();
   const rid = Number(roadmapId);
   const tid = Number(topicId);
@@ -148,7 +150,7 @@ export const TopicDemonstratePage: React.FC = () => {
     setSaveError(null);
     try {
       await demonstrateTopic(rid, enrolmentId, tid, answer, selfGrade, scope);
-      navigate(`/roadmaps/${rid}/topics/${tid}`);
+      navigate(prepLink(`/roadmaps/${rid}/topics/${tid}`));
     } catch (err) {
       setSaveError(apiErrorMessage(err, 'Could not save the demonstration. Nothing was recorded.'));
     } finally {
@@ -185,7 +187,7 @@ export const TopicDemonstratePage: React.FC = () => {
       >
         <Link
           component={RouterLink}
-          to="/roadmaps"
+          to={prepLink('/roadmaps')}
           sx={{
             display: 'inline-flex',
             alignItems: 'center',
@@ -200,7 +202,7 @@ export const TopicDemonstratePage: React.FC = () => {
         <Box component="span" aria-hidden sx={{ opacity: 0.5 }}>›</Box>
         <Link
           component={RouterLink}
-          to={`/roadmaps/${rid}`}
+          to={prepLink(`/roadmaps/${rid}`)}
           sx={{
             display: 'inline-flex',
             alignItems: 'center',
@@ -215,7 +217,7 @@ export const TopicDemonstratePage: React.FC = () => {
         <Box component="span" aria-hidden sx={{ opacity: 0.5 }}>›</Box>
         <Link
           component={RouterLink}
-          to={`/roadmaps/${rid}/topics/${tid}`}
+          to={prepLink(`/roadmaps/${rid}/topics/${tid}`)}
           sx={{
             display: 'inline-flex',
             alignItems: 'center',
@@ -238,13 +240,13 @@ export const TopicDemonstratePage: React.FC = () => {
         actions={(
           <>
             {fromStudyLibrary && (
-              <Button variant="outlined" component={RouterLink} to="/learn">
+              <Button variant="outlined" component={RouterLink} to={prepLink('/learn')}>
                 Back to Study Library
               </Button>
             )}
-            <Button variant="outlined" onClick={() => navigate(`/roadmaps/${rid}/topics/${tid}`)}>← Back to topic</Button>
-            <Button variant="outlined" onClick={() => navigate(`/roadmaps/${rid}/topics/${tid}/guide`)}>Study guide</Button>
-            <Button variant="outlined" component={RouterLink} to={`/roadmaps/${rid}`}>Syllabus</Button>
+            <Button variant="outlined" onClick={() => navigate(prepLink(`/roadmaps/${rid}/topics/${tid}`))}>← Back to topic</Button>
+            <Button variant="outlined" onClick={() => navigate(prepLink(`/roadmaps/${rid}/topics/${tid}/guide`))}>Study guide</Button>
+            <Button variant="outlined" component={RouterLink} to={prepLink(`/roadmaps/${rid}`)}>Syllabus</Button>
           </>
         )}
       />
@@ -365,7 +367,7 @@ export const TopicDemonstratePage: React.FC = () => {
                         <Button
                           variant="outlined"
                           component={RouterLink}
-                          to={`/question-bank?keyword=${encodeURIComponent(q.text.slice(0, 60))}`}
+                          to={prepLink(`/question-bank?keyword=${encodeURIComponent(q.text.slice(0, 60))}`)}
                           aria-label={`Open the question: ${q.text.slice(0, 60)}`}
                         >
                           Open

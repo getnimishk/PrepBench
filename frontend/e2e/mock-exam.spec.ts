@@ -3,7 +3,7 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import { expect, test } from './fixtures';
-import { createCertification, createQuestion, pickPreparation, tag } from './helpers';
+import { createCertification, createQuestion, openIn, tag } from './helpers';
 
 /**
  * The certification mock, end to end, as the plan lists it:
@@ -24,8 +24,8 @@ test('a mock survives a reload mid-paper, then submits, scores and updates readi
   expect(before.readiness.mock_count).toBe(0);
 
   // Start, from the setup page, which states the paper before it begins.
-  await page.goto('/exam-setup');
-  await pickPreparation(page, prep.name);
+  await page.goto('/');
+  await openIn(page, prep.name, '/exam-setup');
   await expect(page.getByText('3 available · 3 needed')).toBeVisible();
   await page.getByRole('button', { name: 'Start mock' }).click();
   await expect(page.getByText(/Question 1 of 3/)).toBeVisible();
@@ -96,8 +96,8 @@ test('an open mock can be resumed or discarded from the setup page', async ({ pa
   expect(created.status(), await created.text()).toBe(201);
   const sessionId = (await created.json()).id;
 
-  await page.goto('/exam-setup');
-  await pickPreparation(page, prep.name);
+  await page.goto('/');
+  await openIn(page, prep.name, '/exam-setup');
   await expect(page.getByText(/A mock is still open/)).toBeVisible();
 
   await page.getByRole('button', { name: 'Discard' }).click();

@@ -16,6 +16,10 @@ SETTINGS_ID = 1
 # Tables a reset leaves as they are: the schema's own record, not learner data.
 KEPT_ON_RESET = frozenset({"schema_migrations"})
 
+# Emptied by the preparation's cascade, never directly: a sitting's delete trigger
+# refuses a delete while its preparation exists, so `subjects`' delete empties them.
+CASCADED_ON_RESET = frozenset({"exam_sittings"})
+
 
 class SettingsRepository:
     def __init__(self, db: Session):
@@ -86,9 +90,12 @@ class SettingsRepository:
         new shape -- and the M-3 step refuses learner sections on a roadmap with
         no preparation, which after M-3 are ordinary shared sections, so
         PrepBench would not start.
+
+        And except `CASCADED_ON_RESET`: exam sittings go with their preparation
+        (ON DELETE CASCADE), which is the only delete their trigger allows.
         """
         for table in reversed(Base.metadata.sorted_tables):
-            if table.name in KEPT_ON_RESET:
+            if table.name in KEPT_ON_RESET or table.name in CASCADED_ON_RESET:
                 continue
             self.db.execute(table.delete())
         self.db.commit()

@@ -14,7 +14,7 @@ const upgrade = (extra: Partial<PackChange> = {}): PackChange => ({
 
 const show = (change: PackChange | null) => render(
   <MemoryRouter>
-    <PackVersionDialog change={change} onCancel={vi.fn()} onConfirm={vi.fn()} />
+    <PackVersionDialog change={change} preparationId={null} onCancel={vi.fn()} onConfirm={vi.fn()} />
   </MemoryRouter>,
 );
 

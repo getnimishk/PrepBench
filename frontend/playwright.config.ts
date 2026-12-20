@@ -15,7 +15,8 @@ import type { Frontend } from './e2e/fixtures';
  *
  * So no test talks to the app you may have open on 5173/8000. Each worker
  * starts its own (e2e/fixtures.ts): a backend on 8100+n pointed at its own
- * e2e_exam_simulator_w<n>.db, recordings and secrets folders, and a frontend on
+ * e2e_exam_simulator_w<n>-<m>.db, recordings and secrets folders (a new copy for every
+ * spec file, so no test pays for what the ones before it left), and a frontend on
  * 5273+n proxying to it. Every database starts as a copy of a template that
  * e2e/global-setup.ts builds once a run the way a fresh install would, after
  * clearing everything e2e_* the last run left in backend/data.

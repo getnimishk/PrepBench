@@ -6,6 +6,7 @@ import React from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { Box, Button } from '@mui/material';
 import { Detail, Eyebrow, PageHead, Panel, Row, Section } from '../ui/primitives';
+import { usePrepLink } from '../../context/usePrepLink';
 
 /**
  * The frame every settings screen shares, as the prototype draws it: "Settings"
@@ -17,22 +18,25 @@ export const SettingsSubpage: React.FC<{
   description: string;
   actions?: React.ReactNode;
   children: React.ReactNode;
-}> = ({ title, description, actions, children }) => (
-  <Box>
-    <PageHead
-      eyebrow="Settings"
-      title={title}
-      sub={description}
-      actions={(
-        <>
-          {actions}
-          <Button component={RouterLink} to="/settings" variant="outlined">← Back to Settings</Button>
-        </>
-      )}
-    />
-    <Box sx={{ maxWidth: 900 }}>{children}</Box>
-  </Box>
-);
+}> = ({ title, description, actions, children }) => {
+  const prepLink = usePrepLink();
+  return (
+    <Box>
+      <PageHead
+        eyebrow="Settings"
+        title={title}
+        sub={description}
+        actions={(
+          <>
+            {actions}
+            <Button component={RouterLink} to={prepLink('/settings')} variant="outlined">← Back to Settings</Button>
+          </>
+        )}
+      />
+      <Box sx={{ maxWidth: 900 }}>{children}</Box>
+    </Box>
+  );
+};
 
 /** A titled group of rows on a settings screen: one of the prototype's panels. */
 export const SettingsSection: React.FC<{ title: string; hint?: string; children: React.ReactNode }> = ({

@@ -210,9 +210,9 @@ describe('AnalyticsPage', () => {
     renderPage();
 
     const row = await screen.findByRole('link', { name: /Scrum Events: 75%/ });
-    expect(row).toHaveAttribute('href', '/analytics/area?subject=1&domain=Scrum%20Events');
+    expect(row).toHaveAttribute('href', '/analytics/area?domain=Scrum+Events&prep=1');
     const verdictRow = screen.getByRole('link', { name: /Managing Products with Agility: 71%/ });
-    expect(verdictRow).toHaveAttribute('href', '/analytics/area?subject=1&domain=Managing%20Products%20with%20Agility');
+    expect(verdictRow).toHaveAttribute('href', '/analytics/area?domain=Managing+Products+with+Agility&prep=1');
   });
 
   it('shows what the verdict rests on and what would change it', async () => {

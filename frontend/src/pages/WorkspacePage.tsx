@@ -15,6 +15,7 @@ import { usePortfolioScopes, type Loaded } from '../components/portfolio/usePort
 import { DeletedDomains } from '../components/portfolio/DeletedDomains';
 import type { SubjectCapabilityProfile } from '../types/capabilities';
 import type { WorkspaceItem, WorkspaceKind, WorkspaceResponse } from '../types/portfolio';
+import { usePrepLink } from '../context/usePrepLink';
 
 /**
  * Workspace: "Where is the work I created, investigated and kept?"
@@ -26,6 +27,7 @@ import type { WorkspaceItem, WorkspaceKind, WorkspaceResponse } from '../types/p
  * merged in. Evidence is a different question and a different page.
  */
 export const WorkspacePage: React.FC = () => {
+  const prepLink = usePrepLink();
   const { active, scope, loading, capabilities } = usePreparation();
   const { own, unowned, retry } = usePortfolioScopes(getWorkspace, loading ? null : scope, 'Your workspace');
 
@@ -39,7 +41,7 @@ export const WorkspacePage: React.FC = () => {
         eyebrow="Workspace"
         title="Workspace"
         sub="Your own work, where you can find it again: lab runs, case notes, prepared answers, recordings, topic guides and notes. Each opens where you made it, to carry on there."
-        actions={<Button variant="outlined" component={RouterLink} to="/evidence">See your evidence</Button>}
+        actions={<Button variant="outlined" component={RouterLink} to={prepLink('/evidence')}>See your evidence</Button>}
       />
 
       {active === null || name === null ? (
@@ -86,11 +88,12 @@ export const WorkspacePage: React.FC = () => {
 
 /** What to do next in an empty workspace: only actions this preparation really has. */
 const OwnEmpty: React.FC<{ name: string; capabilities: SubjectCapabilityProfile }> = ({ name, capabilities }) => {
+  const prepLink = usePrepLink();
   const actions: { to: string; label: string }[] = [];
-  if (capabilities.learningLabStatus === 'AVAILABLE') actions.push({ to: '/lab', label: 'Open the Learning Lab' });
-  if (capabilities.scenarios) actions.push({ to: '/scenarios', label: 'Work a scenario' });
-  if (capabilities.roadmap) actions.push({ to: '/roadmaps', label: 'Write a topic guide' });
-  if (capabilities.interview) actions.push({ to: '/interview', label: 'Prepare an interview answer' });
+  if (capabilities.learningLabStatus === 'AVAILABLE') actions.push({ to: prepLink('/lab'), label: 'Open the Learning Lab' });
+  if (capabilities.scenarios) actions.push({ to: prepLink('/scenarios'), label: 'Work a scenario' });
+  if (capabilities.roadmap) actions.push({ to: prepLink('/roadmaps'), label: 'Write a topic guide' });
+  if (capabilities.interview) actions.push({ to: prepLink('/interview'), label: 'Prepare an interview answer' });
   return (
     <EmptyState
       icon={<FolderOpen size={28} />}
@@ -175,6 +178,7 @@ const WorkList: React.FC<{ idPrefix: string; items: WorkspaceItem[] }> = ({ idPr
 };
 
 const WorkCard: React.FC<{ idPrefix: string; item: WorkspaceItem }> = ({ idPrefix, item }) => {
+  const prepLink = usePrepLink();
   const title = titleOf(item);
   const when = shortDate(item.updated_at);
   const titleId = `${idPrefix}-${item.id.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
@@ -204,7 +208,7 @@ const WorkCard: React.FC<{ idPrefix: string; item: WorkspaceItem }> = ({ idPrefi
             <Detail sx={{ mt: '6px' }}>{[item.detail, when].filter(Boolean).join(' · ')}</Detail>
           )}
         </Box>
-        <Button variant="outlined" size="small" component={RouterLink} to={item.href} aria-label={`Open ${title}`}>
+        <Button variant="outlined" size="small" component={RouterLink} to={prepLink(item.href)} aria-label={`Open ${title}`}>
           Open
         </Button>
       </Box>

@@ -16,6 +16,7 @@ import { Subject } from '../types/subject';
 import { apiErrorMessage, loadFailed } from '../services/apiError';
 import { MockExamSetup } from '../components/exam/MockExamSetup';
 import { LoadingState } from '../components/common/States';
+import { usePrepLink } from '../context/usePrepLink';
 
 /**
  * Mock Exam, and the drill setup that deep links land on.
@@ -45,9 +46,9 @@ const DRILL_MODES: { value: ExamMode; label: string; detail: string }[] = [
 ];
 
 export const ExamSetupPage: React.FC = () => {
+  const prepLink = usePrepLink();
   const [searchParams] = useSearchParams();
   const isDrill = searchParams.get('kind') === 'drill';
-  const requested = Number(searchParams.get('subject')) || null;
   const { selectedId } = usePreparation();
 
   const [subjects, setSubjects] = useState<Subject[] | null>(null);
@@ -68,21 +69,19 @@ export const ExamSetupPage: React.FC = () => {
     return <LoadingState label="Loading your preparations…" />;
   }
 
-  // Only ever a preparation somebody chose: the one in the header, or the one
-  // named in the address. It used to fall back to the first with an exam
-  // profile, then the first of all -- PSM I on every install -- so a learner
-  // who had chosen nothing was set a PSM I paper without being asked.
-  const subject =
-    subjects.find((s) => s.id === selectedId)
-    ?? subjects.find((s) => s.id === requested)
-    ?? null;
+  // Only ever the preparation the provider resolved from the header and the address
+  // (navigation design §5.1) -- an old `?subject=` link included, which it rewrites to
+  // `?prep=`. It used to fall back to the first with an exam profile, then the first of
+  // all -- PSM I on every install -- so a learner who had chosen nothing was set a PSM I
+  // paper without being asked.
+  const subject = subjects.find((s) => s.id === selectedId) ?? null;
 
   if (!subject && subjects.length > 0) {
     return (
       <PageHead
         title="Choose a preparation first"
         sub="A paper is drawn from one preparation's questions. Pick the preparation you are working in from the header, then come back here."
-        actions={<Button component={RouterLink} to="/preparations" variant="outlined">Your preparations</Button>}
+        actions={<Button component={RouterLink} to={prepLink('/preparations')} variant="outlined">Your preparations</Button>}
       />
     );
   }
@@ -92,7 +91,7 @@ export const ExamSetupPage: React.FC = () => {
       <PageHead
         title="Nothing to sit yet"
         sub="Add a preparation with an exam profile, then import its questions."
-        actions={<Button component={RouterLink} to="/preparations/new" variant="contained">Add a preparation</Button>}
+        actions={<Button component={RouterLink} to={prepLink('/preparations/new')} variant="contained">Add a preparation</Button>}
       />
     );
   }
@@ -105,6 +104,7 @@ export const ExamSetupPage: React.FC = () => {
 };
 
 const DrillSetup: React.FC<{ subject: Subject }> = ({ subject }) => {
+  const prepLink = usePrepLink();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const domainParam = searchParams.get('domain');
@@ -158,7 +158,7 @@ const DrillSetup: React.FC<{ subject: Subject }> = ({ subject }) => {
         session_kind: 'drill' as SessionKind,
         subject_id: subject.id,
       });
-      navigate(`/exam/${session.id}`);
+      navigate(prepLink(`/exam/${session.id}`));
     } catch (err) {
       // The server refuses to widen a selection that matches nothing and says
       // which selection it was, so its message beats anything generic here.
@@ -198,7 +198,7 @@ const DrillSetup: React.FC<{ subject: Subject }> = ({ subject }) => {
         {subject.has_exam_profile && (
           <Typography variant="body2" sx={{ color: 'text.secondary' }}>
             Want the measurement instead?{' '}
-            <Box component={RouterLink} to="/exam-setup" sx={{ color: 'primary.main' }}>Set up a mock</Box>.
+            <Box component={RouterLink} to={prepLink('/exam-setup')} sx={{ color: 'primary.main' }}>Set up a mock</Box>.
           </Typography>
         )}
       </Stack>

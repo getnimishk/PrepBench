@@ -8,6 +8,7 @@ import { Box, Button } from '@mui/material';
 import type { InterviewRoundType } from '../../types/interviewQuestion';
 import type { CertificationGoal, DailyGoals as DailyGoalsData, InterviewGoal } from '../../types/subject';
 import { Actions, Bar, BigFigure, Detail, Grid, Metric, MetricRow, Panel, PanelHead, Pill } from '../ui/primitives';
+import { usePrepLink } from '../../context/usePrepLink';
 
 /**
  * The two standing daily goals: certification practice and interview practice.
@@ -49,6 +50,7 @@ const Count: React.FC<{ done: number; target: number; unit: string }> = ({ done,
 );
 
 const CertificationPanel: React.FC<{ goal: CertificationGoal }> = ({ goal }) => {
+  const prepLink = usePrepLink();
   const navigate = useNavigate();
   const pill =
     goal.state === 'nothing_due' ? <Pill tone="success">Nothing due</Pill>
@@ -69,7 +71,7 @@ const CertificationPanel: React.FC<{ goal: CertificationGoal }> = ({ goal }) => 
 
       <Actions sx={{ mt: '14px' }}>
         {reviewPending && (
-          <Button variant="contained" onClick={() => navigate('/review?start=1')}>
+          <Button variant="contained" onClick={() => navigate(prepLink('/review?start=1'))}>
             {goal.done > 0 ? 'Continue review' : 'Start review'}
           </Button>
         )}
@@ -77,14 +79,14 @@ const CertificationPanel: React.FC<{ goal: CertificationGoal }> = ({ goal }) => 
           <Button
             variant="outlined"
             onClick={() => navigate(
-              `/exam-setup?kind=drill&subject=${goal.subject_id}&domain=${encodeURIComponent(goal.weakest_area ?? '')}`,
+              prepLink(`/exam-setup?kind=drill&domain=${encodeURIComponent(goal.weakest_area ?? '')}`, goal.subject_id),
             )}
             sx={{ maxWidth: '100%', whiteSpace: 'normal', textAlign: 'left', height: 'auto' }}
           >
             Practise {goal.weakest_area}
           </Button>
         )}
-        <Button variant="outlined" onClick={() => navigate(`/exam-setup?kind=mock&subject=${goal.subject_id}`)}>
+        <Button variant="outlined" onClick={() => navigate(prepLink(`/exam-setup?kind=mock`, goal.subject_id))}>
           Mock exam
         </Button>
       </Actions>
@@ -103,6 +105,7 @@ const CertificationPanel: React.FC<{ goal: CertificationGoal }> = ({ goal }) => 
 const signal = (value?: number | null) => (value == null ? 'not analysed yet' : `${Math.round(value)}%`);
 
 const InterviewPanel: React.FC<{ goal: InterviewGoal }> = ({ goal }) => {
+  const prepLink = usePrepLink();
   const navigate = useNavigate();
   const done = goal.state === 'done';
   const round = goal.longest_since_round ? ROUND_LABELS[goal.longest_since_round as InterviewRoundType] ?? goal.longest_since_round : null;
@@ -123,11 +126,11 @@ const InterviewPanel: React.FC<{ goal: InterviewGoal }> = ({ goal }) => {
       </MetricRow>
 
       <Actions sx={{ mt: '14px' }}>
-        <Button variant={done ? 'outlined' : 'contained'} onClick={() => navigate('/interview-practice')}>
+        <Button variant={done ? 'outlined' : 'contained'} onClick={() => navigate(prepLink('/interview-practice'))}>
           {done ? 'Another round' : 'Practise a round'}
         </Button>
-        <Button variant="outlined" onClick={() => navigate('/system-design')}>System design</Button>
-        <Button variant="outlined" onClick={() => navigate('/recordings')}>Recordings</Button>
+        <Button variant="outlined" onClick={() => navigate(prepLink('/system-design'))}>System design</Button>
+        <Button variant="outlined" onClick={() => navigate(prepLink('/recordings'))}>Recordings</Button>
       </Actions>
 
       <Detail sx={{ mt: '11px' }}>

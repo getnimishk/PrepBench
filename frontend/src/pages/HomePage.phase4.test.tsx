@@ -303,7 +303,7 @@ describe('HomePage — Phase 4 Certification, Interview & Terminology Integratio
 
       // Section 4: What can I practice? shows Start Mock and Open Bank
       const panel4 = screen.getByRole('region', { name: '4. What can I practice?' });
-      expect(within(panel4).getByRole('link', { name: 'Start Mock' })).toHaveAttribute('href', '/exam-setup?subject=1');
+      expect(within(panel4).getByRole('link', { name: 'Start Mock' })).toHaveAttribute('href', '/exam-setup?prep=1');
       expect(within(panel4).getByRole('link', { name: 'Open Bank' })).toHaveAttribute('href', '/question-bank');
 
       // Does NOT show System Design Studio

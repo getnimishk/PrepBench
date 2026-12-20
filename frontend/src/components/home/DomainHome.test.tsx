@@ -2,163 +2,97 @@
 // Licensed under the PolyForm Noncommercial License 1.0.0 (see LICENSE).
 // Commercial use requires a separate licence from the copyright holder.
 
-import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { UNASSIGNED_CAPABILITIES } from '../../services/capabilities';
-import type { SubjectCapabilityProfile } from '../../types/capabilities';
-
-const getScopedRoadmaps = vi.fn();
-const getRoadmap = vi.fn();
-vi.mock('../../services/api', () => ({
-  getScopedRoadmaps: (...a: any[]) => getScopedRoadmaps(...a),
-  getRoadmap: (...a: any[]) => getRoadmap(...a),
-}));
-
+import { ThemeProvider } from '@mui/material';
 import { DomainHome } from './DomainHome';
+import { buildTheme } from '../../theme/theme';
+import { UNASSIGNED_CAPABILITIES } from '../../services/capabilities';
+import { cert, domain, skill } from '../../services/domainHome/fixtures';
+import { withActive } from '../../test/activeContext';
+import { resetDomainHomeApi } from '../../test/domainHomeApi';
+import type { SubjectCapabilityProfile } from '../../types/capabilities';
+import type { LearningDomain, Subject } from '../../types/subject';
 
-const progress = (completed: number, total: number) => ({
-  total_topics: total, not_started_count: total - completed, in_progress_count: 0, completed_count: completed,
-  skipped_count: 0, completion_percentage: 0, hours_percentage: null, total_estimated_hours: 0, completed_estimated_hours: 0,
-});
-const roadmap = (id: number, title: string, status: string, completed = 0, total = 4) => ({
-  id, title, status_here: status, associated_subject_ids: [], enrolment_id: status === 'active' ? 900 + id : null,
-  phase_count: 1, progress: progress(completed, total), updated_at: '2026-12-01T00:00:00',
-});
-const detail = (id: number, title: string, topic: string) => ({
-  ...roadmap(id, title, 'active'),
-  phases: [{ id: 1, name: 'Basics', order_index: 0, topics: [
-    { id: 10 + id, roadmap_id: id, phase_id: 1, title: topic, order_index: 0, status: 'in_progress', progress_percentage: 0 },
-  ] }],
-});
+vi.mock('../../services/api', async () => (await import('../../test/domainHomeApi')).apiModule);
+const state: { prep: Record<string, unknown> } = { prep: {} };
+vi.mock('../../context/PreparationContext', () => ({ usePreparation: () => withActive(state.prep) }));
 
-const DOMAIN = {
-  id: 3, name: 'Azure Data Engineering', description: null, display_order: 0, created_at: '2026-12-01T00:00:00',
-  deleted_at: null, tracks: [], pack_count: 1, roadmap_count: 1,
-  content_packs: [{ pack_id: 'adf', pack_version: 3, title: 'Azure Data Factory', latest_version: 3 }],
-  saved_answer_count: 0,
-} as any;
+const theme = buildTheme({ mode: 'light', textSize: 'standard', reduceMotion: 'always' });
 
-const readiness = (state: string, mocks: number) => ({ state, mock_count: mocks, domains: [], weakest_domain: null }) as any;
-const ADF = { id: 6, name: 'ADF', kind: 'skill', question_count: 0, readiness: readiness('needs_evaluation', 0), learning_domain_id: 3 } as any;
-const DP203 = { id: 9, name: 'DP-203', kind: 'certification', question_count: 120, has_exam_profile: true, readiness: readiness('ready', 2), learning_domain_id: 3 } as any;
-const PSM = { id: 1, slug: 'psm-i', name: 'Scrum / PSM I', kind: 'certification', question_count: 709, has_exam_profile: true, readiness: readiness('not_ready', 7), learning_domain_id: 3 } as any;
-const EMPTY_CERT = { id: 11, name: 'New cert', kind: 'certification', question_count: 0, has_exam_profile: false, readiness: readiness('needs_evaluation', 0), learning_domain_id: 3 } as any;
-
-const show = (
-  caps: SubjectCapabilityProfile = { ...UNASSIGNED_CAPABILITIES, scenarios: true, sayItAnswers: true, learningLabStatus: 'AVAILABLE' },
-  tracks: any[] = [ADF, DP203],
-) => {
-  const onOpenTrack = vi.fn();
+/** What each certification's own practice opens, now as links naming it (decision 12). */
+async function show(tracks: Subject[], caps: SubjectCapabilityProfile = UNASSIGNED_CAPABILITIES, over: Partial<LearningDomain> = {}) {
+  const d = domain({ tracks: tracks.map((t, i) => ({ id: t.id, name: t.name, kind: t.kind, is_archived: false, position: i })), ...over });
+  state.prep = {
+    provided: true, context: { kind: 'domain', id: d.id }, selected: null, selectedId: null, prepState: 'none',
+    preparations: tracks, domains: [d], refresh: vi.fn().mockResolvedValue(undefined),
+  };
   render(
-    <MemoryRouter>
-      <DomainHome domain={DOMAIN} tracks={tracks} capabilities={caps} onOpenTrack={onOpenTrack} />
-    </MemoryRouter>,
+    <ThemeProvider theme={theme}>
+      <MemoryRouter><DomainHome domain={d} tracks={tracks} capabilities={caps} /></MemoryRouter>
+    </ThemeProvider>,
   );
-  return onOpenTrack;
-};
+  await waitFor(() => {
+    for (const r of screen.getAllByRole('region')) expect(r).toHaveAttribute('aria-busy', 'false');
+  });
+}
 
-beforeEach(() => {
-  getScopedRoadmaps.mockReset().mockImplementation(async (scope: any) => (
-    typeof scope === 'object'
-      ? [roadmap(1, 'Domain plan', 'active', 1, 4), roadmap(2, 'Linked plan', 'available'), roadmap(5, 'Loose plan', 'unassociated')]
-      : scope === 6 ? [{ ...roadmap(7, 'ADF roadmap', 'active', 2, 8), associated_subject_ids: [6] }] : []
-  ));
-  getRoadmap.mockReset().mockImplementation(async (id: number) => (
-    id === 1 ? detail(1, 'Domain plan', 'Pipelines') : detail(7, 'ADF roadmap', 'Triggers')
-  ));
-});
+const PSM = () => cert(1, 'Scrum / PSM I', { slug: 'psm-i', question_count: 709, readiness: { state: 'developing', mock_count: 7, recent_scores: [], is_stale: false, domains: [], blockers: [] } });
+const DP203 = () => cert(9, 'DP-203', { question_count: 120, readiness: { state: 'ready', mock_count: 2, recent_scores: [], is_stale: false, domains: [], blockers: [] } });
+const href = (card: HTMLElement, name: string) => within(card).getByRole('link', { name }).getAttribute('href');
+
+beforeEach(() => resetDomainHomeApi());
 
 describe('a Domain’s Home', () => {
-  it('lists the Domain’s own roadmaps with its own progress and next topic, never a loose one', async () => {
-    show();
-    const panel = await screen.findByRole('region', { name: 'Its roadmaps' });
-    expect(await within(panel).findByText('1 of 4 topics completed here')).toBeInTheDocument();
-    expect(await within(panel).findByRole('link', { name: 'Pipelines' })).toHaveAttribute('href', '/roadmaps/1/topics/11');
-    expect(within(panel).getByText(/Linked, not started here/)).toBeInTheDocument();
-    expect(within(panel).queryByText('Loose plan')).toBeNull();
-    expect(getScopedRoadmaps).toHaveBeenCalledWith({ kind: 'domain', id: 3 });
-    expect(getRoadmap).toHaveBeenCalledWith(1, { kind: 'domain', id: 3 });
-  });
+  it('puts a certification’s own practice on its card, each opening as that certification', async () => {
+    await show([skill(6, 'ADF'), PSM(), DP203()]);
+    const path = screen.getByRole('region', { name: 'Your path' });
 
-  it('shows its guides and the practice they open', async () => {
-    show();
-    expect(screen.getByRole('link', { name: 'Azure Data Factory' })).toHaveAttribute('href', '/learn/guides/adf');
-    const practice = screen.getByRole('region', { name: 'Its practice' });
-    expect(within(practice).getByRole('link', { name: 'Scenarios' })).toHaveAttribute('href', '/scenarios');
-    expect(within(practice).getByRole('link', { name: 'Behaviour Lab' })).toHaveAttribute('href', '/lab/adf');
-    expect(within(practice).getByRole('link', { name: 'Say-it answers' })).toHaveAttribute('href', '/say-it');
-  });
-
-  it('shows each preparation as itself, with a certification’s own verdict, and adds nothing up', async () => {
-    const onOpenTrack = show();
-    const tracks = screen.getByRole('region', { name: 'Each as itself' });
-    const adf = within(tracks).getByRole('article', { name: 'ADF' });
-    expect(await within(adf).findByText('ADF roadmap: 2 of 8 topics completed')).toBeInTheDocument();
-    expect(await within(adf).findByText('Next: Triggers')).toBeInTheDocument();
-    const cert = within(tracks).getByRole('article', { name: 'DP-203' });
-    expect(within(cert).getByText('Verdict: READY')).toBeInTheDocument();
-    expect(within(cert).getByText('No roadmap of its own.')).toBeInTheDocument();
-    // No figure for the Domain as a whole.
-    expect(screen.queryByText(/%/)).toBeNull();
-    expect(screen.queryByText(/readiness/i)).toBeNull();
-
-    await userEvent.click(within(adf).getByRole('button', { name: 'Open ADF' }));
-    expect(onOpenTrack).toHaveBeenCalledWith(6);
-  });
-
-  it('says plainly when there is nothing to practise', () => {
-    show({ ...UNASSIGNED_CAPABILITIES }, [ADF]);
-    expect(screen.getByText(/Nothing to practise here yet/)).toBeInTheDocument();
-  });
-
-  it('points to its preparations’ practice when it has none of its own', () => {
-    show({ ...UNASSIGNED_CAPABILITIES }, [PSM]);
-    expect(screen.queryByText(/Nothing to practise here yet/)).toBeNull();
-    expect(screen.getByText(/has no practice of its own yet\. Its preparations' practice is on their cards below/)).toBeInTheDocument();
-  });
-
-  it('puts a certification’s own practice on its card, each opening the certification first', async () => {
-    const onOpenTrack = show({ ...UNASSIGNED_CAPABILITIES }, [ADF, PSM, DP203]);
-    const tracks = screen.getByRole('region', { name: 'Each as itself' });
-
-    const psm = within(tracks).getByRole('article', { name: 'Scrum / PSM I' });
+    const psm = within(path).getByRole('article', { name: 'Scrum / PSM I' });
     expect(within(psm).getByText('709 questions · 7 mocks sat')).toBeInTheDocument();
-    await userEvent.click(within(psm).getByRole('button', { name: 'Question bank, opens Scrum / PSM I' }));
-    expect(onOpenTrack).toHaveBeenLastCalledWith(1, '/question-bank');
-    await userEvent.click(within(psm).getByRole('button', { name: 'Mock exam, opens Scrum / PSM I' }));
-    expect(onOpenTrack).toHaveBeenLastCalledWith(1, '/exam-setup');
+    expect(within(psm).getByText('Verdict: NOT READY')).toBeInTheDocument();
+    expect(href(psm, 'Question bank, opens Scrum / PSM I')).toBe('/question-bank?prep=1');
+    expect(href(psm, 'Mock exam, opens Scrum / PSM I')).toBe('/exam-setup?prep=1');
     // Agile Metrics by the sidebar's own rule for PSM I, never as the Domain's.
-    await userEvent.click(within(psm).getByRole('button', { name: 'Agile Metrics, opens Scrum / PSM I' }));
-    expect(onOpenTrack).toHaveBeenLastCalledWith(1, '/chart-sandbox');
+    expect(href(psm, 'Agile Metrics, opens Scrum / PSM I')).toBe('/chart-sandbox?prep=1');
 
-    // Another certification gets its bank and mock, not Agile Metrics.
-    const dp = within(tracks).getByRole('article', { name: 'DP-203' });
+    const dp = within(path).getByRole('article', { name: 'DP-203' });
     expect(within(dp).getByText('120 questions · 2 mocks sat')).toBeInTheDocument();
-    expect(within(dp).getByRole('button', { name: 'Mock exam, opens DP-203' })).toBeInTheDocument();
-    expect(within(dp).queryByRole('button', { name: /Agile Metrics/ })).toBeNull();
+    expect(within(dp).getByText('Verdict: READY')).toBeInTheDocument();
+    expect(href(dp, 'Mock exam, opens DP-203')).toBe('/exam-setup?prep=9');
+    expect(within(dp).queryByRole('link', { name: /Agile Metrics/ })).toBeNull();
 
-    // A skill's card is unchanged: no certification practice.
-    const adf = within(tracks).getByRole('article', { name: 'ADF' });
-    expect(within(adf).queryByRole('button', { name: /Question bank|Mock exam/ })).toBeNull();
-    expect(screen.queryByText(/%/)).toBeNull();
+    // A skill's card has no certification practice.
+    const adf = within(path).getByRole('article', { name: 'ADF' });
+    expect(within(adf).queryByRole('link', { name: /Question bank|Mock exam/ })).toBeNull();
   });
 
-  it('offers no mock for a certification with no questions loaded, only its bank', () => {
-    show({ ...UNASSIGNED_CAPABILITIES }, [EMPTY_CERT]);
+  it('offers no mock for a certification with no questions loaded, only its bank', async () => {
+    await show([cert(11, 'New cert', { question_count: 0, has_exam_profile: false })]);
     const card = screen.getByRole('article', { name: 'New cert' });
     expect(within(card).getByText('No questions loaded')).toBeInTheDocument();
-    expect(within(card).getByRole('button', { name: 'Question bank, opens New cert' })).toBeInTheDocument();
-    expect(within(card).queryByRole('button', { name: /Mock exam/ })).toBeNull();
+    expect(href(card, 'Question bank, opens New cert')).toBe('/question-bank?prep=11');
+    expect(within(card).queryByRole('link', { name: /Mock exam/ })).toBeNull();
   });
 
-  it('offers no mock for a certification with questions but no exam profile', () => {
-    const noProfile = { ...DP203, id: 12, name: 'No profile', has_exam_profile: false };
-    show({ ...UNASSIGNED_CAPABILITIES }, [noProfile]);
+  it('offers no mock for a certification with questions but no exam profile', async () => {
+    await show([cert(12, 'No profile', { has_exam_profile: false })]);
     const card = screen.getByRole('article', { name: 'No profile' });
-    expect(within(card).getByRole('button', { name: 'Question bank, opens No profile' })).toBeInTheDocument();
-    expect(within(card).queryByRole('button', { name: /Mock exam/ })).toBeNull();
+    expect(href(card, 'Question bank, opens No profile')).toBe('/question-bank?prep=12');
+    expect(within(card).queryByRole('link', { name: /Mock exam/ })).toBeNull();
+  });
+
+  it('opens the labs its own guides give it, as the Domain’s, only when its lab is available', async () => {
+    const pins = { content_packs: [{ pack_id: 'kafka', pack_version: 2, latest_version: 2, title: 'Apache Kafka', chapter_count: 21 }] };
+    await show([skill(6, 'Platform')], { ...UNASSIGNED_CAPABILITIES, learningLabStatus: 'AVAILABLE' }, pins);
+    expect(within(screen.getByRole('region', { name: 'Study' })).getByRole('link', { name: 'Kafka Lab' }))
+      .toHaveAttribute('href', '/lab/kafka');
+  });
+
+  it('offers no lab while the Domain’s lab is not available', async () => {
+    const pins = { content_packs: [{ pack_id: 'kafka', pack_version: 2, latest_version: 2, title: 'Apache Kafka', chapter_count: 21 }] };
+    await show([skill(6, 'Platform')], { ...UNASSIGNED_CAPABILITIES, learningLabStatus: 'INTEGRATION_PENDING' }, pins);
+    expect(screen.queryByRole('link', { name: 'Kafka Lab' })).toBeNull();
   });
 });

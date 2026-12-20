@@ -13,7 +13,7 @@ from app.core.database import get_db
 from app.core.exceptions import ResourceNotFoundException
 from app.models.interview_question import InterviewQuestion
 from app.models.roadmap import RoadmapEnrolment
-from app.schemas.exam import MockHistoryItem
+from app.schemas.exam import MockHistoryItem, UnfinishedSession
 from app.models.subject import SubjectKind
 from app.repositories.question_repository import QuestionRepository
 from app.repositories.subject_repository import SubjectRepository
@@ -27,6 +27,7 @@ from app.schemas.subject import (
 )
 from app.services import content_pack_service
 from app.services import readiness as readiness_rules
+from app.services.home_service import HomeService
 from app.services.subject_service import SubjectService
 
 router = APIRouter(prefix="/subjects", tags=["Subjects"])
@@ -111,6 +112,9 @@ class SubjectResponse(BaseModel):
     has_exam_profile: bool
     # The Domain this Track is in, if any (Domains spec §6.1). At most one.
     learning_domain_id: Optional[int] = None
+    # Its place in that Domain's order, 1..n (plan §5.1). Read-only: set by joining,
+    # leaving and PUT /learning-domains/{id}/order.
+    learning_domain_position: Optional[int] = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -341,6 +345,16 @@ def list_mocks(
         )
         for s in repo.get_mock_sessions(subject, limit)
     ]
+
+
+@router.get("/{subject_id}/sessions/unfinished", response_model=List[UnfinishedSession])
+def list_unfinished_sessions(subject_id: int, db: Session = Depends(get_db)):
+    """Every unfinished session this preparation may own, newest first, with no
+    time bound, and whose it is (Domain navigation Phase 3, D18). Read-only."""
+    subject = SubjectRepository(db).get_by_id(subject_id)
+    if not subject:
+        raise ResourceNotFoundException("Subject", subject_id)
+    return HomeService(db).list_unfinished(subject)
 
 
 @router.get("/{subject_id}", response_model=SubjectWithReadiness)

@@ -3,7 +3,7 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import { expect, test } from './fixtures';
-import { createCertification, createQuestion, escapeRegExp, pickPreparation, tag, trackApi, waitForApiIdle } from './helpers';
+import { createCertification, createQuestion, escapeRegExp, openIn, tag, trackApi, waitForApiIdle } from './helpers';
 
 /**
  * The app without a mouse: skipping to the page, seeing where focus is, a
@@ -13,6 +13,9 @@ import { createCertification, createQuestion, escapeRegExp, pickPreparation, tag
 
 test('the first Tab offers a way past the navigation, straight to the page', async ({ page }) => {
   await page.goto('/settings');
+  // The page itself, not the moment before it: until the preparations are read, every screen is a
+  // loading line with nothing in it to Tab to (the navigation gate).
+  await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible();
   await page.keyboard.press('Tab');
 
   const skip = page.getByRole('link', { name: 'Skip to main content' });
@@ -119,8 +122,8 @@ test('a roadmap, a design review and a question each open from their lists witho
   const prep = await createCertification(request, `Keyboard Bank ${tag()}`);
   const text = `Opened from the keyboard ${tag()}`;
   await createQuestion(request, prep, text);
-  await page.goto('/question-bank');
-  await pickPreparation(page, prep.name);
+  await page.goto('/');
+  await openIn(page, prep.name, '/question-bank');
   await waitForApiIdle(page);
   await page.getByRole('button', { name: new RegExp(escapeRegExp(text)) }).focus();
   await page.keyboard.press('Enter');

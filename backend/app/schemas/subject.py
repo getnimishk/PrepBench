@@ -130,7 +130,8 @@ class SubjectDeleteCounts(BaseModel):
 
     Deleted: its questions and mocks; every roadmap enrolment it has, active or
     archived, with the progress, demonstrations, section reads, private
-    sections and plan sheets on them; its chapter read marks and pinned guides. Unlinked, and kept: its learning attempts
+    sections and plan sheets on them; its chapter read marks and pinned guides; its exam sittings (by the
+    database's cascade). Unlinked, and kept: its learning attempts
     and Say-it answers. Roadmap definitions, shared sections and reference sheets
     are never deleted, and other contexts' enrolments are untouched.
     """
@@ -147,6 +148,7 @@ class SubjectDeleteCounts(BaseModel):
     plan_sheets: int
     chapter_reads: int
     pins: int
+    exam_sittings: int
     learning_attempts_unlinked: int
     interview_questions_unlinked: int
 

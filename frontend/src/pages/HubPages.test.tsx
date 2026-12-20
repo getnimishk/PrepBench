@@ -198,7 +198,7 @@ describe('Practice — a weak area', () => {
     const panel = await recommended();
     expect(within(panel).getByRole('link', { name: 'Start focused drill' })).toHaveAttribute(
       'href',
-      '/exam-setup?kind=drill&subject=1&domain=Managing%20Products%20with%20Agility'
+      '/exam-setup?kind=drill&domain=Managing+Products+with+Agility&prep=1'
     );
   });
 });
@@ -397,7 +397,7 @@ describe('Practice follows the picker', () => {
     expect(screen.getByText('Databricks Data Engineer')).toBeInTheDocument();
     expect(within(panel).getByText(/45 questions, 90 minutes, timed/)).toBeInTheDocument();
     expect(within(panel).getByRole('link', { name: 'Take a mock' }))
-      .toHaveAttribute('href', '/exam-setup?kind=mock&subject=2');
+      .toHaveAttribute('href', '/exam-setup?kind=mock&prep=2');
     expect(mockReviewCounts).toHaveBeenCalledWith(2);
   });
 

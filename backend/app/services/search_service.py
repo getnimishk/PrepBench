@@ -147,6 +147,7 @@ class SearchService:
                     domain=q.domain,
                     topic=q.topic,
                     difficulty=getattr(q.difficulty, "value", str(q.difficulty)),
+                    subject_id=q.subject_id,
                 )
                 for q in repo.get_all(skip=0, limit=limit, filter_params=filters)
             ],

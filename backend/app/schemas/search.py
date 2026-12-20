@@ -14,6 +14,9 @@ class QuestionHit(BaseModel):
     domain: str
     topic: str
     difficulty: str
+    # Whose question this is, so the link from it names that preparation (navigation design,
+    # Phase 2, D8). Ownership metadata only: it changes nothing about which questions are found.
+    subject_id: Optional[int] = None
 
 
 class GuideSectionHit(BaseModel):

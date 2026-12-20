@@ -5,7 +5,7 @@
 import { type APIRequestContext } from '@playwright/test';
 import { expect, test } from './fixtures';
 import AxeBuilder from '@axe-core/playwright';
-import { createSkillWithPack, pickPreparation, tag, trackApi, waitForApiIdle } from './helpers';
+import { createSkillWithPack, pickContext, openIn, tag, trackApi, waitForApiIdle } from './helpers';
 
 /**
  * Phase 7: the curriculum layer, against a real backend. A roadmap topic links to the
@@ -62,8 +62,7 @@ test('a topic links to its chapters, scenarios and experiments, shows its own ev
   await labStage(request, other.id); // another preparation's run: never shown on mine's topic
 
   await page.goto('/');
-  await pickPreparation(page, mine.name);
-  await page.goto(`/roadmaps/${rid}/topics/${tid}`);
+  await openIn(page, mine.name, `/roadmaps/${rid}/topics/${tid}`);
 
   // Read: the chapter the pack maps to the topic, by its title.
   await expect(page.getByRole('link', { name: /^Ch \d+ · Loading only new data$/ })).toHaveAttribute('href', '/learn/guides/adf/incremental?roadmap=' + rid + '&topic=' + tid);
@@ -102,8 +101,7 @@ test('a topic links to its chapters, scenarios and experiments, shows its own ev
   await expect(page).toHaveURL(new RegExp(`/roadmaps/${rid}/topics/${tid}$`));
 
   // Another preparation has no roadmap: its lab page names the topics without linking mine.
-  await pickPreparation(page, other.name);
-  await page.goto('/lab/adf/watermark');
+  await openIn(page, other.name, '/lab/adf/watermark');
   await expect(page.getByText(/Roadmap topics: 32 Watermark Patterns/)).toBeVisible();
   await expect(page.getByRole('link', { name: 'Watermark Patterns' })).toHaveCount(0);
 });
@@ -122,7 +120,7 @@ test('a roadmap belongs to a preparation only by a confirmed link, and unlinking
   await expect(page.getByRole('link', { name: loose.title, exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: title, exact: true })).toHaveCount(0);
 
-  await pickPreparation(page, prep.name);
+  await openIn(page, prep.name, '/roadmaps');
   await expect(page.getByRole('link', { name: title, exact: true })).toBeVisible();
   await page.getByRole('button', { name: `Unlink ${title} from ${prep.name}` }).click();
   const dialog = page.getByRole('dialog', { name: 'Unlink this roadmap?' });
@@ -148,7 +146,7 @@ test('the topic page and roadmap list pass axe in both themes and fit a 390px ph
   const { rid, tid } = await adfRoadmap(request, prep.id);
   await labStage(request, prep.id);
   await page.goto('/');
-  await pickPreparation(page, prep.name);
+  await pickContext(page, prep.name);
 
   const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
   try {
@@ -181,8 +179,7 @@ test('an archived roadmap can be restored from the Roadmaps page, with its prepa
   const count = async () => (await (await request.get(`/api/v1/subjects/${prep.id}`)).json()).roadmap_count as number;
 
   await page.goto('/');
-  await pickPreparation(page, prep.name);
-  await page.goto('/roadmaps');
+  await openIn(page, prep.name, '/roadmaps');
   await page.getByRole('button', { name: `Archive ${title}` }).click();
   await expect(page.getByRole('link', { name: title, exact: true })).toHaveCount(0);
   expect(await count()).toBe(0);

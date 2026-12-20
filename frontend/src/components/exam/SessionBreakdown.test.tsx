@@ -24,7 +24,7 @@ const exam = (over: Partial<ExamDetail> = {}): ExamDetail => {
     id: 1, title: 'Drill', exam_mode: 'practice', session_kind: 'drill', status: 'completed',
     total_questions: 4, answered_questions: 3, correct_count: 1, score_percentage: 25,
     passing_percentage: 70, time_spent_seconds: 40, current_question_index: 0,
-    question_ids_order: [1, 2, 3, 4], start_time: '2026-09-13T10:00:00',
+    question_ids_order: [1, 2, 3, 4], start_time: '2026-09-13T10:00:00', seconds_remaining: null, time_up: false,
     questions: [q(1, 'Events', 'Sprint Review'), q(2, 'Events', 'Daily Scrum'), q(3, 'Roles', 'Product Owner'), q(4, 'Roles', 'Developers')],
     answers: [a(1, [11], true), a(2, [99], false), a(3, [99], false), a(4, [], false)],
     ...over,

@@ -178,6 +178,35 @@ class ExamSessionResponse(BaseModel):
 
 class ExamDetailResponse(ExamSessionResponse):
     questions: List[QuestionResponse] = []
+    # The server's clock, when the response was built (`session_clock`, R8):
+    # null and false for an untimed paper.
+    seconds_remaining: Optional[int] = None
+    time_up: bool = False
+
+
+class UnfinishedSession(BaseModel):
+    """One unfinished session a preparation may own (Domain navigation Phase 3, D18).
+
+    `ownership`: `recorded` when the row's own `subject_id` is this preparation;
+    `certification` when it has none and exactly one preparation claims its
+    certification string (not "General"); otherwise `uncertain`, listed for every
+    claimant in `possible_subject_ids`. `resumable` is Home's 3-day rule;
+    `seconds_remaining` and `time_up` are the server's clock at the read.
+    """
+    session_id: int
+    subject_id: Optional[int] = None
+    ownership: Literal["recorded", "certification", "uncertain"]
+    possible_subject_ids: List[int]
+    title: str
+    session_kind: Literal["mock", "drill"]
+    status: Literal["in_progress", "paused"]
+    answered: int
+    total: int
+    started_at: datetime
+    time_allowed_seconds: Optional[int] = None
+    resumable: bool
+    time_up: bool
+    seconds_remaining: Optional[int] = None
 
 
 ExamPreviewResponse.model_rebuild()

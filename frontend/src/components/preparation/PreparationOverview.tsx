@@ -14,6 +14,7 @@ import type { RoadmapSummary } from '../../types/roadmap';
 import type { ReviewCounts } from '../../types/review';
 import type { QuestionBankSummary } from '../../types/question';
 import { Bar, BigFigure, Detail, Eyebrow, Row } from '../ui/primitives';
+import { usePrepLink } from '../../context/usePrepLink';
 
 /**
  * The parts of a preparation the portfolio and the preparation's own page both
@@ -103,6 +104,7 @@ export const ReadinessBlock: React.FC<{ subject: Subject; size?: number }> = ({ 
 
 /** The one recommended next step, from the verdict's own figures. */
 export const RecommendedBlock: React.FC<{ subject: Subject; eyebrow?: string }> = ({ subject, eyebrow = 'Recommended' }) => {
+  const prepLink = usePrepLink();
   const r = subject.readiness;
   const weakest = r.weakest_domain ? r.domains.find((d) => d.domain === r.weakest_domain) : null;
 
@@ -116,7 +118,7 @@ export const RecommendedBlock: React.FC<{ subject: Subject; eyebrow?: string }> 
   } else if (weakest && weakest.score_pct != null) {
     title = weakest.domain;
     detail = `${pct(weakest.score_pct)} · clearest gap`;
-    to = drillHref(subject, weakest.domain);
+    to = drillHref(weakest.domain);
   } else if (subject.has_exam_profile && r.mock_count === 0) {
     title = 'A first full mock';
     detail = 'Nothing is measured until one is sat.';
@@ -132,7 +134,7 @@ export const RecommendedBlock: React.FC<{ subject: Subject; eyebrow?: string }> 
       <Eyebrow>{eyebrow}</Eyebrow>
       <Typography variant="h6" component="h3" sx={{ mt: '4px' }}>{title}</Typography>
       <Detail>{detail}</Detail>
-      <Button component={RouterLink} to={to} variant="contained" sx={{ mt: '9px' }}>Start</Button>
+      <Button component={RouterLink} to={prepLink(to, subject.id)} variant="contained" sx={{ mt: '9px' }}>Start</Button>
     </Box>
   );
 };
@@ -147,6 +149,7 @@ export const learnSummary = (facts: OverviewFacts | null): string | null => {
 
 /** A row for each thing inside the preparation, each with the way in. */
 export const InsideRows: React.FC<{ subject: Subject; facts: OverviewFacts | null }> = ({ subject, facts }) => {
+  const prepLink = usePrepLink();
   const r = subject.readiness;
   const learn = learnSummary(facts);
   const open = (to: string, what: string) => (
@@ -161,26 +164,26 @@ export const InsideRows: React.FC<{ subject: Subject; facts: OverviewFacts | nul
       <Row
         title="Learn"
         detail={`${learn ? `${learn} · ` : ''}roadmap, guides and demonstrations`}
-        action={open('/learn', 'Learn')}
+        action={open(prepLink('/learn', subject.id), 'Learn')}
       />
       <Row
         title="Practice"
         detail="Weak topics, spaced repetition, custom practice and the full mock"
-        action={open('/practice', 'Practice')}
+        action={open(prepLink('/practice', subject.id), 'Practice')}
       />
-      <Row title="Review" detail={reviewDetail} action={open('/review', 'Review')} />
+      <Row title="Review" detail={reviewDetail} action={open(prepLink('/review', subject.id), 'Review')} />
       <Row
         title="Assessment"
         detail={subject.has_exam_profile
           ? `${r.mock_count} full mock${r.mock_count === 1 ? '' : 's'} · performance and readiness`
           : 'Performance by area'}
-        action={open('/analytics', 'Insights')}
+        action={open(prepLink('/analytics', subject.id), 'Insights')}
       />
       <Row
         title="Question Bank"
         detail={`${subject.question_count} question${subject.question_count === 1 ? '' : 's'}`
           + (facts?.bank ? ` · ${facts.bank.missed_at_least_once} missed at least once` : '')}
-        action={open('/question-bank', 'Question Bank')}
+        action={open(prepLink('/question-bank', subject.id), 'Question Bank')}
       />
     </>
   );

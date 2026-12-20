@@ -23,6 +23,7 @@ import {
 import { classifyResource } from '../utils/resourceClassification';
 import { chooseRoadmap } from '../services/roadmapChoice';
 import { nextRoadmapTopic } from '../services/roadmapNext';
+import { usePrepLink } from '../context/usePrepLink';
 
 export { chooseRoadmap };
 
@@ -92,6 +93,7 @@ const RecommendedPanel: React.FC<{
 }> = ({
   preparation, loadingPreparation, activeRoadmap, domainName = null,
 }) => {
+  const prepLink = usePrepLink();
   const area = preparation?.readiness.weakest_domain ?? null;
   const [detail, setDetail] = useState<DomainDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -129,7 +131,7 @@ const RecommendedPanel: React.FC<{
             <Button
               variant="contained"
               component={RouterLink}
-              to={`/exam-setup?kind=drill&subject=${preparation.id}&limit=5`}
+              to={prepLink(`/exam-setup?kind=drill&limit=5`, preparation.id)}
             >
               Take a quick diagnostic (5 questions)
             </Button>
@@ -137,7 +139,7 @@ const RecommendedPanel: React.FC<{
               <Button
                 variant="outlined"
                 component={RouterLink}
-                to={`/exam-setup?kind=mock&subject=${preparation.id}`}
+                to={prepLink(`/exam-setup?kind=mock`, preparation.id)}
               >
                 Take a full mock
               </Button>
@@ -156,8 +158,8 @@ const RecommendedPanel: React.FC<{
   const matchedTopic = activeRoadmap?.phases.flatMap((ph) => ph.topics.map((t) => ({ topic: t, phase: ph })))
     .find((x) => x.topic.title.toLowerCase().includes(area.toLowerCase()) || area.toLowerCase().includes(x.topic.title.toLowerCase()));
 
-  const areaHref = `/analytics/area?subject=${preparation.id}&domain=${encodeURIComponent(area)}`;
-  const drillHref = `/exam-setup?kind=drill&subject=${preparation.id}&domain=${encodeURIComponent(area)}`;
+  const areaHref = prepLink(`/analytics/area?domain=${encodeURIComponent(area)}`, preparation.id);
+  const drillHref = prepLink(`/exam-setup?kind=drill&domain=${encodeURIComponent(area)}`, preparation.id);
 
   return (
     <Panel component="section" aria-labelledby="recommended-title">
@@ -208,6 +210,7 @@ const RecommendedPanel: React.FC<{
 // ---- 2. Continue learning ------------------------------------------------
 
 const ContinuePanel: React.FC<{ detail: RoadmapDetail | null; hasRoadmap: boolean }> = ({ detail, hasRoadmap }) => {
+  const prepLink = usePrepLink();
   const next = detail ? topicToContinue(detail) : null;
 
   if (!next) {
@@ -223,7 +226,7 @@ const ContinuePanel: React.FC<{ detail: RoadmapDetail | null; hasRoadmap: boolea
         </Sub>
         {!hasRoadmap && (
           <Actions sx={{ mt: '14px' }}>
-            <Button variant="contained" component={RouterLink} to="/roadmaps">Import a roadmap</Button>
+            <Button variant="contained" component={RouterLink} to={prepLink('/roadmaps')}>Import a roadmap</Button>
           </Actions>
         )}
       </Panel>
@@ -252,8 +255,8 @@ const ContinuePanel: React.FC<{ detail: RoadmapDetail | null; hasRoadmap: boolea
         <Sub sx={{ mt: '12px', mb: 0 }}>{excerpt(topic.learning_objective)}</Sub>
       )}
       <Actions sx={{ mt: '14px' }}>
-        <Button variant="contained" component={RouterLink} to={topicHref}>Continue</Button>
-        <Button variant="outlined" component={RouterLink} to={`${topicHref}/demonstrate`} state={{ from: '/learn' }}>Demonstrate</Button>
+        <Button variant="contained" component={RouterLink} to={prepLink(topicHref)}>Continue</Button>
+        <Button variant="outlined" component={RouterLink} to={prepLink(`${topicHref}/demonstrate`)} state={{ from: '/learn' }}>Demonstrate</Button>
       </Actions>
     </Panel>
   );
@@ -262,41 +265,45 @@ const ContinuePanel: React.FC<{ detail: RoadmapDetail | null; hasRoadmap: boolea
 // ---- 3. Relevant Guide ----------------------------------------------------
 
 /** One attached pack's chapters, each with a way to read it. */
-const GuidePackPanel: React.FC<{ pack: ContentPackDetail }> = ({ pack }) => (
-  <Panel component="section" aria-labelledby={`guide-${pack.pack_id}`}>
-    <PanelHead
-      eyebrow="Relevant Guide"
-      title={pack.title}
-      titleId={`guide-${pack.pack_id}`}
-      aside={<Button variant="outlined" component={RouterLink} to={`/learn/guides/${pack.pack_id}`}>All chapters</Button>}
-    >
-      <Detail>{pack.chapters.length} chapters · Shared study reference material</Detail>
-    </PanelHead>
-    {pack.chapters.map((c, i) => (
-      <Row
-        key={c.id}
-        title={`${i + 1} · ${c.title}`}
-        detail={c.summary}
-        action={(
-          <Button
-            size="small"
-            variant="outlined"
-            component={RouterLink}
-            to={`/learn/guides/${pack.pack_id}/${c.id}`}
-            aria-label={`Read chapter ${i + 1}: ${c.title}`}
-          >
-            Read
-          </Button>
-        )}
-      />
-    ))}
-  </Panel>
-);
+const GuidePackPanel: React.FC<{ pack: ContentPackDetail }> = ({ pack }) => {
+  const prepLink = usePrepLink();
+  return (
+    <Panel component="section" aria-labelledby={`guide-${pack.pack_id}`}>
+      <PanelHead
+        eyebrow="Relevant Guide"
+        title={pack.title}
+        titleId={`guide-${pack.pack_id}`}
+        aside={<Button variant="outlined" component={RouterLink} to={prepLink(`/learn/guides/${pack.pack_id}`)}>All chapters</Button>}
+      >
+        <Detail>{pack.chapters.length} chapters · Shared study reference material</Detail>
+      </PanelHead>
+      {pack.chapters.map((c, i) => (
+        <Row
+          key={c.id}
+          title={`${i + 1} · ${c.title}`}
+          detail={c.summary}
+          action={(
+            <Button
+              size="small"
+              variant="outlined"
+              component={RouterLink}
+              to={prepLink(`/learn/guides/${pack.pack_id}/${c.id}`)}
+              aria-label={`Read chapter ${i + 1}: ${c.title}`}
+            >
+              Read
+            </Button>
+          )}
+        />
+      ))}
+    </Panel>
+  );
+};
 
 const RelevantGuideSection: React.FC<{
   preparation: GuideReader | null;
   activeTopic?: RoadmapTopic | null;
 }> = ({ preparation, activeTopic }) => {
+  const prepLink = usePrepLink();
   const mapped = activeTopic?.mapped_chapters ?? [];
   const links = preparation?.content_packs ?? [];
   const [packs, setPacks] = useState<ContentPackDetail[]>([]);
@@ -323,7 +330,7 @@ const RelevantGuideSection: React.FC<{
           {preparation.learning_domain_id
             ? `${preparation.name} reads its guides through its Domain, which pins none yet. Pin one on the `
             : `${preparation.name} has no guide. A certification reads guides through its Domain: put it in one on the `}
-          <Link component={RouterLink} to="/domains">Domains</Link>
+          <Link component={RouterLink} to={prepLink('/domains')}>Domains</Link>
           {' screen.'}
         </Note>
       </Section>
@@ -374,7 +381,7 @@ const RelevantGuideSection: React.FC<{
                       variant="contained"
                       color="ink"
                       component={RouterLink}
-                      to={`/learn/guides/${ch.pack_id}/${ch.chapter_id}`}
+                      to={prepLink(`/learn/guides/${ch.pack_id}/${ch.chapter_id}`)}
                       aria-label={`Read chapter ${ch.chapter_number}: ${ch.chapter_title}`}
                     >
                       Read Chapter {ch.chapter_number}
@@ -414,6 +421,7 @@ const RelevantGuideSection: React.FC<{
 
 /** The selected preparation's reference sheets, each linking to its Roadmaps tab. */
 const ReferenceSheetsSection: React.FC<{ scope: Scope }> = ({ scope }) => {
+  const prepLink = usePrepLink();
   const [sheets, setSheets] = useState<ReferenceSheet[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -465,7 +473,7 @@ const ReferenceSheetsSection: React.FC<{ scope: Scope }> = ({ scope }) => {
                   size="small"
                   variant="outlined"
                   component={RouterLink}
-                  to={`/roadmaps/${sheet.roadmap_id}?resource=${sheet.resource_id}`}
+                  to={prepLink(`/roadmaps/${sheet.roadmap_id}?resource=${sheet.resource_id}`)}
                   aria-label={`Open ${sheet.name} in ${sheet.roadmap_title}`}
                 >
                   Open
@@ -514,29 +522,30 @@ const PracticeSection: React.FC<{
   /** The chosen context's capabilities: a Track's or a Domain's. */
   caps: SubjectCapabilityProfile;
 }> = ({ preparation, weakestArea, caps }) => {
+  const prepLink = usePrepLink();
   if (!preparation) return null;
   const exam = caps.certification && caps.questionAvailability;
   const cards: { to: string; eyebrow: string; title: string; detail: string }[] = [];
   if (exam) {
     cards.push({
       to: weakestArea
-        ? `/exam-setup?kind=drill&subject=${preparation.id}&domain=${encodeURIComponent(weakestArea)}`
-        : `/exam-setup?kind=drill&subject=${preparation.id}`,
+        ? prepLink(`/exam-setup?kind=drill&domain=${encodeURIComponent(weakestArea)}`, preparation.id)
+        : prepLink(`/exam-setup?kind=drill`, preparation.id),
       eyebrow: 'Targeted Drill',
       title: weakestArea ? `Drill ${weakestArea}` : 'Weak area drill',
       detail: 'Focus on questions in your lowest-scoring area',
     });
-    cards.push({ to: '/practice/spaced', eyebrow: 'Memory Retrieval', title: 'Spaced Review', detail: 'Review questions scheduled for memory retention' });
-    cards.push({ to: '/question-bank', eyebrow: 'Question Bank', title: 'Browse by Topic', detail: 'Filter questions by curriculum topics and keywords' });
-    cards.push({ to: `/exam-setup?kind=mock&subject=${preparation.id}`, eyebrow: 'Full Simulation', title: 'Mock Exam', detail: 'Simulate full exam conditions and update readiness' });
+    cards.push({ to: prepLink('/practice/spaced'), eyebrow: 'Memory Retrieval', title: 'Spaced Review', detail: 'Review questions scheduled for memory retention' });
+    cards.push({ to: prepLink('/question-bank'), eyebrow: 'Question Bank', title: 'Browse by Topic', detail: 'Filter questions by curriculum topics and keywords' });
+    cards.push({ to: prepLink(`/exam-setup?kind=mock`, preparation.id), eyebrow: 'Full Simulation', title: 'Mock Exam', detail: 'Simulate full exam conditions and update readiness' });
   }
   if (caps.scenarios) {
-    cards.push({ to: '/scenarios', eyebrow: 'Scenarios', title: 'Work a scenario', detail: 'Answer its checks and write your case notes' });
+    cards.push({ to: prepLink('/scenarios'), eyebrow: 'Scenarios', title: 'Work a scenario', detail: 'Answer its checks and write your case notes' });
   }
   if (caps.lakehouseLab) {
-    cards.push({ to: '/databricks-sandbox', eyebrow: 'Learning Lab', title: 'Lakehouse Lab', detail: 'Predict, run and explain against the Delta engine' });
+    cards.push({ to: prepLink('/databricks-sandbox'), eyebrow: 'Learning Lab', title: 'Lakehouse Lab', detail: 'Predict, run and explain against the Delta engine' });
   } else if (caps.learningLabStatus === 'AVAILABLE') {
-    cards.push({ to: '/lab', eyebrow: 'Learning Lab', title: 'Run an experiment', detail: 'Predict, change a lever, observe and explain' });
+    cards.push({ to: prepLink('/lab'), eyebrow: 'Learning Lab', title: 'Run an experiment', detail: 'Predict, change a lever, observe and explain' });
   }
 
   return (
@@ -546,7 +555,7 @@ const PracticeSection: React.FC<{
           eyebrow="Practice"
           title="Practise what you are learning"
           titleId="study-practice-title"
-          aside={exam ? <Button variant="outlined" component={RouterLink} to="/practice">All practice formats</Button> : undefined}
+          aside={exam ? <Button variant="outlined" component={RouterLink} to={prepLink('/practice')}>All practice formats</Button> : undefined}
         >
           <Detail>
             {exam
@@ -574,6 +583,7 @@ const DemonstrateSection: React.FC<{
   detail: RoadmapDetail | null;
   hasRoadmap: boolean;
 }> = ({ detail, hasRoadmap }) => {
+  const prepLink = usePrepLink();
   const next = detail ? topicToContinue(detail) : null;
 
   return (
@@ -588,7 +598,7 @@ const DemonstrateSection: React.FC<{
               variant="contained"
               color="ink"
               component={RouterLink}
-              to={`/roadmaps/${next.topic.roadmap_id}/topics/${next.topic.id}/demonstrate`}
+              to={prepLink(`/roadmaps/${next.topic.roadmap_id}/topics/${next.topic.id}/demonstrate`)}
               state={{ from: '/learn' }}
             >
               Demonstrate topic
@@ -613,7 +623,7 @@ const DemonstrateSection: React.FC<{
                 <Button
                   variant="outlined"
                   component={RouterLink}
-                  to={`/roadmaps/${next.topic.roadmap_id}/topics/${next.topic.id}`}
+                  to={prepLink(`/roadmaps/${next.topic.roadmap_id}/topics/${next.topic.id}`)}
                 >
                   View criteria
                 </Button>
@@ -621,7 +631,7 @@ const DemonstrateSection: React.FC<{
                   variant="contained"
                   color="ink"
                   component={RouterLink}
-                  to={`/roadmaps/${next.topic.roadmap_id}/topics/${next.topic.id}/demonstrate`}
+                  to={prepLink(`/roadmaps/${next.topic.roadmap_id}/topics/${next.topic.id}/demonstrate`)}
                   state={{ from: '/learn' }}
                 >
                   Demonstrate now
@@ -652,6 +662,7 @@ const DemonstrateSection: React.FC<{
 // ---- 7. Roadmap Progress -------------------------------------------------
 
 const PhaseCard: React.FC<{ roadmapId: number; phase: RoadmapPhase }> = ({ roadmapId, phase }) => {
+  const prepLink = usePrepLink();
   const counted = phase.topics.filter((t) => t.status !== 'skipped');
   const done = counted.filter((t) => t.status === 'completed').length;
   const pct = counted.length > 0 ? Math.round((done / counted.length) * 100) : 0;
@@ -659,7 +670,7 @@ const PhaseCard: React.FC<{ roadmapId: number; phase: RoadmapPhase }> = ({ roadm
   return (
     <Box
       component={RouterLink}
-      to={`/roadmaps/${roadmapId}`}
+      to={prepLink(`/roadmaps/${roadmapId}`)}
       aria-label={`${phase.name}: ${done} of ${counted.length} topics complete`}
       sx={{
         display: 'block', textDecoration: 'none', color: 'text.primary', minWidth: 0,
@@ -679,6 +690,7 @@ const RoadmapPanel: React.FC<{
   linked: boolean;
   preparation: { name: string } | null;
 }> = ({ detail, linked, preparation }) => {
+  const prepLink = usePrepLink();
   const { progress } = detail;
   const phases = [...detail.phases].sort(byOrder);
   const pct = progress.completion_percentage;
@@ -696,8 +708,8 @@ const RoadmapPanel: React.FC<{
         titleId="roadmap-title"
         aside={(
           <>
-            <Button variant="outlined" component={RouterLink} to="/roadmaps">All roadmaps</Button>
-            <Button variant="contained" color="ink" component={RouterLink} to={`/roadmaps/${detail.id}`}>
+            <Button variant="outlined" component={RouterLink} to={prepLink('/roadmaps')}>All roadmaps</Button>
+            <Button variant="contained" color="ink" component={RouterLink} to={prepLink(`/roadmaps/${detail.id}`)}>
               View roadmap
             </Button>
           </>
@@ -727,6 +739,7 @@ const RoadmapPanel: React.FC<{
 // ---- the page ------------------------------------------------------------
 
 export const StudyLibraryPage: React.FC = () => {
+  const prepLink = usePrepLink();
   // A Track or a Domain (Domains spec §6.9); `track` is set only for a Track, for what is scored.
   const { active, scope, capabilities, loading: loadingPreparation } = usePreparation();
   const selected = active;
@@ -774,9 +787,9 @@ export const StudyLibraryPage: React.FC = () => {
         sub="What to study now, and how to learn and prove it."
         actions={(
           <>
-            <Button variant="outlined" component={RouterLink} to="/roadmaps">Roadmaps</Button>
+            <Button variant="outlined" component={RouterLink} to={prepLink('/roadmaps')}>Roadmaps</Button>
             {chosen && (
-              <Button variant="outlined" component={RouterLink} to={`/roadmaps/${chosen.roadmap.id}`}>
+              <Button variant="outlined" component={RouterLink} to={prepLink(`/roadmaps/${chosen.roadmap.id}`)}>
                 Active Plan ({chosen.roadmap.title})
               </Button>
             )}
@@ -833,7 +846,7 @@ export const StudyLibraryPage: React.FC = () => {
               eyebrow="Roadmap Progress"
               title="No roadmap yet"
               titleId="roadmap-title"
-              aside={<Button variant="contained" color="ink" component={RouterLink} to="/roadmaps">Open Roadmaps</Button>}
+              aside={<Button variant="contained" color="ink" component={RouterLink} to={prepLink('/roadmaps')}>Open Roadmaps</Button>}
             />
             <Sub sx={{ mb: 0 }}>
               A roadmap is a plan of phases and topics, imported from Excel, CSV, JSON or Markdown — one row per topic.

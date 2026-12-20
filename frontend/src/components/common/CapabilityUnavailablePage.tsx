@@ -10,6 +10,7 @@ import { PageHead, Panel } from '../ui/primitives';
 import { getSubjectsWithCapability } from '../../services/capabilities';
 import type { CapabilityName } from '../../types/capabilities';
 import type { Subject } from '../../types/subject';
+import { usePrepLink } from '../../context/usePrepLink';
 
 export interface CapabilityUnavailablePageProps {
   capability: 'Certification' | 'Interview' | 'Learning Lab' | 'Roadmap' | 'Study Guide' | 'Scenarios';
@@ -29,6 +30,7 @@ export const CapabilityUnavailablePage: React.FC<CapabilityUnavailablePageProps>
   preparations,
 }) => {
   const theme = useTheme();
+  const prepLink = usePrepLink();
   const subjectName = subject?.name ?? 'This subject';
 
   const capabilityKey: CapabilityName =
@@ -97,7 +99,7 @@ export const CapabilityUnavailablePage: React.FC<CapabilityUnavailablePageProps>
               variant="contained"
               color="primary"
               component={RouterLink}
-              to={`/subjects/${subject.id}`}
+              to={prepLink(`/subjects/${subject.id}`, subject.id)}
             >
               Open {subjectName} Overview
             </Button>
@@ -112,10 +114,10 @@ export const CapabilityUnavailablePage: React.FC<CapabilityUnavailablePageProps>
               component={RouterLink}
               to={
                 capability === 'Certification'
-                  ? `/certification?subject=${encodeURIComponent(other.slug)}`
+                  ? prepLink('/certification', other.id)
                   : capability === 'Interview'
-                  ? `/interview?subject=${encodeURIComponent(other.slug)}`
-                  : `/subjects/${other.id}`
+                  ? prepLink('/interview', other.id)
+                  : prepLink(`/subjects/${other.id}`, other.id)
               }
               endIcon={<ArrowRight size={16} />}
             >

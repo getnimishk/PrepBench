@@ -187,6 +187,7 @@ def test_a_fresh_install_takes_no_backup_and_marks_the_step_with_zero_counts(tmp
         ("domains_m3_v1", '{"associations": 0, "enrolments": 0, "archived_enrolments": 0, "topic_progress": 0, '
                           '"private_sections": 0, "section_reads": 0, "demonstrations": 0}'),
         ("domains_plans_v1", '{"plan_sheets_assigned": 0, "plan_sheet_copies": 0, "plan_sheets_made_reference": 0}'),
+        ("domains_order_v1", '{"domains": 0, "positioned": 0}'),
     ]
 
 

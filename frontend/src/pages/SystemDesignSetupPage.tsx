@@ -18,6 +18,7 @@ import { QuestionDifficulty } from '../types/question';
 import { apiErrorMessage, loadFailed } from '../services/apiError';
 import { LoadingState } from '../components/common/States';
 import { Actions, Detail, Grid, PageHead, Panel, PanelHead, Pill, type Tone } from '../components/ui/primitives';
+import { usePrepLink } from '../context/usePrepLink';
 
 /**
  * System Design Practice: every prompt in the bank, by category, each a card
@@ -45,6 +46,7 @@ const excerpt = (text: string) =>
 const answeredLabel = (n: number) => (n === 1 ? 'answered once' : `answered ${n} times`);
 
 export const SystemDesignSetupPage: React.FC = () => {
+  const prepLink = usePrepLink();
   const navigate = useNavigate();
 
   const [prompts, setPrompts] = useState<SystemDesignPrompt[] | null>(null);
@@ -100,7 +102,7 @@ export const SystemDesignSetupPage: React.FC = () => {
     const fresh = shown.filter((p) => !answered.has(p.id));
     const pool = fresh.length > 0 ? fresh : shown;
     if (pool.length === 0) return;
-    navigate(`/system-design/${pool[Math.floor(Math.random() * pool.length)].id}/answer`);
+    navigate(prepLink(`/system-design/${pool[Math.floor(Math.random() * pool.length)].id}/answer`));
   };
 
   const handleGenerate = async () => {
@@ -115,7 +117,7 @@ export const SystemDesignSetupPage: React.FC = () => {
         // control whose only effect was to make the feature fail.
         save_to_bank: true,
       });
-      navigate(`/system-design/${prompt.id}/answer`);
+      navigate(prepLink(`/system-design/${prompt.id}/answer`));
     } catch (err) {
       setGenerateError(apiErrorMessage(
         err,
@@ -264,7 +266,7 @@ export const SystemDesignSetupPage: React.FC = () => {
                       variant="contained"
                       color="ink"
                       size="small"
-                      onClick={() => navigate(`/system-design/${p.id}/answer`)}
+                      onClick={() => navigate(prepLink(`/system-design/${p.id}/answer`))}
                       aria-label={`Start architecture answer: ${p.title}`}
                     >
                       Start architecture answer →

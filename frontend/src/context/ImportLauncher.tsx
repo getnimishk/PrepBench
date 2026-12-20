@@ -6,6 +6,7 @@ import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ImportModal } from '../components/question_bank/ImportModal';
 import { ImportLauncherContext, QUESTIONS_IMPORTED, type StagedImportState } from './importLauncherContext';
+import { usePrepLink } from '../context/usePrepLink';
 
 /**
  * Importing questions, from anywhere.
@@ -16,6 +17,7 @@ import { ImportLauncherContext, QUESTIONS_IMPORTED, type StagedImportState } fro
  * review row by row, then write -- opened over whatever screen you are on.
  */
 export const ImportLauncherProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const prepLink = usePrepLink();
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
   const value = useMemo(() => ({ openImport: () => setOpen(true) }), []);
@@ -31,7 +33,7 @@ export const ImportLauncherProvider: React.FC<{ children: React.ReactNode }> = (
         // screen, so that one choice goes there, carrying the rows with it.
         onOpenAuditStudio={(questions) => {
           const state: StagedImportState = { stagedQuestions: questions };
-          navigate('/question-bank', { state });
+          navigate(prepLink('/question-bank'), { state });
         }}
       />
     </ImportLauncherContext.Provider>

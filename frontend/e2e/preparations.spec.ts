@@ -3,7 +3,7 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import { expect, test } from './fixtures';
-import { createCertification, pickPreparation, tag } from './helpers';
+import { createCertification, openIn, tag } from './helpers';
 
 /**
  * Adding, archiving and deleting a preparation through the screens, with the
@@ -26,7 +26,7 @@ test('a preparation added through the form is saved, selected and listed', async
   await page.getByRole('button', { name: 'Create preparation' }).click();
 
   await expect(page).toHaveURL(/\/preparations$/);
-  await expect(page.getByRole('button', { name: `Preparation: ${name}. Change preparation` }))
+  await expect(page.getByRole('button', { name: `Working in: ${name}. Change where you work` }))
     .toBeVisible();
 
   // Saved, not just shown.
@@ -58,7 +58,7 @@ test('archiving hides a preparation from the picker and restoring brings it back
     return all.find((s: { id: number }) => s.id === prep.id)?.is_archived;
   }).toBe(true);
 
-  await page.getByRole('button', { name: /^Preparation:/ }).click();
+  await page.getByRole('button', { name: /^Working in:/ }).click();
   await expect(page.getByRole('menuitem', { name: new RegExp(prep.name) })).toHaveCount(0);
   await page.keyboard.press('Escape');
 
@@ -74,8 +74,7 @@ test('delete refuses until the name is typed exactly, then really deletes', asyn
 
   // Work in it first, so deleting it has to move the picker off it.
   await page.goto('/');
-  await pickPreparation(page, prep.name);
-  await page.goto(`/preparations/${prep.id}/edit`);
+  await openIn(page, prep.name, `/preparations/${prep.id}/edit`);
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
 
   const confirm = page.getByRole('button', { name: 'Delete permanently' });
@@ -95,7 +94,7 @@ test('delete refuses until the name is typed exactly, then really deletes', asyn
   // And the picker must not be left pointing at the preparation that is gone --
   // a real bug found while building this screen. Nor does it jump to another
   // preparation the learner never chose: with the chosen one gone, nothing is.
-  await expect(page.getByRole('button', { name: new RegExp(`^Preparation: ${prep.name}`) })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Preparation: No preparation. Change preparation' }))
+  await expect(page.getByRole('button', { name: new RegExp(`^Working in: ${prep.name}`) })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Working in: No preparation. Change where you work' }))
     .toBeVisible();
 });

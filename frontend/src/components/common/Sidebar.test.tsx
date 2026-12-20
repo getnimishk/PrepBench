@@ -7,7 +7,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
-import { getSubjectCapabilities } from '../../services/capabilities';
+import { getDomainCapabilities, getSubjectCapabilities, RESOLVING_CAPABILITIES } from '../../services/capabilities';
+import { AGENTIC, ASSOCIATE, DATABRICKS, KAFKA, NAV_DOMAINS, NAV_PREPARATIONS } from '../../test/navFixtures';
+import type { LearningDomain } from '../../types/subject';
 import type { Subject } from '../../types/subject';
 import type { SubjectCapabilityProfile } from '../../types/capabilities';
 
@@ -26,6 +28,7 @@ interface MockPreparation {
   selected: Subject | null;
   loading: boolean;
   capabilities?: SubjectCapabilityProfile;
+  [key: string]: unknown;
 }
 
 const preparation: MockPreparation = {
@@ -49,7 +52,10 @@ const renderAt = (path: string) => render(
   </MemoryRouter>,
 );
 
+const NAV_KEYS = ['prepState', 'context', 'domain', 'domains', 'preparations', 'active'];
+
 beforeEach(() => {
+  for (const key of NAV_KEYS) delete preparation[key];
   getReviewCounts.mockReset();
   getReviewCounts.mockResolvedValue({ unreviewed: 0, spaced_due: 0 });
   preparation.selectedId = 4;
@@ -248,5 +254,93 @@ describe('Sidebar review badge with no preparation (Phase 8)', () => {
     } finally {
       preparation.selectedId = before;
     }
+  });
+});
+
+// Navigation design, Phase 1: the rail follows the active preparation inside a Domain, and while
+// the address is being checked it names nothing.
+describe('Sidebar in a Domain (navigation design, Phase 1)', () => {
+  const preps = NAV_PREPARATIONS as unknown as Subject[];
+  const asDomain = (d: typeof DATABRICKS) => d as unknown as LearningDomain;
+  /** A Domain header with nothing open, as the provider gives it. */
+  const inDomain = (d: typeof DATABRICKS) => Object.assign(preparation, {
+    selectedId: null, selected: null, prepState: 'none', context: { kind: 'domain', id: d.id },
+    domain: asDomain(d), domains: NAV_DOMAINS, preparations: preps,
+    active: { ref: { kind: 'domain', id: d.id }, name: d.name, kind: 'domain', content_packs: [], track: null, domain: asDomain(d) },
+    capabilities: getDomainCapabilities(asDomain(d)),
+  });
+  const href = (name: string | RegExp) => screen.getByRole('link', { name }).getAttribute('href');
+
+  it('names no preparation while the address is being checked', () => {
+    Object.assign(preparation, {
+      selectedId: null, selected: null, loading: true, prepState: 'resolving', context: { kind: 'domain', id: 2 },
+      domain: null, domains: null, preparations: [], active: null, capabilities: RESOLVING_CAPABILITIES,
+    });
+    renderAt('/question-bank?prep=7');
+    const names = [...screen.getAllByRole('link'), ...screen.getAllByRole('button')]
+      .map((el) => el.getAttribute('aria-label') ?? el.textContent ?? '');
+    for (const fixture of ['PSM I', 'Databricks', 'Associate', 'Professional', 'CCDAK', 'Apache Kafka', 'Agentic AI']) {
+      expect(names.filter((n) => n.includes(fixture))).toEqual([]);
+    }
+    expect(screen.getByRole('button', { name: 'Question Bank (Loading)' })).toHaveAttribute('aria-disabled', 'true');
+    expect(href('Home')).toBe('/');
+    expect(screen.getByTestId('sidebar-active-subject')).toHaveTextContent('Loading…');
+    expect(getReviewCounts).not.toHaveBeenCalled();
+  });
+
+  // Found by the browser walk: Settings stays a link while the address is checked, and a click
+  // then must not drop the preparation the address names.
+  it('while the address is being checked, Settings keeps the preparation the address names', () => {
+    Object.assign(preparation, {
+      selectedId: null, selected: null, loading: true, prepState: 'resolving', context: { kind: 'domain', id: 2 },
+      domain: null, domains: null, preparations: [], active: null, capabilities: RESOLVING_CAPABILITIES,
+    });
+    renderAt('/question-bank?prep=7');
+    expect(href('Settings')).toBe('/settings?prep=7');
+    expect(href('Home')).toBe('/');
+  });
+
+  it('inside a Domain every link carries the open preparation, and Home goes to the Domain', () => {
+    Object.assign(preparation, {
+      selectedId: 7, selected: ASSOCIATE as unknown as Subject, prepState: 'ok', context: { kind: 'domain', id: 2 },
+      domain: asDomain(DATABRICKS), domains: NAV_DOMAINS, preparations: preps,
+      active: { ref: { kind: 'track', id: 7 }, name: 'Associate', kind: 'certification', content_packs: [], track: ASSOCIATE, domain: null },
+      capabilities: getSubjectCapabilities(ASSOCIATE as unknown as Subject),
+    });
+    renderAt('/question-bank?prep=7');
+    expect(href(/^Question Bank/)).toBe('/question-bank?prep=7');
+    expect(href(/^Study Library/)).toBe('/learn?prep=7');
+    expect(href('Home')).toBe('/');
+  });
+
+  it('in a Domain with one certification, Question Bank opens it directly', () => {
+    inDomain(KAFKA);
+    renderAt('/');
+    expect(href(/^Question Bank/)).toBe('/question-bank?prep=4');
+  });
+
+  it('in a Domain with two certifications, Question Bank asks', () => {
+    inDomain(DATABRICKS);
+    renderAt('/');
+    expect(href(/^Question Bank/)).toBe('/question-bank');
+  });
+
+  it('in a Domain where nothing supports a page, it says so', () => {
+    const AGENTS = { ...DATABRICKS, id: 9, name: 'Agents', tracks: [{ id: AGENTIC.id, name: AGENTIC.name, kind: 'skill', is_archived: false }] };
+    inDomain(AGENTS);
+    renderAt('/');
+    expect(screen.getByRole('button', { name: 'Mock Exam (No preparation in Agents has this page)' })).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it("a standalone preparation's links carry no prep", () => {
+    Object.assign(preparation, {
+      selectedId: 5, selected: AGENTIC as unknown as Subject, prepState: 'ok', context: { kind: 'track', id: 5 },
+      domain: null, domains: NAV_DOMAINS, preparations: preps,
+      active: { ref: { kind: 'track', id: 5 }, name: 'Agentic AI', kind: 'skill', content_packs: [], track: AGENTIC, domain: null },
+      capabilities: getSubjectCapabilities(AGENTIC as unknown as Subject),
+    });
+    renderAt('/');
+    const hrefs = screen.getAllByRole('link').map((l) => l.getAttribute('href') ?? '');
+    expect(hrefs.filter((h) => h.includes('prep='))).toEqual([]);
   });
 });

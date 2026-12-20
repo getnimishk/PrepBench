@@ -17,6 +17,7 @@ import { NARROW_QUERY } from '../theme/tokens';
 import {
   Bar, BigFigure, Detail, Eyebrow, Grid, PageHead, Panel, PanelHead, Row, Section, Sub,
 } from '../components/ui/primitives';
+import { usePrepLink } from '../context/usePrepLink';
 
 /**
  * The result of one written design: the score out of ten, each rubric
@@ -34,6 +35,7 @@ const outOfTen = (score100: number) => (score100 / 10).toFixed(1);
 const figure = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
 export const SystemDesignResultsPage: React.FC = () => {
+  const prepLink = usePrepLink();
   const { attemptId } = useParams<{ attemptId: string }>();
   const navigate = useNavigate();
   const aid = attemptId ? parseInt(attemptId, 10) : 0;
@@ -97,7 +99,7 @@ export const SystemDesignResultsPage: React.FC = () => {
   }
 
   const graded = attempt.grading_status === 'graded' && attempt.overall_score != null;
-  const reviseHref = `/system-design/${attempt.prompt_id}/answer`;
+  const reviseHref = prepLink(`/system-design/${attempt.prompt_id}/answer`);
   const title = attempt.prompt?.title || 'System design answer';
   // The lowest-scored rubric category: where the next revision should start.
   const weakest = attempt.category_scores.length
@@ -107,9 +109,9 @@ export const SystemDesignResultsPage: React.FC = () => {
 
   const actions = (
     <>
-      <Button variant="outlined" onClick={() => navigate('/system-design')}>← System Design</Button>
+      <Button variant="outlined" onClick={() => navigate(prepLink('/system-design'))}>← System Design</Button>
       <Button component={RouterLink} to={reviseHref} variant="outlined">Revise your answer</Button>
-      <Button variant="contained" onClick={() => navigate('/system-design')}>Practise another prompt</Button>
+      <Button variant="contained" onClick={() => navigate(prepLink('/system-design'))}>Practise another prompt</Button>
     </>
   );
 
@@ -134,7 +136,7 @@ export const SystemDesignResultsPage: React.FC = () => {
           actions={(
             <>
               <Button component={RouterLink} to={reviseHref} variant="outlined">Revise your answer</Button>
-              <Button component={RouterLink} to="/settings/ai" variant="outlined">AI settings</Button>
+              <Button component={RouterLink} to={prepLink('/settings/ai')} variant="outlined">AI settings</Button>
               <Button
                 variant="contained"
                 color="ink"

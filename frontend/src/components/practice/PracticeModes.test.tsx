@@ -235,7 +235,7 @@ describe('Full mock', () => {
     expect(screen.getByText('60 minutes')).toBeInTheDocument();
     expect(screen.getByText('85%')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Exam setup' }))
-      .toHaveAttribute('href', `/exam-setup?kind=mock&subject=${PSM.id}`);
+      .toHaveAttribute('href', '/exam-setup?kind=mock');
 
     const start = screen.getByRole('button', { name: 'Start full mock' });
     await waitFor(() => expect(start).toBeEnabled());

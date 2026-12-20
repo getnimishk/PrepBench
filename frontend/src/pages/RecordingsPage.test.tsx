@@ -29,10 +29,15 @@ const take = (over: Partial<PracticeRecording> = {}): PracticeRecording => ({
   ...over,
 });
 
+// The preparation context: none by default; a test can open one inside a Domain.
+let mockPrep: { selectedId: number | null; context: { kind: 'track' | 'domain'; id: number } | null } = { selectedId: null, context: null };
+vi.mock('../context/PreparationContext', () => ({ usePreparation: () => mockPrep }));
+
 const renderPage = () => render(<MemoryRouter><RecordingsPage /></MemoryRouter>);
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockPrep = { selectedId: null, context: null };
   mockGetRecordings.mockResolvedValue({ items: [], total: 0, skip: 0, limit: 200 });
 });
 
@@ -46,6 +51,18 @@ describe('RecordingsPage', () => {
     expect(within(takes).getByText('Today · 1:35 · content 79% · delivery 68%')).toBeInTheDocument();
     expect(within(takes).getByText('Analysed')).toBeInTheDocument();
     expect(within(takes).getByRole('link', { name: 'Open Tell me about yourself' })).toHaveAttribute('href', '/recordings/7');
+  });
+
+  // Navigation design, Phase 1: one take is opened as a preparation's (`/recordings/:id` is
+  // unowned), so inside a Domain its link keeps the preparation open here.
+  it('inside a Domain, a take opens with the preparation in the address', async () => {
+    mockPrep = { selectedId: 7, context: { kind: 'domain', id: 2 } };
+    mockGetRecordings.mockResolvedValue({ items: [take({ id: 12 })], total: 1, skip: 0, limit: 200 });
+    renderPage();
+
+    const takes = await screen.findByRole('region', { name: 'Your takes' });
+    expect(within(takes).getByRole('link', { name: 'Tell me about yourself' })).toHaveAttribute('href', '/recordings/12?prep=7');
+    expect(within(takes).getByRole('link', { name: 'Open Tell me about yourself' })).toHaveAttribute('href', '/recordings/12?prep=7');
   });
 
   it('never shows a score for a take that was not analysed, and says why', async () => {

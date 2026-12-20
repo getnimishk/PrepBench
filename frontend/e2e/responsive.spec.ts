@@ -5,9 +5,9 @@
 import { type Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import {
-  completedMockWithMisses, createCertification, createDomain, createRole, createSheetRoadmap, createTombstonedDomain, pickPreparation, trackApi,
+  completedMockWithMisses, createCertification, createDomain, createRole, createSheetRoadmap, createTombstonedDomain, pickContext, trackApi,
   waitForApiIdle, waitForTransitionsToSettle,
-  DOMAIN_ROUTES, seedDomainContext,
+  DOMAIN_ROUTES, seedDomainContext, seedDomainHome,
 } from './helpers';
 
 /**
@@ -144,7 +144,7 @@ flowchart LR
       const phone390 = VIEWPORTS.find((v) => v.width === 390)!;
       await page.setViewportSize({ width: widest.width, height: widest.height });
       await page.goto('/');
-      await pickPreparation(page, prep.name);
+      await pickContext(page, prep.name);
 
       const sheets = await createSheetRoadmap(request, prep.id, 'Responsive');
       const routes = part(ROUTES(prep.id, role.id, roadmap.id, topic.id, sheets), index);
@@ -194,7 +194,7 @@ flowchart LR
     const phone390 = VIEWPORTS.find((v) => v.width === 390)!;
     await page.setViewportSize({ width: widest.width, height: widest.height });
     await page.goto('/');
-    await pickPreparation(page, domain.name);
+    await pickContext(page, domain.name);
     const problems: string[] = [];
     for (const route of DOMAIN_ROUTES(domain)) {
       await page.setViewportSize({ width: widest.width, height: widest.height });
@@ -212,6 +212,32 @@ flowchart LR
       await waitForApiIdle(page);
       problems.push(...await problemsAt(page, route, phone390, 'loaded'));
     }
+    expect(problems, problems.join('\n')).toEqual([]);
+  });
+
+  // Domain navigation Phase 3: Domain Home with every section in it, at every width, and cold at 390.
+  test('Domain Home with every section', async ({ page, request }) => {
+    await trackApi(page);
+    test.setTimeout(300_000);
+    const domain = await seedDomainHome(request, 'Responsive Home');
+    const [widest] = VIEWPORTS;
+    const phone390 = VIEWPORTS.find((v) => v.width === 390)!;
+    await page.setViewportSize({ width: widest.width, height: widest.height });
+    await page.goto('/');
+    await pickContext(page, domain.name);
+    await expect(page.getByRole('region', { name: 'Your path' })).toBeVisible();
+    await page.getByRole('button', { name: /^Show recent activity/ }).click();
+    const problems: string[] = [];
+    for (const viewport of VIEWPORTS) {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      await waitForTransitionsToSettle(page);
+      await waitForApiIdle(page);
+      problems.push(...await problemsAt(page, '/', viewport, 'resized'));
+    }
+    await page.goto('/');
+    await expect(page.getByRole('region', { name: 'Your path' })).toBeVisible();
+    await waitForApiIdle(page);
+    problems.push(...await problemsAt(page, '/', phone390, 'loaded'));
     expect(problems, problems.join('\n')).toEqual([]);
   });
 

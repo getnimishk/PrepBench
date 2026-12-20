@@ -34,6 +34,16 @@ class DomainTrack(BaseModel):
     name: str
     kind: Literal["certification", "skill"]
     is_archived: bool = False
+    # Its place in the learner's order, 1..n; null only for a stray unpositioned row.
+    position: Optional[int] = None
+
+
+class LearningDomainOrder(BaseModel):
+    """The learner's order: every one of the Domain's preparations, once."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    subject_ids: List[int]
 
 
 class LearningDomainResponse(BaseModel):

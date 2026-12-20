@@ -13,6 +13,7 @@ import { RoadmapPhase, RoadmapTopic, RoadmapTopicStatus } from '../../types/road
 import { Detail, Eyebrow, Panel, PanelHead, Pill, Section, type Tone } from '../ui/primitives';
 import { NARROW_QUERY } from '../../theme/tokens';
 import { VISUALLY_HIDDEN } from '../ui/visuallyHidden';
+import { usePrepLink } from '../../context/usePrepLink';
 
 /** Read by screen readers, not drawn. */
 export type StatusFilter = 'all' | RoadmapTopicStatus;
@@ -68,6 +69,7 @@ export const RoadmapTableView: React.FC<Props> = ({
   roadmapId, phases, onStatusChange, onOpenNotes, busyTopicId, readOnly = false,
   phaseFilter, onPhaseFilterChange, statusFilter, onStatusFilterChange,
 }) => {
+  const prepLink = usePrepLink();
   if (phases.length === 0) {
     return (
       <Section>
@@ -171,7 +173,7 @@ export const RoadmapTableView: React.FC<Props> = ({
                             {roadmapId != null ? (
                               <Link
                                 component={RouterLink}
-                                to={`/roadmaps/${roadmapId}/topics/${topic.id}`}
+                                to={prepLink(`/roadmaps/${roadmapId}/topics/${topic.id}`)}
                                 underline="hover"
                                 sx={{ color: 'text.primary', fontWeight: 700 }}
                               >
@@ -250,7 +252,7 @@ export const RoadmapTableView: React.FC<Props> = ({
                                 variant="outlined"
                                 size="small"
                                 component={RouterLink}
-                                to={`/roadmaps/${roadmapId}/topics/${topic.id}`}
+                                to={prepLink(`/roadmaps/${roadmapId}/topics/${topic.id}`)}
                                 aria-label={`Open ${topic.title}`}
                               >
                                 Open

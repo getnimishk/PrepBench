@@ -3,21 +3,20 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link as RouterLink, useSearchParams } from 'react-router-dom';
+import { Link as RouterLink } from 'react-router-dom';
+import { usePrepLink } from '../context/usePrepLink';
 import {
   Box,
   Button,
   Chip,
-  Stack,
   Typography,
-  useTheme,
 } from '@mui/material';
-import { Award } from 'lucide-react';
 import {
   Actions,
   Detail,
   Eyebrow,
   Grid,
+  Note,
   PageHead,
   Panel,
   PanelHead,
@@ -56,14 +55,13 @@ const countOr = (n: number | null, noun: string, nounPlural = `${noun}s`): strin
   n == null ? `${noun[0].toUpperCase()}${nounPlural.slice(1)} unavailable` : `${n} ${n === 1 ? noun : nounPlural}`;
 
 export const InterviewHubPage: React.FC = () => {
-  const theme = useTheme();
-  const [searchParams] = useSearchParams();
   const {
     selected: ctxSelected,
     selectedId: ctxSelectedId,
     capabilities: ctxCapabilities,
-    select,
   } = usePreparation();
+  // Inside a Domain, the rounds open with this preparation (navigation design, Phase 1).
+  const prepLink = usePrepLink();
 
   // Each source is held as what was read, or null when the read failed, so a
   // failure is shown as a failure rather than as zero or as a guess.
@@ -80,8 +78,6 @@ export const InterviewHubPage: React.FC = () => {
   // Questions saved under this preparation (a Skill's scenarios save their
   // Say-it question here). undefined while unread.
   const [subjectQuestionTotal, setSubjectQuestionTotal] = useState<number | null | undefined>(undefined);
-
-  const urlSubjectParam = searchParams.get('subject');
 
   useEffect(() => {
     let cancelled = false;
@@ -114,22 +110,13 @@ export const InterviewHubPage: React.FC = () => {
     };
   }, []);
 
-  // Strict subject resolution without silent substitution. The slug is a
-  // preparation's identity and is what this hub's links carry, so it is tried
-  // first: a preparation named "3" is reached by "?subject=3", whichever
-  // preparation holds id 3. An id is still read for older links.
+  // The preparation is the one the provider resolved (navigation design §5.1). An old
+  // `?subject=` link -- an id or, here, a slug -- is read and rewritten to `?prep=` there;
+  // this page reads no parameter of its own, so it can never show another preparation.
   const targetSubject = useMemo(() => {
-    if (urlSubjectParam) {
-      const bySlug = subjects.find((s) => s.slug === urlSubjectParam);
-      if (bySlug) return bySlug;
-      const num = Number(urlSubjectParam);
-      return Number.isNaN(num) ? null : subjects.find((s) => s.id === num) ?? null;
-    }
-    if (ctxSelectedId != null) {
-      return subjects.find((s) => s.id === ctxSelectedId) ?? ctxSelected ?? null;
-    }
-    return null;
-  }, [urlSubjectParam, ctxSelectedId, ctxSelected, subjects]);
+    if (ctxSelectedId == null) return null;
+    return subjects.find((s) => s.id === ctxSelectedId) ?? ctxSelected ?? null;
+  }, [ctxSelectedId, ctxSelected, subjects]);
 
   const targetCapabilities = useMemo(() => {
     if (!targetSubject) return UNASSIGNED_CAPABILITIES;
@@ -151,50 +138,18 @@ export const InterviewHubPage: React.FC = () => {
     return <LoadingState label="Loading Interview Hub…" />;
   }
 
-  // 1. Unassigned Subject Context Guard: Zero silent default to System Design or ADF!
+  // 1. No preparation: PrepGate asks where the learner works before this page mounts, so this
+  // is only a preparation whose record can't be read. Never a default, and no track picker of
+  // its own (navigation design, Phase 1).
   if (!targetSubject) {
-    const interviewCapable = subjects.filter((s) => {
-      const caps = getSubjectCapabilities(s);
-      return caps.interview;
-    });
-
     return (
-      <Box sx={{ maxWidth: 840, mx: 'auto', py: 4 }}>
-        <PageHead
-          eyebrow="Interview Performance"
-          title="Select an Interview Track"
-          sub="No preparation is currently selected. Choose a technical preparation to access interview studio, system design, or verbal practice."
-        />
-        <Panel sx={{ p: 4, textAlign: 'center', mb: 3 }}>
-          <Box sx={{ display: 'inline-flex', p: 2, borderRadius: '50%', bgcolor: 'pb.surface2', mb: 2 }}>
-            <Award size={36} color={theme.palette.primary.main} />
-          </Box>
-          <Typography variant="h5" component="h2" sx={{ fontWeight: 800, mb: 1 }}>
-            Technical Capability Rehearsal
-          </Typography>
-          <Typography variant="body1" sx={{ color: 'text.secondary', maxWidth: 600, mx: 'auto', mb: 3 }}>
-            Interview performance evaluates your ability to communicate architectures, defend tradeoffs, and demonstrate technical capability under professional questioning.
-          </Typography>
-          <Stack direction="row" spacing={2} sx={{ justifyContent: 'center', flexWrap: 'wrap', gap: 1.5 }}>
-            {interviewCapable.map((s) => (
-              <Button
-                key={s.id}
-                variant="contained"
-                component={RouterLink}
-                to={`/interview?subject=${encodeURIComponent(s.slug)}`}
-              >
-                {s.name} (Interview Track)
-              </Button>
-            ))}
-          </Stack>
-          {interviewCapable.length === 0 && (
-            <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-              {subjectsRead
-                ? 'None of your preparations has interview rounds yet.'
-                : 'Your preparations could not be read, so no track can be offered.'}
-            </Typography>
-          )}
-        </Panel>
+      <Box>
+        <PageHead eyebrow="Interview Performance" title="Interview" />
+        <Note>
+          {subjectsRead
+            ? 'No preparation is open. Choose where you work from the header.'
+            : 'Your preparations could not be read, so no preparation can be shown.'}
+        </Note>
       </Box>
     );
   }
@@ -213,16 +168,6 @@ export const InterviewHubPage: React.FC = () => {
   // Whether the System Design Studio and design reviews are this preparation's: a capability
   // read from its record (the `system-design` slug), never its id.
   const isSystemDesignSubject = targetCapabilities.systemDesignStudio;
-
-  // This hub can show a preparation other than the one in the header: its own
-  // track chooser and CapabilityUnavailablePage link here with ?subject=. The
-  // screens it links on to are scoped by the header's preparation, so following
-  // one of those links unchanged opened another preparation's scenarios.
-  // Clicking one makes the shown preparation the one being worked in first:
-  // the learner's own action, on a page titled with it, not a silent switch.
-  const adoptTarget = () => {
-    if (targetSubject.id !== ctxSelectedId) select(targetSubject.id);
-  };
 
   // Recordings are kept across every preparation; the page says so where it
   // counts them rather than presenting them as this preparation's.
@@ -265,7 +210,7 @@ export const InterviewHubPage: React.FC = () => {
                 variant="contained"
                 color="primary"
                 component={RouterLink}
-                to="/system-design"
+                to={prepLink('/system-design')}
               >
                 Open Design Studio
               </Button>
@@ -274,8 +219,7 @@ export const InterviewHubPage: React.FC = () => {
                 variant="contained"
                 color="primary"
                 component={RouterLink}
-                onClick={adoptTarget}
-                to="/interview-practice"
+                to={prepLink('/interview-practice')}
               >
                 Practise {targetSubject.name} questions
               </Button>
@@ -284,8 +228,7 @@ export const InterviewHubPage: React.FC = () => {
                 variant="contained"
                 color="primary"
                 component={RouterLink}
-                onClick={adoptTarget}
-                to="/scenarios"
+                to={prepLink('/scenarios')}
               >
                 Practise from {targetSubject.name} scenarios
               </Button>
@@ -293,7 +236,7 @@ export const InterviewHubPage: React.FC = () => {
             <Button
               variant="outlined"
               component={RouterLink}
-              to="/recordings"
+              to={prepLink('/recordings')}
             >
               Recordings
             </Button>
@@ -431,7 +374,7 @@ export const InterviewHubPage: React.FC = () => {
                     size="small"
                     variant="contained"
                     component={RouterLink}
-                    to="/system-design"
+                    to={prepLink('/system-design')}
                   >
                     Open Studio
                   </Button>
@@ -446,7 +389,7 @@ export const InterviewHubPage: React.FC = () => {
                     size="small"
                     variant="outlined"
                     component={RouterLink}
-                    to="/design-reviews"
+                    to={prepLink('/design-reviews')}
                   >
                     Open Reviews
                   </Button>
@@ -468,7 +411,7 @@ export const InterviewHubPage: React.FC = () => {
                 size="small"
                 variant="outlined"
                 component={RouterLink}
-                to={isSystemDesignSubject ? '/interview-practice?round=system_design' : '/interview-practice'}
+                to={prepLink(isSystemDesignSubject ? '/interview-practice?round=system_design' : '/interview-practice')}
               >
                 Practice Rounds
               </Button>
@@ -484,7 +427,7 @@ export const InterviewHubPage: React.FC = () => {
                 size="small"
                 variant="outlined"
                 component={RouterLink}
-                to="/recordings"
+                to={prepLink('/recordings')}
               >
                 Open Recordings
               </Button>
@@ -518,8 +461,7 @@ export const InterviewHubPage: React.FC = () => {
                   size="small"
                   variant="outlined"
                   component={RouterLink}
-                  onClick={adoptTarget}
-                  to={isLabInterviewPrep ? "/interview-practice" : "/scenarios"}
+                  to={prepLink(isLabInterviewPrep ? '/interview-practice' : '/scenarios')}
                 >
                   {isLabInterviewPrep ? 'Practise Questions' : 'Explore Scenarios'}
                 </Button>
@@ -565,7 +507,7 @@ export const InterviewHubPage: React.FC = () => {
               variant="outlined"
               size="small"
               component={RouterLink}
-              to="/recordings"
+              to={prepLink('/recordings')}
             >
               Inspect Recording Ledger
             </Button>
@@ -592,7 +534,7 @@ export const InterviewHubPage: React.FC = () => {
                   size="small"
                   variant="contained"
                   component={RouterLink}
-                  to={`/system-design/${unattemptedPrompts[0].id}/answer`}
+                  to={prepLink(`/system-design/${unattemptedPrompts[0].id}/answer`)}
                 >
                   Start Architecture Answer
                 </Button>
@@ -609,7 +551,7 @@ export const InterviewHubPage: React.FC = () => {
                   size="small"
                   variant="contained"
                   component={RouterLink}
-                  to="/interview-practice"
+                  to={prepLink('/interview-practice')}
                 >
                   Start Verbal Practice
                 </Button>

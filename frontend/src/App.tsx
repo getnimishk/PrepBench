@@ -10,6 +10,7 @@ import { CustomThemeProvider } from './context/ThemeContext';
 import { PreparationProvider } from './context/PreparationContext';
 import { ImportLauncherProvider } from './context/ImportLauncher';
 import { Navbar } from './components/common/Navbar';
+import { PrepBar } from './components/common/PrepBar';
 import { ConnectionBanner } from './components/common/ConnectionBanner';
 import { Sidebar } from './components/common/Sidebar';
 import { NARROW_QUERY } from './theme/tokens';
@@ -63,6 +64,7 @@ import { LearningLabPage } from './pages/LearningLabPage';
 import { DesignReviewListPage } from './pages/DesignReviewListPage';
 import { DesignReviewPage } from './pages/DesignReviewPage';
 import { HomePage } from './pages/HomePage';
+import { PrepGate } from './components/common/PrepGate';
 import { SubjectPage } from './pages/SubjectPage';
 import { PracticeHubPage } from './pages/HubPages';
 import { StudyLibraryPage } from './pages/StudyLibraryPage';
@@ -137,6 +139,7 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
       <Sidebar />
       <Box sx={{ flexGrow: 1, minWidth: 0, display: 'flex', flexDirection: 'column', overflowX: 'hidden' }}>
         <Navbar />
+        <PrepBar />
         <ConnectionBanner />
         <Box
           component="main"
@@ -154,7 +157,7 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
             bgcolor: 'background.default',
           }}
         >
-          <ContentColumn>{children}</ContentColumn>
+          <ContentColumn><PrepGate>{children}</PrepGate></ContentColumn>
         </Box>
       </Box>
     </Box>
@@ -173,9 +176,10 @@ const FocusLayout: React.FC<{ children: React.ReactNode; bare?: boolean }> = ({ 
         that header, for a screen that draws its own bar, as the interview
         studio does. */}
     {!bare && <Navbar minimal />}
+    {!bare && <PrepBar plain />}
     <ConnectionBanner />
     <Box component="main" id="main-content" tabIndex={-1} sx={{ flexGrow: 1, minWidth: 0, outline: 'none' }}>
-      {bare ? children : <ContentColumn>{children}</ContentColumn>}
+      {bare ? <PrepGate>{children}</PrepGate> : <ContentColumn><PrepGate>{children}</PrepGate></ContentColumn>}
     </Box>
   </Box>
 );

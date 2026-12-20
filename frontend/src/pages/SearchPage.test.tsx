@@ -3,7 +3,7 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import React from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
@@ -15,7 +15,9 @@ vi.mock('../services/api', () => ({
   searchEverything: (...a: unknown[]) => searchEverything(...a),
 }));
 
-const preparation = { selectedId: 7 as number | null, selected: { id: 7, name: 'PSM I' } as { id: number; name: string } | null, loading: false };
+const preparation: Record<string, unknown> & { selectedId: number | null; selected: { id: number; name: string } | null } = {
+  selectedId: 7, selected: { id: 7, name: 'PSM I' }, loading: false,
+};
 vi.mock('../context/PreparationContext', () => ({
   usePreparation: () => preparation,
 }));
@@ -200,5 +202,54 @@ describe('SearchPage', () => {
     preparation.loading = true;
     renderAt('/search?q=sprint');
     expect(searchEverything).not.toHaveBeenCalled();
+  });
+});
+
+// Phase 2, Task 6 (D8): a question result names its own preparation; a click leads to the
+// resolver, which prompts for one elsewhere, so the header never changes silently.
+describe('SearchPage: whose a question result is', () => {
+  const hit = (id: number, owner: number | null) => ({ id, text: `Question ${id}`, domain: 'X', topic: 'Y', difficulty: 'easy', subject_id: owner });
+  const withHits = (...items: ReturnType<typeof hit>[]) => searchEverything.mockResolvedValue(response({
+    query: 'sprint', questions: { total: items.length, items },
+  }));
+  const href = async (id: number) => (await screen.findByRole('link', { name: `Open question ${id}` })).getAttribute('href');
+  const set = (patch: Record<string, unknown>) => Object.assign(preparation, { prepState: 'ok', provided: true, ...patch });
+  afterEach(() => set({ selectedId: 7, selected: { id: 7, name: 'PSM I' }, context: undefined, prepState: undefined, provided: undefined }));
+
+  it("in a Domain with none open, each result names its own preparation, in that Domain or another", async () => {
+    set({ selectedId: null, selected: null, context: { kind: 'domain', id: 2 }, prepState: 'none' });
+    withHits(hit(11, 7), hit(12, 8), hit(13, 4));
+    renderAt('/search?q=sprint');
+    expect(await href(11)).toBe('/question-bank?question=11&prep=7');
+    expect(await href(12)).toBe('/question-bank?question=12&prep=8');
+    expect(await href(13)).toBe('/question-bank?question=13&prep=4');
+  });
+
+  it('in a Domain with A open, its results name A', async () => {
+    set({ selectedId: 7, selected: { id: 7, name: 'Associate' }, context: { kind: 'domain', id: 2 } });
+    withHits(hit(11, 7));
+    renderAt('/search?q=sprint&prep=7');
+    expect(await href(11)).toBe('/question-bank?question=11&prep=7');
+  });
+
+  it("standalone, its own results keep plain addresses", async () => {
+    set({ selectedId: 5, selected: { id: 5, name: 'Agentic AI' }, context: { kind: 'track', id: 5 } });
+    withHits(hit(11, 5));
+    renderAt('/search?q=sprint');
+    expect(await href(11)).toBe('/question-bank?question=11');
+  });
+
+  it('with nothing chosen, a result names its preparation, which the resolver adopts', async () => {
+    set({ selectedId: null, selected: null, context: null, prepState: 'none' });
+    withHits(hit(11, 8));
+    renderAt('/search?q=sprint');
+    expect(await href(11)).toBe('/question-bank?question=11&prep=8');
+  });
+
+  it('a result of no preparation links without one', async () => {
+    set({ selectedId: null, selected: null, context: { kind: 'domain', id: 2 }, prepState: 'none' });
+    withHits(hit(11, null));
+    renderAt('/search?q=sprint');
+    expect(await href(11)).toBe('/question-bank?question=11');
   });
 });

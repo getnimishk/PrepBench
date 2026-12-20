@@ -90,8 +90,21 @@ def _raise_if_migrations_failed() -> None:
     detail = "; ".join(f"{step}: {exc}" for step, exc in steps)
     raise MigrationFailedError(
         f"{len(steps)} database migration step(s) failed, so the schema is only "
-        f"partially upgraded and PrepBench will not start on it. "
-        f"Restore your last backup of exam_simulator.db and try again. Details -- {detail}"
+        f"partially upgraded and PrepBench will not start on it. To go back, follow the "
+        f"Recovery steps in docs/wiki/Domains.md: stop PrepBench, move exam_simulator.db, "
+        f"-wal and -shm aside, and copy to exam_simulator.db, from backups/ (the folder next "
+        f"to it), the backup this upgrade took before its first start tried the migration. "
+        f"Select the earliest backup from the current upgrade attempt whose name matches this "
+        f"upgrade's first data step. The prefix depends on the upgrade: for example, "
+        f"pre-domains-pins-v1-<UTC timestamp>.db for the Domains pins upgrade, or "
+        f"pre-domains-order-v1-<UTC timestamp>.db for this Domain Home release. Do not select "
+        f"a later backup with the same prefix merely because it is newer; a backup made by a "
+        f"retry may contain partial changes from the failed start. Never use a backup named "
+        f"after another step. If you can't identify that backup, stop and do not guess. Once "
+        f"it is restored, start the release you had before this upgrade. If this upgrade took "
+        f"no backup at all "
+        f"(PrepBench takes one only when a Domains data step is still to run), there is "
+        f"nothing of it to restore: restore nothing and read the Details. Details -- {detail}"
     )
 
 
@@ -1205,6 +1218,23 @@ def apply_lightweight_migrations():
             _log_migration_failure(DOMAINS_PLANS_STEP, exc)
 
         try:
+            # Domain navigation Phase 3 (plan §5.1): the learner's order of a Domain's
+            # members. Additive and idempotent; the data step below fills it.
+            subject_columns = {row[1] for row in conn.execute(text("PRAGMA table_info(subjects)")).fetchall()}
+            if subject_columns and "learning_domain_position" not in subject_columns:
+                conn.execute(text("ALTER TABLE subjects ADD COLUMN learning_domain_position INTEGER"))
+                conn.commit()
+        except Exception as exc:
+            _log_migration_failure("domains: the order of a Domain's preparations (column)", exc)
+
+        try:
+            # Each Domain's members numbered 1..n. Once, under its marker, after the
+            # plan-sheet step.
+            _domains_order_v1(engine)
+        except Exception as exc:
+            _log_migration_failure(DOMAINS_ORDER_STEP, exc)
+
+        try:
             # Domains, phase D (spec §4.2): a live Domain and a Track never share a
             # name, held by triggers when two writes race. Idempotent.
             from app.core.context_triggers import domain_name_triggers, subject_name_triggers
@@ -1218,6 +1248,22 @@ def apply_lightweight_migrations():
                 conn.commit()
         except Exception as exc:
             _log_migration_failure("domains: one name across Domains and preparations", exc)
+
+        try:
+            # Domain navigation Phase 3 (plan §5.2): exam sittings are append-only,
+            # held by triggers. `create_all` makes the table with them; this re-runs
+            # them on a table that exists. Idempotent.
+            from app.core.context_triggers import exam_sitting_triggers
+
+            tables_now = {row[0] for row in conn.execute(
+                text("SELECT name FROM sqlite_master WHERE type = 'table'")
+            ).fetchall()}
+            if "exam_sittings" in tables_now:
+                for statement in exam_sitting_triggers():
+                    conn.execute(text(statement))
+                conn.commit()
+        except Exception as exc:
+            _log_migration_failure("exam sittings: append-only triggers", exc)
 
         try:
             # Every index the models declare, on a database that was upgraded into
@@ -1272,7 +1318,8 @@ def apply_lightweight_migrations():
 DOMAINS_PINS_STEP = "domains_pins_v1"
 DOMAINS_M3_STEP = "domains_m3_v1"
 DOMAINS_PLANS_STEP = "domains_plans_v1"
-DOMAINS_DATA_STEPS = (DOMAINS_PINS_STEP, DOMAINS_M3_STEP, DOMAINS_PLANS_STEP)
+DOMAINS_ORDER_STEP = "domains_order_v1"
+DOMAINS_DATA_STEPS = (DOMAINS_PINS_STEP, DOMAINS_M3_STEP, DOMAINS_PLANS_STEP, DOMAINS_ORDER_STEP)
 
 
 class _StepPreconditionFailed(RuntimeError):
@@ -1436,8 +1483,18 @@ def _domains_m3_v1(target_engine) -> None:
                 raise _StepPreconditionFailed(
                     f"{DOMAINS_M3_STEP} stopped before changing anything: {names} has progress, "
                     "demonstrations, reads or sections you wrote, but belongs to no preparation, so "
-                    "there is no context to move them to. Link it to its preparation in the previous "
-                    "release (restore the backup in backups/), then upgrade again."
+                    "there is no context to move them to. To link it, go back to the previous release "
+                    "as the Recovery steps in docs/wiki/Domains.md say: restore to exam_simulator.db "
+                    "this upgrade's first backup, the earliest in backups/ from the current upgrade "
+                    "attempt whose name matches the first data step of the entire upgrade, not this "
+                    "step itself. For this stop that is pre-domains-pins-v1-<UTC timestamp>.db, or "
+                    "pre-domains-m3-v1-<UTC timestamp>.db only if the release you upgraded from had "
+                    "already run the pins step; never pre-domains-order-v1, since that step runs "
+                    "after this one. Do not select a later backup with the same prefix merely "
+                    "because it is newer; a backup made by a retry may contain partial changes from "
+                    "the failed start. If you can't identify the first backup, stop and do not "
+                    "guess. Start the release you had before this upgrade, link the roadmap to its "
+                    "preparation there, then upgrade again."
                 )
 
             from datetime import datetime, UTC
@@ -1720,6 +1777,102 @@ def _domains_plans_v1(target_engine) -> None:
         raw.close()
 
 
+def _verify_domain_order(cursor) -> list:
+    """What is wrong with the positions, if anything: every member numbered, each
+    Domain exactly 1..n, and no position without a Domain."""
+    problems = []
+    unnumbered = cursor.execute(
+        "SELECT COUNT(*) FROM subjects WHERE learning_domain_id IS NOT NULL AND learning_domain_position IS NULL"
+    ).fetchone()[0]
+    if unnumbered:
+        problems.append(f"{unnumbered} member(s) without a position")
+    stray = cursor.execute(
+        "SELECT COUNT(*) FROM subjects WHERE learning_domain_id IS NULL AND learning_domain_position IS NOT NULL"
+    ).fetchone()[0]
+    if stray:
+        problems.append(f"{stray} preparation(s) with a position and no Domain")
+    for domain_id, count, low, high, distinct in cursor.execute(
+        "SELECT learning_domain_id, COUNT(*), MIN(learning_domain_position), MAX(learning_domain_position), "
+        "COUNT(DISTINCT learning_domain_position) FROM subjects WHERE learning_domain_id IS NOT NULL "
+        "GROUP BY learning_domain_id"
+    ).fetchall():
+        if (low, high, distinct) != (1, count, count):
+            problems.append(f"Domain {domain_id}'s positions are not 1..{count}")
+    return problems
+
+
+def _domains_order_v1(target_engine) -> None:
+    """Number each Domain's members 1..n (Domain navigation Phase 3, plan §5.1).
+
+    Before this release a Domain listed its members by display order and name. Now
+    the learner's order is stored. In one BEGIN IMMEDIATE transaction, verified before
+    commit, recorded by its marker: within each Domain, positions 1..n by `created_at`
+    (NULLs first, SQLite's ascending order), then `id`; no position for a preparation
+    with no Domain. Nothing else changes. Waits for the plan-sheet step, so the data
+    steps run in order.
+    """
+    raw = target_engine.raw_connection()
+    dbapi = getattr(raw, "driver_connection", None) or raw.connection
+    previous_isolation = dbapi.isolation_level
+    dbapi.isolation_level = None  # explicit BEGIN / COMMIT below
+    try:
+        cursor = dbapi.cursor()
+        cursor.execute("BEGIN IMMEDIATE")
+        try:
+            tables = {row[0] for row in cursor.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+            if not {"subjects", "schema_migrations"} <= tables:
+                cursor.execute("ROLLBACK")
+                return
+            columns = {row[1] for row in cursor.execute("PRAGMA table_info(subjects)")}
+            done = cursor.execute(
+                "SELECT 1 FROM schema_migrations WHERE name = ?", (DOMAINS_ORDER_STEP,)
+            ).fetchone()
+            plans_done = cursor.execute(
+                "SELECT 1 FROM schema_migrations WHERE name = ?", (DOMAINS_PLANS_STEP,)
+            ).fetchone()
+            if done or not plans_done or "learning_domain_position" not in columns:
+                cursor.execute("ROLLBACK")
+                return
+
+            from datetime import datetime, UTC
+            import json
+
+            cursor.execute("UPDATE subjects SET learning_domain_position = NULL WHERE learning_domain_id IS NULL")
+            members = cursor.execute(
+                "SELECT id, learning_domain_id FROM subjects WHERE learning_domain_id IS NOT NULL "
+                "ORDER BY learning_domain_id, created_at, id"
+            ).fetchall()
+            next_position: dict = {}
+            for subject_id, domain_id in members:
+                next_position[domain_id] = next_position.get(domain_id, 0) + 1
+                cursor.execute(
+                    "UPDATE subjects SET learning_domain_position = ? WHERE id = ?",
+                    (next_position[domain_id], subject_id),
+                )
+
+            problems = _verify_domain_order(cursor)
+            if problems:
+                raise _StepPreconditionFailed(
+                    f"{DOMAINS_ORDER_STEP} did not verify, so nothing was changed: " + "; ".join(problems)
+                )
+
+            cursor.execute(
+                "INSERT INTO schema_migrations (name, applied_at, detail) VALUES (?, ?, ?)",
+                (
+                    DOMAINS_ORDER_STEP,
+                    datetime.now(UTC).replace(tzinfo=None).isoformat(sep=" "),
+                    json.dumps({"domains": len(next_position), "positioned": len(members)}),
+                ),
+            )
+            cursor.execute("COMMIT")
+        except BaseException:
+            cursor.execute("ROLLBACK")
+            raise
+    finally:
+        dbapi.isolation_level = previous_isolation
+        raw.close()
+
+
 def pending_data_steps(target_engine) -> list:
     """The Domains data steps an existing install has still to run, in order.
 
@@ -1749,8 +1902,11 @@ def backup_before_data_steps(target_engine=None):
 
     Written to `backups/` next to the database file in use, never a hard-coded
     path, so tests and the upgrade rehearsal write into their own temporary
-    folders (CLAUDE.md rule 1). Named after the first pending step: recovery from
-    a step restores the oldest backup taken before it (§9.6). If the backup can't
+    folders (CLAUDE.md rule 1). Named after the first pending step: recovery from an
+    upgrade restores the first backup named after that upgrade's first data step in
+    the current attempt, taken before anything changed; never a later retry's (a
+    failed start's changes stay, since a failed step is logged and the start goes
+    on) nor another step's (§9.6, docs/wiki/Domains.md). If the backup can't
     be written, startup stops here, before any table, column, trigger or row has
     changed, and no partial file is left.
     """

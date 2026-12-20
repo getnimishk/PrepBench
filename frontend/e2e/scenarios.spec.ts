@@ -5,7 +5,7 @@
 import { type APIRequestContext, type Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import AxeBuilder from '@axe-core/playwright';
-import { createSkillWithPack, pickPreparation, trackApi, waitForApiIdle } from './helpers';
+import { createSkillWithPack, pickContext, openIn, trackApi, waitForApiIdle } from './helpers';
 
 /**
  * The Learning Lab's scenario sandbox (skills-and-content-packs-plan.md Phase 3),
@@ -63,7 +63,7 @@ test('a scenario is worked end to end as a Product Owner and its Say-it question
     .find((p: { pack_id: string }) => p.pack_id === 'adf').pack_version as number;
 
   await page.goto('/');
-  await pickPreparation(page, prep.name);
+  await pickContext(page, prep.name);
   await workThroughScenarioOne(page);
 
   // The notes are committed with the debrief and don't change after it.
@@ -121,8 +121,7 @@ test('a scenario is worked end to end as a Product Owner and its Say-it question
 test('the guide chapter a scenario practises links to it', async ({ page, request }) => {
   const prep = await createSkillWithPack(request, 'Scenarios Guide Link', 'adf');
   await page.goto('/');
-  await pickPreparation(page, prep.name);
-  await page.goto('/learn/guides/adf/incremental');
+  await openIn(page, prep.name, '/learn/guides/adf/incremental');
   await page.getByRole('link', { name: 'Practise this' }).click();
   await expect(page).toHaveURL('/scenarios/adf/1');
 });
@@ -135,7 +134,7 @@ for (const theme of ['light', 'dark'] as const) {
     await request.put('/api/v1/settings', { data: { theme } });
     try {
       await page.goto('/');
-      await pickPreparation(page, prep.name);
+      await pickContext(page, prep.name);
       await workThroughScenarioOne(page);
 
       const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];

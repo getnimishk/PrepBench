@@ -27,6 +27,10 @@ vi.mock('../services/api', () => ({
   getRecordings: (...args: any[]) => mockGetRecordings(...args),
 }));
 
+// The preparation context: none by default; a test can open one inside a Domain.
+let mockPrep: { selectedId: number | null; context: { kind: 'track' | 'domain'; id: number } | null } = { selectedId: null, context: null };
+vi.mock('../context/PreparationContext', () => ({ usePreparation: () => mockPrep }));
+
 function renderPage() {
   return render(
     <MemoryRouter initialEntries={['/interview-practice/recordings/5/results']}>
@@ -39,6 +43,7 @@ function renderPage() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockPrep = { selectedId: null, context: null };
   mockGetRecording.mockResolvedValue({
     id: 5, title: 'Behavioral: Tell me about a mistake', mime_type: 'audio/webm',
     duration_seconds: 60, file_size_bytes: 1000, interview_question_id: 3, created_at: '',
@@ -160,6 +165,24 @@ describe('InterviewPracticeResultsPage', () => {
     expect(await screen.findByText('Outcome/Impact · 30%')).toBeInTheDocument();
     expect(screen.getByText(/Say what changed, with a number\./, { selector: 'p' })).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: 'Retake this question' })[0]).toHaveAttribute('href', '/interview-practice/3/record');
+  });
+
+  // Navigation design, Phase 1: inside a Domain the retake and the session report keep the
+  // preparation, so the round and the report resolve the one these results belong to.
+  it('inside a Domain, the retake and report links keep the preparation', async () => {
+    mockPrep = { selectedId: 7, context: { kind: 'domain', id: 2 } };
+    mockGetRecording.mockResolvedValue({
+      id: 5, title: 'Behavioral: Tell me about a mistake', mime_type: 'audio/webm',
+      duration_seconds: 60, file_size_bytes: 1000, interview_question_id: 3, created_at: '', session_id: 9,
+    });
+    mockGetAnalysis.mockResolvedValue(analysed());
+    renderPage();
+
+    expect(await screen.findByText('Outcome/Impact · 30%')).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: 'Retake this question' })[0])
+      .toHaveAttribute('href', '/interview-practice/3/record?prep=7');
+    expect(screen.getByRole('link', { name: '← Session report' }))
+      .toHaveAttribute('href', '/interview-practice/sessions/9/report?prep=7');
   });
 
   it("measures the take against the round's target length without any AI", async () => {

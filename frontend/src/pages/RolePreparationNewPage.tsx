@@ -14,6 +14,7 @@ import { parseJobDescription, suggestLink, type ParsedRequirement } from '../ser
 import { guessLens } from '../services/roles/diagnostic';
 import { Actions, Detail, Eyebrow, Grid, Note, PageHead, Panel, Pill, Sub } from '../components/ui/primitives';
 import { VISUALLY_HIDDEN } from '../components/ui/visuallyHidden';
+import { usePrepLink } from '../context/usePrepLink';
 
 /** Fictional, and labelled so wherever it appears (hard rule 2). */
 export const SAMPLE_JD = `SAMPLE JOB DESCRIPTION (fictional)
@@ -47,6 +48,7 @@ Preferred
  * here is scored: a requirement with no Skill is a gap, and says so.
  */
 export const RolePreparationNewPage: React.FC = () => {
+  const prepLink = usePrepLink();
   const navigate = useNavigate();
   const { preparations } = usePreparation();
   const skills = useMemo(() => preparations.filter((p) => p.kind === 'skill'), [preparations]);
@@ -85,7 +87,7 @@ export const RolePreparationNewPage: React.FC = () => {
         lens: guessLens(name, jd),
         requirements: kept.map((r) => ({ text: r.text, kind: r.kind, subject_id: links[r.i] ?? null })),
       });
-      navigate(`/preparations/roles/${role.id}`);
+      navigate(prepLink(`/preparations/roles/${role.id}`));
     } catch (err) {
       setError(`The role wasn't saved. ${apiErrorMessage(err, '')}`.trim());
       setSaving(false);
@@ -233,7 +235,7 @@ export const RolePreparationNewPage: React.FC = () => {
         {error && <Alert severity="error" sx={{ mt: '14px' }}>{error}</Alert>}
 
         <Actions sx={{ mt: '20px' }}>
-          <Button variant="outlined" onClick={() => (step === 1 ? navigate('/preparations/new') : setStep(step - 1))}>Back</Button>
+          <Button variant="outlined" onClick={() => (step === 1 ? navigate(prepLink('/preparations/new')) : setStep(step - 1))}>Back</Button>
           {step === 1 && <Button variant="contained" color="ink" disabled={!name.trim() || !jd.trim()} onClick={readRequirements}>Read requirements</Button>}
           {step === 2 && <Button variant="contained" color="ink" disabled={kept.length === 0} onClick={() => setStep(3)}>Continue</Button>}
           {step === 3 && <Button variant="contained" color="ink" disabled={saving} onClick={() => { void create(); }}>Create role preparation</Button>}

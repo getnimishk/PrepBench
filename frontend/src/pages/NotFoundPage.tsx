@@ -5,6 +5,7 @@
 import React from 'react';
 import { Link as RouterLink, useLocation } from 'react-router-dom';
 import { Box, Button, Stack, Typography } from '@mui/material';
+import { usePrepLink } from '../context/usePrepLink';
 
 /**
  * An address no screen answers to.
@@ -13,6 +14,7 @@ import { Box, Button, Stack, Typography } from '@mui/material';
  * heading and no way on -- indistinguishable from the app having broken.
  */
 export const NotFoundPage: React.FC = () => {
+  const prepLink = usePrepLink();
   const { pathname } = useLocation();
   return (
     <Box sx={{ maxWidth: 560, py: 6 }}>
@@ -24,7 +26,7 @@ export const NotFoundPage: React.FC = () => {
         <Button component={RouterLink} to="/" variant="contained">
           Go to Home
         </Button>
-        <Button component={RouterLink} to="/preparations">
+        <Button component={RouterLink} to={prepLink('/preparations')}>
           My preparations
         </Button>
       </Stack>

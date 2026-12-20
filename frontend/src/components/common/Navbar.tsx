@@ -8,6 +8,7 @@ import { AppBar, Toolbar, Typography, IconButton, Box, Tooltip, alpha } from '@m
 import { Moon, Search, Settings, Sun, Upload, User } from 'lucide-react';
 import { useThemeMode } from '../../context/ThemeContext';
 import { usePreparation } from '../../context/PreparationContext';
+import { usePrepLink } from '../../context/usePrepLink';
 import { useImportLauncher } from '../../context/importLauncherContext';
 import { useShortcuts } from '../../hooks/useShortcuts';
 import { usePreferences } from '../../hooks/usePreferences';
@@ -48,6 +49,8 @@ export const Navbar: React.FC<NavbarProps> = ({ minimal = false }) => {
   const location = useLocation();
   const navigate = useNavigate();
   const { selected } = usePreparation();
+  // These open without asking and show the sidebar, so they keep the open preparation.
+  const prepLink = usePrepLink();
   const { openImport } = useImportLauncher();
   // Not read on the focus screens, which draw no avatar.
   const profileName = useProfileName(!minimal);
@@ -61,7 +64,7 @@ export const Navbar: React.FC<NavbarProps> = ({ minimal = false }) => {
   // "/" opens search from anywhere outside the focus screens, which draw the
   // minimal header and so never bind it.
   useShortcuts(
-    [{ shortcut: GLOBAL_SHORTCUTS.search, run: () => navigate('/search') }],
+    [{ shortcut: GLOBAL_SHORTCUTS.search, run: () => navigate(prepLink('/search')) }],
     !minimal && location.pathname !== '/search',
   );
 
@@ -128,7 +131,7 @@ export const Navbar: React.FC<NavbarProps> = ({ minimal = false }) => {
               label="Search"
               icon={<Search size={16} />}
               tooltip={shortcutsEnabled ? 'Search everything (/)' : 'Search everything'}
-              to="/search"
+              to={prepLink('/search')}
             />
           )}
           {!minimal && <NotificationBell />}
@@ -156,7 +159,7 @@ export const Navbar: React.FC<NavbarProps> = ({ minimal = false }) => {
               label="Settings"
               icon={<Settings size={16} />}
               tooltip="Settings"
-              to="/settings"
+              to={prepLink('/settings')}
               sx={{ [NARROW_QUERY]: { display: 'none' } }}
             />
           )}
@@ -165,7 +168,7 @@ export const Navbar: React.FC<NavbarProps> = ({ minimal = false }) => {
             <Tooltip title={profileName ? `Profile: ${profileName}` : 'Profile'}>
               <IconButton
                 component={RouterLink}
-                to="/profile"
+                to={prepLink('/profile')}
                 aria-label={profileName ? `Profile: ${profileName}` : 'Profile'}
                 sx={{
                   width: 33, height: 33, p: 0, borderRadius: '50%', flexShrink: 0,
