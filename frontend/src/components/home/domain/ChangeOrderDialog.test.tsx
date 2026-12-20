@@ -35,6 +35,13 @@ describe('ChangeOrderDialog', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
+  it('says only what follows the order: Your path and the switcher (the sidebar lists no preparations)', () => {
+    setup([track(1, 'Associate'), track(2, 'Professional')]);
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('Your path and the switcher follow this order.')).toBeInTheDocument();
+    expect(within(dialog).queryByText(/sidebar/)).toBeNull();
+  });
+
   it('a 422 keeps the dialog open with the message', async () => {
     setLearningDomainOrder.mockRejectedValueOnce({ response: { status: 422, data: { detail: 'The order must list every preparation in the Domain once.' } } });
     setup([track(1, 'Associate'), track(2, 'Professional')]);

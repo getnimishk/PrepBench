@@ -75,7 +75,7 @@ export const ChangeOrderButton: React.FC<{
       >
         <DialogTitle id={`order-${domainId}-title`}>Change order</DialogTitle>
         <DialogContent>
-          <Detail sx={{ mb: '10px' }}>Your path, the switcher and the sidebar follow this order.</Detail>
+          <Detail sx={{ mb: '10px' }}>Your path and the switcher follow this order.</Detail>
           <Box component="ol" aria-label="Order of preparations" sx={{ m: 0, pl: '20px', display: 'grid', gap: '8px' }}>
             {order.map((t, i) => (
               <li key={t.id}>
