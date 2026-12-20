@@ -75,6 +75,127 @@ def schema(path: Path) -> dict:
         db.close()
 
 
+OWNER_COLUMNS = ("subject_id", "learning_domain_id", "enrolment_id")
+
+
+def owner_rows(path: Path) -> dict:
+    """Every row's owner columns, by table and rowid: whose record each row is.
+
+    Domain navigation Phase 4 (spec §5.9, step 4): an upgrade, a move and a deletion must
+    leave every record's owner as it was. Only ids are read; nothing is printed from it.
+    """
+    db = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)
+    try:
+        out = {}
+        for (table,) in db.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"):
+            present = [c for c in (row[1] for row in db.execute(f"PRAGMA table_info('{table}')")) if c in OWNER_COLUMNS]
+            if present:
+                cols = ", ".join(present)
+                out[table] = {row[0]: dict(zip(present, row[1:]))
+                              for row in db.execute(f"SELECT rowid, {cols} FROM '{table}'")}
+        return out
+    finally:
+        db.close()
+
+
+def owners_changed(before: dict, after: dict, skip: tuple = ()) -> dict:
+    """Rows present before whose owner columns differ after (or that are gone), per table.
+
+    Only the owner columns a row had before are compared, so a release that adds an owner
+    column to an existing table is not reported as changing every row of it."""
+    changed = {}
+    for table, rows in before.items():
+        if table in skip:
+            continue
+        now = after.get(table, {})
+        bad = sum(1 for rowid, owner in rows.items()
+                  if rowid not in now or any(now[rowid].get(col) != value for col, value in owner.items()))
+        if bad:
+            changed[table] = bad
+    return changed
+
+
+def domain_members(path: Path) -> dict:
+    """Each Domain's members, in the order the previous release showed them (display order,
+    then name) and in the order the upgrade's backfill gives (created_at, then id). Ids only."""
+    db = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)
+    try:
+        out = {}
+        domains = db.execute(
+            "SELECT id, deleted_at IS NOT NULL FROM learning_domains ORDER BY deleted_at IS NOT NULL, display_order, name"
+        ).fetchall()
+        for domain_id, deleted in domains:
+            shown = [r[0] for r in db.execute(
+                "SELECT id FROM subjects WHERE learning_domain_id = ? ORDER BY display_order, name", (domain_id,))]
+            created = [r[0] for r in db.execute(
+                "SELECT id FROM subjects WHERE learning_domain_id = ? ORDER BY created_at, id", (domain_id,))]
+            out[domain_id] = {"deleted": bool(deleted), "shown": shown, "created": created}
+        return out
+    finally:
+        db.close()
+
+
+def positions(path: Path) -> dict:
+    """subject id -> (Domain id, position)."""
+    db = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)
+    try:
+        return {r[0]: (r[1], r[2]) for r in db.execute(
+            "SELECT id, learning_domain_id, learning_domain_position FROM subjects")}
+    finally:
+        db.close()
+
+
+def domain_problems(place: dict) -> list:
+    """Each Domain's positions are exactly 1..n, and a preparation with no Domain has none."""
+    problems, by_domain = [], {}
+    for subject_id, (domain_id, position) in place.items():
+        if domain_id is None:
+            if position is not None:
+                problems.append(f"a preparation with no Domain has position {position}")
+        else:
+            by_domain.setdefault(domain_id, []).append(position)
+    for domain_id, got in by_domain.items():
+        if sorted(p for p in got if p is not None) != list(range(1, len(got) + 1)) or None in got:
+            problems.append(f"a Domain's positions are not 1..{len(got)}")
+    return problems
+
+
+def moved_problems(place: dict) -> list:
+    """After a move: members hold distinct positions, and no preparation without a Domain has one.
+    A Domain someone left keeps a gap (by design, plan §6); only the backfill promises 1..n."""
+    problems, by_domain = [], {}
+    for subject_id, (domain_id, position) in place.items():
+        if domain_id is None and position is not None:
+            problems.append(f"a preparation with no Domain has position {position}")
+        elif domain_id is not None:
+            by_domain.setdefault(domain_id, []).append(position)
+    for got in by_domain.values():
+        if None in got or len(set(got)) != len(got):
+            problems.append("a Domain's members do not hold distinct positions")
+    return problems
+
+
+def check_order_after_upgrade(members: dict, place: dict) -> list:
+    """The backfill numbered each Domain by created_at, then id; membership is unchanged.
+    Prints each Domain's order change anonymously: members are labelled by their place in
+    the order the previous release showed, so "2, 1, 3" means the first two swapped."""
+    problems = domain_problems(place)
+    for n, (domain_id, m) in enumerate(members.items(), 1):
+        now = sorted((s for s, (d, _) in place.items() if d == domain_id), key=lambda s: place[s][1] or 0)
+        if set(now) != set(m["shown"]):
+            problems.append(f"Domain D{n}'s membership changed in the upgrade")
+            continue
+        if now != m["created"]:
+            problems.append(f"Domain D{n} is not numbered by created_at, then id")
+        label = {s: i for i, s in enumerate(m["shown"], 1)}
+        shown = ", ".join(str(label[s]) for s in m["shown"])
+        new = ", ".join(str(label[s]) for s in now)
+        state = "deleted" if m["deleted"] else "live"
+        print(f"  D{n} ({state}, {len(now)} members): shown before {shown} -> stored order {new}"
+              f"{'  (CHANGED)' if shown != new else '  (unchanged)'}")
+    return problems
+
+
 def main() -> int:
     if not SOURCE.exists():
         print(f"No database at {SOURCE}; nothing to upgrade.")
@@ -84,6 +205,8 @@ def main() -> int:
     before_bytes = SOURCE.read_bytes()
     copy_read_only(SOURCE, COPY)
     before = counts(COPY)
+    owners_before = owner_rows(COPY)
+    members_before = domain_members(COPY)
 
     # The lifespan runs prepare_database (the backup, create_all, the migrations), the
     # seeders and the evidence reconciliation -- the whole of what a real start does.
@@ -157,6 +280,15 @@ def main() -> int:
         backups = sorted(p.name for p in (TMP / "backups").glob("*.db"))
         print(f"Backups taken before the data steps: {backups or 'none'}")
 
+        # Domain navigation Phase 4 (spec §5.9, step 4): the order backfill and ownership.
+        print(f"Domain order ({len(members_before)} Domains; members labelled by the previous display order):")
+        order_problems = check_order_after_upgrade(members_before, positions(COPY))
+        for line in order_problems:
+            print(f"  ORDER PROBLEM: {line}")
+        upgrade_owner_changes = owners_changed(owners_before, owner_rows(COPY))
+        print(f"Owners after upgrade: {sum(len(r) for r in owners_before.values())} rows in "
+              f"{len(owners_before)} tables, {upgrade_owner_changes or 'none'} changed")
+
         # And it serves: the screens a start lands on, against the upgraded copy.
         served = {}
         for name, url in (
@@ -192,8 +324,77 @@ def main() -> int:
                 else:
                     per_preparation["failed"].append(f"{surface} for preparation {subject['id']}: {code}")
         served["per preparation"] = 200 if not per_preparation["failed"] else 500
+        domains = [d for d in client.get("/api/v1/learning-domains").json() if not d.get("deleted_at")]
+        for n, domain in enumerate(domains, 1):
+            served[f"delete-preview, Domain {n} of {len(domains)}"] = client.get(
+                f"/api/v1/learning-domains/{domain['id']}/delete-preview").status_code
+            served_order = [t["id"] for t in domain["tracks"]]
+            stored = sorted(served_order, key=lambda s: positions(COPY)[s][1] or 0)
+            if served_order != stored:
+                order_problems.append("a Domain's preparations are not served in their stored order")
         print(f"Endpoints: {served}")
         print(f"Per preparation ({len(subjects)}): {per_preparation}")
+
+        # Moves and deletion on the copy, last (spec §5.9 step 4): they change the copy only.
+        move_problems = []
+        owners_before_moves = owner_rows(COPY)
+        for domain in domains:
+            ids = [t["id"] for t in domain["tracks"]]
+            if len(ids) < 2:
+                continue
+            res = client.put(f"/api/v1/learning-domains/{domain['id']}/order", json={"subject_ids": ids[::-1]})
+            if res.status_code != 200 or [t["id"] for t in res.json()["tracks"]] != ids[::-1]:
+                move_problems.append(f"reordering a Domain: {res.status_code}")
+            place = positions(COPY)
+            if domain_problems(place) or sorted(ids, key=lambda s: place[s][1]) != ids[::-1]:
+                move_problems.append("a reordered Domain's stored positions are not 1..n in the new order")
+            leaving, staying = ids[-1], ids[-2::-1]  # the first in the reversed order, then the rest in it
+            res = client.put(f"/api/v1/subjects/{leaving}/learning-domain", json={"learning_domain_id": None})
+            place = positions(COPY)
+            kept = [place[s][1] for s in staying]
+            if (res.status_code != 200 or place[leaving] != (None, None) or moved_problems(place)
+                    or kept != sorted(kept)):
+                move_problems.append(f"leaving a Domain: {res.status_code}")
+            res = client.put(f"/api/v1/subjects/{leaving}/learning-domain", json={"learning_domain_id": domain["id"]})
+            place = positions(COPY)
+            if (res.status_code != 200 or place[leaving] != (domain["id"], max(kept) + 1)
+                    or moved_problems(place)):
+                move_problems.append(f"joining a Domain goes last: {res.status_code}")
+        # A move between Domains (one request: leave one, join the other last), when there are two.
+        if len(domains) >= 2:
+            target = max(domains, key=lambda d: len(d["tracks"]))
+            source = next((d for d in domains if d is not target and d["tracks"]), None)
+            if source is not None:
+                mover = source["tracks"][0]["id"]
+                before_target = [place_[1] for s, place_ in positions(COPY).items() if place_[0] == target["id"]]
+                res = client.put(f"/api/v1/subjects/{mover}/learning-domain", json={"learning_domain_id": target["id"]})
+                place = positions(COPY)
+                if (res.status_code != 200 or place[mover] != (target["id"], max(before_target) + 1)
+                        or moved_problems(place)):
+                    move_problems.append(f"moving between Domains: {res.status_code}")
+        # A move changes only the moved preparation's Domain and position; every other record
+        # (attempts, enrolments, questions, sessions) keeps its owner.
+        move_owner_changes = owners_changed(owners_before_moves, owner_rows(COPY), skip=("subjects",))
+        owners_before_delete = owner_rows(COPY)
+        deletions = {"tombstoned": 0, "deleted": 0}
+        domains = [d for d in client.get("/api/v1/learning-domains").json() if not d.get("deleted_at")]
+        for domain in domains:
+            members = [t["id"] for t in domain["tracks"]]
+            res = client.delete(f"/api/v1/learning-domains/{domain['id']}")
+            if res.status_code != 200:
+                move_problems.append(f"deleting a Domain: {res.status_code}")
+                continue
+            deletions[res.json()["outcome"]] += 1
+            place = positions(COPY)
+            if any(place[s] != (None, None) for s in members):
+                move_problems.append("a deleted Domain's preparations did not become standalone")
+        # A deletion removes the Domain's pins and roadmap associations and clears its
+        # members' Domain (by design); every other record keeps its owner.
+        delete_owner_changes = owners_changed(
+            owners_before_delete, owner_rows(COPY), skip=("subjects", "context_pack_pins", "roadmap_associations"))
+        print(f"Moves and deletion on the copy: {len(domains)} Domains, {deletions}; "
+              f"problems: {move_problems or 'none'}; owners changed by moves: {move_owner_changes or 'none'}; "
+              f"owners changed by deletion: {delete_owner_changes or 'none'}")
 
     unchanged = SOURCE.read_bytes() == before_bytes
     print(f"Original database unchanged: {unchanged}")
@@ -202,6 +403,7 @@ def main() -> int:
         bool(lost) or bool(differences) or ok != "ok" or bool(broken_keys)
         or any(v for v in found.values()) or any(code != 200 for code in served.values())
         or not unchanged or bool(missing_steps)
+        or bool(order_problems) or bool(upgrade_owner_changes) or bool(move_problems) or bool(move_owner_changes) or bool(delete_owner_changes)
     )
     print("\n" + ("FAIL" if failures else "PASS"))
     # The copy holds the learner's data, so it must not outlive the check. On Windows a

@@ -158,7 +158,12 @@ is stored as `prepbench.selectedContext` (`t:<id>` / `d:<id>`).
   Evidence, roadmaps, guides, section and chapter reads and pins. Roadmap titles and shared sections carry a
   definition marker (a Domain's roadmap is meant to be available to its Tracks); work never crosses.
 - `scripts/upgrade_check.py` also calls the Domains list and every preparation's roadmaps, Workspace and Evidence on the
-  upgraded copy. Rehearse on a **file copy** of the `.db` and `-wal`, never the learner's file.
+  upgraded copy. Rehearse on a **file copy** of the `.db` and `-wal`, never the learner's file. Since Domain navigation
+  phase 4 it also prints each Domain's order before and after the upgrade (numbered, no names), checks that every
+  record's owner is unchanged, and moves and deletes Domains on the copy. `scripts/rehearsal/` makes the file copy
+  (`snapshot.py`), the baseline (`baseline.py`) and the recovery rehearsal (`recovery.py`, real starts through
+  `start_once.py`); none writes to, or opens with SQLite, a path inside a git checkout (the snapshot reads the
+  learner's files as bytes only).
 - The backup taken before the data steps is `backups/pre-<first pending step>-<time>.db`: an install upgrading from before
   Domains gets `pre-domains-pins-v1-...`, one upgrading to Domain navigation phase 3 gets `pre-domains-order-v1-...`.
   Recovery restores the **first** backup **the upgrade being undone took** (named by its first step) in the current
@@ -168,7 +173,7 @@ is stored as `prepbench.selectedContext` (`t:<id>` / `d:<id>`).
   the learner's decision, 2026-12-18).
 - The legacy columns and `subject_content_packs` stay, unread, until a later clean-up release (spec §4.1, principle 5).
 
-**Domain navigation (phases 0-3, 2026-12-11 to 18).** Spec: `docs/superpowers/specs/2026-12-11-domain-navigation-and-home-design.md`.
+**Domain navigation (phases 0-4, 2026-12-11 to 19).** Spec: `docs/superpowers/specs/2026-12-11-domain-navigation-and-home-design.md`.
 Phase 1 was signed off on 2026-12-16. Phase 2 (2026-12-16; plan `docs/superpowers/plans/2026-12-16-domain-navigation-phase2.md`,
 decisions D1-D8) adds the `owned` pages, one link rule for every page, Search's owner and the focus bar.
 The header is where the learner works (a Domain or a standalone preparation); the address is the page, and inside a
@@ -257,6 +262,9 @@ together, so a refresh, Back, a copied link or a new tab opens the same page for
   preparations. The clock is live (`useExpiryTick`): a timed paper turns timed out at its deadline with no reload, and a
   click on a timed session's link reads the paper again first (`SessionAction`). Each section region carries
   `aria-busy` until its reads settle ("settled", §4); `e2e/performance.spec.ts` holds that to 1750 ms.
+- **Phase 4 (2026-12-19), the release check:** rehearsed on a file copy of the learner's database
+  (`docs/superpowers/reports/2026-12-19-domain-migration-rehearsal.md`): no Domain's order changes, no record's owner
+  changes, and the documented recovery restores the pre-upgrade database (an identical SQL dump).
 - Tests: `test_exam_sittings_db.py`, `test_exam_sittings_api.py`, `test_domain_order.py`, `test_unfinished_sessions.py`,
   `test_exam_detail_clock.py`; `services/domainHome/*.test.ts`, `components/home/domain/*.test.tsx`,
   `ExamRunnerPage.test.tsx` (the guard); `e2e/domain-home.spec.ts` checks every record a click makes under its owner
