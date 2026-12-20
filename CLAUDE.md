@@ -174,6 +174,7 @@ is stored as `prepbench.selectedContext` (`t:<id>` / `d:<id>`).
 - The legacy columns and `subject_content_packs` stay, unread, until a later clean-up release (spec §4.1, principle 5).
 
 **Domain navigation (phases 0-4, 2026-12-11 to 19).** Spec: `docs/superpowers/specs/2026-12-11-domain-navigation-and-home-design.md`.
+**Phases 0-4 are merged into `main` as PR #135** (merge commit f7b88a0, 2026-12-20; one PR, at the learner's choice).
 Phase 1 was signed off on 2026-12-16. Phase 2 (2026-12-16; plan `docs/superpowers/plans/2026-12-16-domain-navigation-phase2.md`,
 decisions D1-D8) adds the `owned` pages, one link rule for every page, Search's owner and the focus bar.
 The header is where the learner works (a Domain or a standalone preparation); the address is the page, and inside a
@@ -227,7 +228,7 @@ together, so a refresh, Back, a copied link or a new tab opens the same page for
   still loading can land on nothing when the content moves.
 
 **Domain navigation phase 3 (2026-12-17 to 18): Domain Home, the order of a Domain's preparations, exam sittings.** Plan
-`docs/superpowers/plans/2026-12-17-domain-navigation-phase3.md` (revision 6), branch `feat/domain-nav-phase3`.
+`docs/superpowers/plans/2026-12-17-domain-navigation-phase3.md` (revision 6); merged with phase 4 in PR #135.
 - **Order.** `subjects.learning_domain_position` (1..n, null exactly without a Domain) is the learner's order; joining
   puts a preparation last, leaving clears it, and `PUT /learning-domains/{id}/order` takes every member once (archived
   included) or is a 422. Readers sort by position (ties, and any member without one, by `created_at`, then id). The data
@@ -262,7 +263,7 @@ together, so a refresh, Back, a copied link or a new tab opens the same page for
   preparations. The clock is live (`useExpiryTick`): a timed paper turns timed out at its deadline with no reload, and a
   click on a timed session's link reads the paper again first (`SessionAction`). Each section region carries
   `aria-busy` until its reads settle ("settled", §4); `e2e/performance.spec.ts` holds that to 1750 ms.
-- **Phase 4 (2026-12-19), the release check:** rehearsed on a file copy of the learner's database
+- **Phase 4 (2026-12-19; merged in PR #135), the release check:** rehearsed on a file copy of the learner's database
   (`docs/superpowers/reports/2026-12-19-domain-migration-rehearsal.md`): no Domain's order changes, no record's owner
   changes, and the documented recovery restores the pre-upgrade database (an identical SQL dump).
 - Tests: `test_exam_sittings_db.py`, `test_exam_sittings_api.py`, `test_domain_order.py`, `test_unfinished_sessions.py`,
