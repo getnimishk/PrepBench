@@ -48,10 +48,11 @@ export const UnrecordedAnswers: React.FC<{ paper: ExamDetail }> = ({ paper }) =>
   const [removed, setRemoved] = useState(false);
   const gone = useRef<HTMLParagraphElement>(null);
   // Answers still waiting to be sent are here too: once the paper is submitted, from another tab
-  // say, nothing can send them. They were kept after any refusal, so theirs is the newer pick.
+  // say, nothing can send them. Where a question has both, the one
+  // listed as refused is the newer pick (`addUnrecorded`).
   const answers = useMemo(
-    () => unrecordedIn(readKeptAnswers(paper.id).filter((a) => a.selected_option_ids.length > 0)
-      .reduce(withAnswer, readUnrecorded(paper.id)), paper),
+    () => unrecordedIn(readUnrecorded(paper.id)
+      .reduce(withAnswer, readKeptAnswers(paper.id).filter((a) => a.selected_option_ids.length > 0)), paper),
     [paper],
   );
   if (answers.length === 0) return null;

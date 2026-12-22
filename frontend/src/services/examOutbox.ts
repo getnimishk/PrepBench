@@ -126,8 +126,8 @@ export function clearKeptAnswers(sessionId: number): void {
  *
  * They are not waiting to be sent, so they are kept apart from the list above, and they are
  * never in the score: the time limit is the server's. But a pick is the learner's work, so it
- * stays on this device, named, until a later answer to its question is on the server or the
- * learner removes it. What is stored is only what was refused; whether the server holds the
+ * stays on this device, named, until the learner picks another answer to its question or
+ * removes it. What is stored is only what was refused; whether the server holds the
  * same answer after all (its reply was lost, or it was a re-save) is read from the paper
  * itself, by `unrecordedIn`.
  */
@@ -135,13 +135,18 @@ const unrecordedKey = (sessionId: number) => `exam:${sessionId}:unrecorded`;
 
 export const readUnrecorded = (sessionId: number): SaveAnswerRequest[] => readList(unrecordedKey(sessionId));
 
-/** Keep a refused answer. False when the browser refuses storage. A save with no pick in it holds nothing to keep. */
+/**
+ * Keep a refused answer. False when the browser refuses storage. A save with no pick in it holds nothing to
+ * keep. One already listed for the question is the newer pick, because making a pick takes the listed one off
+ * (`dropUnrecorded`): what is refused after it is an older answer put back, or the question saved again.
+ */
 export function addUnrecorded(sessionId: number, answer: SaveAnswerRequest): boolean {
   if (answer.selected_option_ids.length === 0) return true;
+  if (readUnrecorded(sessionId).some((a) => a.question_id === answer.question_id)) return true;
   return put(unrecordedKey(sessionId), answer);
 }
 
-/** A later answer to this question is on the server, so the refused one no longer matters. */
+/** The learner has picked another answer to this question, which the refused one gives way to. */
 export const dropUnrecorded = (sessionId: number, questionId: number): void =>
   drop(unrecordedKey(sessionId), (a) => a.question_id === questionId);
 

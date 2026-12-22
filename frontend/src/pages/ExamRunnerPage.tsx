@@ -256,8 +256,9 @@ export const ExamRunnerPage: React.FC = () => {
       else next.delete(questionId);
       return next;
     });
-    if (currentQuestionRef.current?.id === questionId && !refusedHereRef.current.has(questionId)) {
-      setSelectedOptionIds((prev) => (prev.join() === ids.join() ? prev : ids));
+    if (currentQuestionRef.current?.id === questionId) {
+      // A refused pick stays on screen, as the notice about it says.
+      setSelectedOptionIds((prev) => ([ids.join(), refusedHereRef.current.get(questionId)].includes(prev.join()) ? prev : ids));
     }
   }, []);
 
@@ -270,7 +271,7 @@ export const ExamRunnerPage: React.FC = () => {
       releaseAnswer(sid, answer);
       if (typeof session?.answered_questions === 'number') setSavedOnServer(session.answered_questions);
       olderRef.current.delete(questionId);
-      refusedHereRef.current.delete(questionId);
+      if (refusedHereRef.current.get(questionId) === answer.selected_option_ids.join()) refusedHereRef.current.delete(questionId);
       clearedRef.current.delete(questionId);
       show(questionId, (heldAnswer(sid, questionId) ?? answer).selected_option_ids);
       readWaiting();
@@ -324,10 +325,7 @@ export const ExamRunnerPage: React.FC = () => {
       const result = await sendHeld(next.question_id);
       if (result.verdict === 'unreachable') break;
       if (result.verdict === 'failed') failing.add(JSON.stringify(result.answer));
-      if (result.verdict === 'saved') {
-        sent += 1;
-        if (result.answer.selected_option_ids.length > 0) dropUnrecorded(sid, next.question_id);
-      }
+      if (result.verdict === 'saved') sent += 1;
       if (result.verdict === 'refused') {
         refused += 1;
         olderRef.current.delete(next.question_id);
@@ -467,8 +465,10 @@ export const ExamRunnerPage: React.FC = () => {
 
   useEffect(() => {
     if (currentQuestion) {
-      setSelectedOptionIds(answeredMap.get(currentQuestion.id) || []);
-      setShowExplanation(isPracticeMode && (answeredMap.get(currentQuestion.id) || []).length > 0);
+      // A pick still on its way is newer than what the page last noted for the question.
+      const ids = heldAnswer(sid, currentQuestion.id)?.selected_option_ids ?? answeredMap.get(currentQuestion.id) ?? [];
+      setSelectedOptionIds(ids);
+      setShowExplanation(isPracticeMode && ids.length > 0);
       setQuestionStartTime(Date.now());
     }
   }, [currentIdx, currentQuestion?.id]);
@@ -518,7 +518,6 @@ export const ExamRunnerPage: React.FC = () => {
       current_question_index: position ?? currentIdxRef.current,
     };
 
-    const wasWaiting = waitingRef.current.has(questionId);
     hold(answer);
     const sent = await inTurn(sid, () => sendHeld(questionId));
 
@@ -534,9 +533,6 @@ export const ExamRunnerPage: React.FC = () => {
         && readUnrecorded(sid).some((a) => a.question_id === questionId && a.selected_option_ids.join() === ids.join())) {
         return refuse('The server refused it.');
       }
-      // A new answer replaces a refused one. Saving the question blank, or again as it already was, doesn't.
-      const before = previousEntry as number[] | undefined;
-      if (sent.verdict === 'saved' && ids.length > 0 && (wasWaiting || ids.join() !== before?.join())) dropUnrecorded(sid, questionId);
       setSaveError(null);
       // The server answered, so whatever is kept can go too.
       if (readWaiting().length > 0) void sendKept();
@@ -611,7 +607,9 @@ export const ExamRunnerPage: React.FC = () => {
     }
     undo();
     return refuse(apiErrorMessage(err, 'The server refused it.'));
-  }, [examDetail, sid, watchVisit, show, hold, sendHeld, readWaiting, sendKept, askOnTimeUp, setTimeUpGuard, keepRefused]);
+  }, [
+    examDetail, sid, watchVisit, show, hold, sendHeld, readWaiting, sendKept, askOnTimeUp, setTimeUpGuard, keepRefused,
+  ]);
 
   /**
    * Whether the answer on screen has to be saved by itself before a submit: a pick no save has tried yet, or
@@ -644,6 +642,8 @@ export const ExamRunnerPage: React.FC = () => {
     pickRef.current = pick;
     refusedHereRef.current.delete(questionId);
     hold(pick);
+    // A new answer takes the place of a refused one. Only a pick does: a question saved again, blank or as it was, doesn't.
+    if (optionIds.length > 0) dropUnrecorded(sid, questionId);
     autosaveRef.current = setTimeout(() => {
       autosaveRef.current = null;
       // Gone already: another send took it, and has said what came of it.

@@ -21,9 +21,10 @@ import { withActive } from '../test/activeContext';
 // option gets visually selected. A minimal fake keeps the tests focused and
 // avoids fragile deep-DOM interaction with MUI form controls.
 vi.mock('../components/exam/QuestionView', () => ({
-  QuestionView: ({ question, onSelectOption }: any) => (
+  QuestionView: ({ question, onSelectOption, selectedOptionIds }: any) => (
     <div>
       <div>Question: {question.text}</div>
+      <div>{`On screen: ${selectedOptionIds.join()}`}</div>
       {question.options.map((opt: any) => (
         <button key={opt.id} onClick={() => onSelectOption([opt.id])}>
           Select {opt.option_text}
@@ -1324,6 +1325,50 @@ describe('ExamRunnerPage opened from Domain Home after its time ran out', () => 
     await act(async () => { refuse(refused); });
     await pass(1_000);
     expect([...readKeptAnswers(7), ...readUnrecorded(7)].map((a) => a.selected_option_ids)).toEqual([[12]]);
+  });
+
+  it.each([
+    ['is refused too', () => mockSaveExamAnswer.mockRejectedValueOnce(refused)],
+    ['is saved', () => mockSaveExamAnswer.mockResolvedValueOnce({})],
+  ])('a newer pick the server refused stays listed when the older one put back in its place %s', async (_, theOlder) => {
+    connection.report('online');
+    mockGetExamDetails.mockResolvedValue(paper(60_000, 3600));
+    mockSaveExamAnswer.mockRejectedValueOnce(broken).mockRejectedValueOnce(refused);
+    theOlder();
+    open('/exam/7');
+    await flush();
+    fireEvent.click(screen.getByText('Select Option A'));
+    await pass(600); // fails, and waits
+    fireEvent.click(screen.getByText('Select Option B'));
+    await pass(600); // refused, with time left: A is the answer again
+    expect(picks()).toEqual([[11]]);
+    connection.report('unreachable');
+    act(() => connection.report('online'));
+    await flush();
+    expect(mockSaveExamAnswer.mock.calls.map((c) => c[1].selected_option_ids)).toEqual([[11], [12], [11]]);
+    expect(picks()).toEqual([]);
+    expect(readUnrecorded(7).map((a) => a.selected_option_ids)).toEqual([[12]]);
+    // Still what the learner chose, on the screen that says it was not saved.
+    expect(screen.getByText('On screen: 12')).toBeInTheDocument();
+  });
+
+  it('coming back to a question shows the pick made as the page was leaving it', async () => {
+    connection.report('online');
+    const server = slowServer();
+    mockGetExamDetails.mockResolvedValue(paper(3595_000, 3600));
+    server.set({ wait: 2_000, fails: true });
+    open('/exam/7');
+    await flush();
+    fireEvent.click(screen.getByText('Select Option A'));
+    await pass(4_000); // failed once already
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    await pass(900);
+    fireEvent.click(screen.getByText('Select Option B')); // Next is still saving, and time is about to run out
+    await pass(5_000);
+    expect(screen.getByText('Question: Question 2')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    await pass(5_000);
+    expect(screen.getByText('On screen: 12')).toBeInTheDocument();
   });
 
   it('a paper opened as a save from the last visit lands shows that answer', async () => {

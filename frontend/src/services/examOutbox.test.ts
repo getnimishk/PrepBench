@@ -51,6 +51,10 @@ describe('answers the server did not record', () => {
   it('keeps the latest pick for each question on this device, across visits', () => {
     expect(addUnrecorded(7, pick(1, [11]))).toBe(true);
     addUnrecorded(7, pick(2, [21]));
+    // Refused after it, with no new pick made: an older answer put back.
+    addUnrecorded(7, pick(1, [13]));
+    expect(readUnrecorded(7).map((a) => a.selected_option_ids)).toEqual([[11], [21]]);
+    dropUnrecorded(7, 1); // a new pick
     addUnrecorded(7, pick(1, [12]));
     expect(readUnrecorded(7).map((a) => [a.question_id, a.selected_option_ids])).toEqual([[2, [21]], [1, [12]]]);
     expect(readUnrecorded(8)).toEqual([]);
@@ -70,7 +74,7 @@ describe('answers the server did not record', () => {
     }
   });
 
-  it('forgets a question once a later answer to it is on the server', () => {
+  it('forgets a question once another answer to it is picked', () => {
     addUnrecorded(7, pick(1, [11]));
     addUnrecorded(7, pick(2, [21]));
     dropUnrecorded(7, 1);

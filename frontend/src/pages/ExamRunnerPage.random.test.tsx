@@ -22,8 +22,10 @@ const SID = 7;
 const MINUTE = 60_000;
 
 vi.mock('../components/exam/QuestionView', () => ({
-  QuestionView: ({ question, onSelectOption }: { question: { id: number }; onSelectOption: (ids: number[]) => void }) => (
-    <input aria-label="pick" data-question={question.id} onChange={(e) => onSelectOption(JSON.parse(e.target.value) as number[])} />
+  QuestionView: ({ question, selectedOptionIds, onSelectOption }: {
+    question: { id: number }; selectedOptionIds: number[]; onSelectOption: (ids: number[]) => void;
+  }) => (
+    <input aria-label="pick" data-question={question.id} data-shows={selectedOptionIds.join()} onChange={(e) => onSelectOption(JSON.parse(e.target.value) as number[])} />
   ),
 }));
 vi.mock('../components/exam/ExplanationDrawer', () => ({ ExplanationDrawer: () => null }));
@@ -41,8 +43,8 @@ vi.mock('../services/api', () => ({
   getSettings: () => Promise.resolve({ timer_sound_enabled: false }),
 }));
 
-type Mode = 'ok' | 'slow' | 'gone' | 'broken' | 'slowly broken' | 'reply lost';
-const MODES: Mode[] = ['ok', 'slow', 'gone', 'broken', 'slowly broken', 'reply lost'];
+type Mode = 'ok' | 'refusing' | 'slow' | 'gone' | 'broken' | 'slowly broken' | 'reply lost';
+const MODES: Mode[] = ['ok', 'refusing', 'slow', 'gone', 'broken', 'slowly broken', 'reply lost'];
 /** Overlaps need replies that take longer than the learner does. */
 const SLOW_MODES: Mode[] = ['ok', 'slow', 'slow', 'slowly broken', 'slowly broken', 'reply lost'];
 
@@ -91,6 +93,7 @@ async function sitting(seed: number) {
   let completed = false;
   let finishSentAt = Infinity;
   const excused = new Set<string>(); // refused, or failed too late to count
+  const refusedInTime = new Set<number>(); // for these questions the page may go back to an older pick
   const answers = () => [...holds].map(([question_id, selected_option_ids]) => ({
     question_id, selected_option_ids, is_flagged: false, is_bookmarked: false, confidence_level: 'not_set',
   })) as unknown as ExamDetail['answers'];
@@ -107,7 +110,7 @@ async function sitting(seed: number) {
     const mine = visit;
     const how = mode;
     const sentAt = Date.now();
-    const wait = how === 'ok' ? upTo(60) : how === 'broken' || how === 'gone' ? upTo(300) : upTo(5_000);
+    const wait = how === 'ok' || how === 'refusing' ? upTo(60) : how === 'broken' || how === 'gone' ? upTo(300) : upTo(5_000);
     const log = (did: string) => steps.push(`${Date.now() - start}:   ${what}, sent at ${sentAt - start}: ${did}`);
     return new Promise<T>((resolve, reject) => {
       setTimeout(() => {
@@ -133,8 +136,10 @@ async function sitting(seed: number) {
     const req = raw as SaveAnswerRequest;
     const { question_id: q, selected_option_ids: ids } = req;
     const sentAge = age(q, ids);
+    const refusing = mode === 'refusing';
     return request(`save ${q} = [${ids}]`, () => {
-      if (completed || Date.now() > deadline + 30_000) { excused.add(`${q}:${ids.join()}`); throw refusal; }
+      if (refusing) refusedInTime.add(q);
+      if (refusing || completed || Date.now() > deadline + 30_000) { excused.add(`${q}:${ids.join()}`); throw refusal; }
       if (sentAge < (heldAge.get(q) ?? -1)) fail(`question ${q}: [${ids}] was saved over the newer [${holds.get(q)}]`);
       heldAge.set(q, sentAge);
       holds.set(q, ids);
@@ -191,6 +196,13 @@ async function sitting(seed: number) {
       .map((a) => a.selected_option_ids)];
     if (!at.some((held) => held?.join() === ids.join())) fail(`question ${q}: [${ids}] is nowhere`);
   });
+  const checkScreen = () => {
+    const input = box();
+    const q = Number(input?.dataset.question);
+    // Once the server has refused a pick, a paper opened again shows the server's copy.
+    if (!input || !picks.has(q) || refusedInTime.has(q) || excused.has(`${q}:${latest(q)!.join()}`)) return;
+    if (input.dataset.shows !== latest(q)!.join()) fail(`question ${q}: the screen shows [${input.dataset.shows}], not [${latest(q)}]`);
+  };
   // The connection banner asks after the server while it is away.
   const banner = setInterval(() => { if (mode !== 'gone' && connection.get() === 'unreachable') connection.report('online'); }, 3_000);
 
@@ -250,6 +262,7 @@ async function sitting(seed: number) {
       check();
       await wait((hurried ? [0, 20, 200, 520, 600, 1_000] : [0, 200, 480, 520, 1_500, 4_000])[upTo(6)]);
       check();
+      checkScreen();
     }
     // Everything works again and the page is left open: the paper goes in by itself, except where it asks.
     mode = 'ok';
