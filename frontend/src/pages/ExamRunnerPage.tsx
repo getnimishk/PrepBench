@@ -269,6 +269,9 @@ export const ExamRunnerPage: React.FC = () => {
     try {
       const session = await saveExamAnswer(sid, answer) as { answered_questions?: number } | undefined;
       releaseAnswer(sid, answer);
+      // Refused before and taken now: this very pick is in the score. A different one listed stays.
+      const listed = readUnrecorded(sid).find((a) => a.question_id === questionId);
+      if (listed?.selected_option_ids.join() === answer.selected_option_ids.join()) dropUnrecorded(sid, questionId);
       if (typeof session?.answered_questions === 'number') setSavedOnServer(session.answered_questions);
       olderRef.current.delete(questionId);
       if (refusedHereRef.current.get(questionId) === answer.selected_option_ids.join()) refusedHereRef.current.delete(questionId);

@@ -1352,6 +1352,21 @@ describe('ExamRunnerPage opened from Domain Home after its time ran out', () => 
     expect(screen.getByText('On screen: 12')).toBeInTheDocument();
   });
 
+  it('a refused pick the server takes on a second try is no longer listed', async () => {
+    connection.report('online');
+    mockGetExamDetails.mockResolvedValue(paper(60_000, 3600));
+    mockSaveExamAnswer.mockRejectedValueOnce(refused).mockResolvedValue({});
+    open('/exam/7');
+    await flush();
+    fireEvent.click(screen.getByText('Select Option B'));
+    await pass(600);
+    expect(readUnrecorded(7).map((a) => a.selected_option_ids)).toEqual([[12]]);
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    await pass(1_000);
+    expect(mockSaveExamAnswer.mock.calls.map((c) => c[1].selected_option_ids)).toEqual([[12], [12]]);
+    expect(readUnrecorded(7)).toEqual([]);
+  });
+
   it('coming back to a question shows the pick made as the page was leaving it', async () => {
     connection.report('online');
     const server = slowServer();
