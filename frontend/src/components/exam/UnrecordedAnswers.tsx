@@ -6,7 +6,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from '@mui/material';
 import type { ExamDetail, SaveAnswerRequest } from '../../types/exam';
 import {
-  answersWord, answerText, clearDeviceCopies, readKeptAnswers, readUnrecorded, unrecordedIn, withAnswer,
+  answersWord, answerText, clearDeviceCopies, keptInTabOnly, readKeptAnswers, readUnrecorded, unrecordedIn, unrecordedInTabOnly, withAnswer,
 } from '../../services/examOutbox';
 import { Actions, Detail, Panel, PanelHead } from '../ui/primitives';
 
@@ -63,7 +63,11 @@ export const UnrecordedAnswers: React.FC<{ paper: ExamDetail }> = ({ paper }) =>
         <Typography ref={gone} tabIndex={-1} variant="body2" component="p">Removed from this device.</Typography>
       ) : (
         <>
-          <UnrecordedList paper={paper} answers={answers} />
+          <UnrecordedList
+            paper={paper}
+            answers={answers}
+            onDevice={!keptInTabOnly(paper.id) && !unrecordedInTabOnly(paper.id)}
+          />
           <Actions sx={{ mt: '14px' }}>
             <Button variant="outlined" onClick={() => setAsking(true)}>Remove from this device</Button>
           </Actions>

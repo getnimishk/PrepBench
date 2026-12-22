@@ -10,7 +10,9 @@ import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { ExamRunnerPage } from './ExamRunnerPage';
 import { ExamDetail } from '../types/exam';
 import { connection } from '../services/connection';
-import { addUnrecorded, readKeptAnswers, readUnrecorded, storeKeptAnswers } from '../services/examOutbox';
+import {
+  addUnrecorded, clearAllExamCopies, readKeptAnswers, readUnrecorded, storeKeptAnswers,
+} from '../services/examOutbox';
 import { withActive } from '../test/activeContext';
 
 // QuestionView's internal MUI radio/checkbox rendering isn't what these tests
@@ -134,6 +136,7 @@ const openPalette = async (user: ReturnType<typeof userEvent.setup>) => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  clearAllExamCopies();
   mockGetExamDetails.mockResolvedValue(makeExamDetail());
   mockSaveExamAnswer.mockResolvedValue({});
   mockFinishExam.mockResolvedValue({});
@@ -903,6 +906,10 @@ describe('ExamRunnerPage opened from Domain Home after its time ran out', () => 
     expect(mockSaveExamAnswer).toHaveBeenCalledWith(7, expect.objectContaining({ selected_option_ids: [12] }));
     expect(picks()).toEqual([[12]]);
     first.unmount();
+    // A reload: only what is on the device is left.
+    const onDevice = readKeptAnswers(7);
+    clearAllExamCopies();
+    storeKeptAnswers(7, onDevice);
 
     mockSaveExamAnswer.mockReset().mockResolvedValue({});
     open('/exam/7');
@@ -1146,7 +1153,10 @@ describe('ExamRunnerPage opened from Domain Home after its time ran out', () => 
 
   it('a browser that refuses storage still sends what the page holds, and says it is only in this tab', async () => {
     connection.report('online');
-    const full = vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('full'); });
+    // Replaced whole: jsdom's own storage, which CI's Node uses, can't have one method overridden.
+    vi.stubGlobal('localStorage', {
+      length: 0, key: () => null, getItem: () => null, removeItem: () => {}, clear: () => {}, setItem: () => { throw new Error('full'); },
+    });
     try {
       mockGetExamDetails.mockResolvedValue(paper(60_000, 3600));
       mockSaveExamAnswer.mockImplementation(() => { connection.report('unreachable'); return Promise.reject(unreachable); });
@@ -1160,8 +1170,182 @@ describe('ExamRunnerPage opened from Domain Home after its time ran out', () => 
       await flush();
       expect(mockSaveExamAnswer.mock.calls.map((c) => c[1].selected_option_ids)).toEqual([[11]]);
     } finally {
-      full.mockRestore();
+      vi.unstubAllGlobals();
     }
+  });
+
+  // From the randomised check: random picks, moves, reloads and server failures against a model server.
+
+  /** The answers a server holds, taking each save when it replies, as slowly as told. */
+  const slowServer = () => {
+    const holds = new Map<number, number[]>();
+    let wait = 0;
+    let fails = false;
+    mockSaveExamAnswer.mockImplementation((_: number, req: { question_id: number; selected_option_ids: number[] }) => {
+      const failing = fails;
+      return new Promise((resolve, reject) => {
+        setTimeout(() => {
+          if (failing) { reject(broken); return; }
+          holds.set(req.question_id, req.selected_option_ids);
+          resolve({});
+        }, wait);
+      });
+    });
+    const answers = () => [...holds].map(([question_id, selected_option_ids]) => ({ question_id, selected_option_ids })) as ExamDetail['answers'];
+    mockFinishExam.mockImplementation(() => Promise.resolve({ answers: answers() }));
+    return {
+      holds, answers,
+      set(next: { wait?: number; fails?: boolean }) { wait = next.wait ?? wait; fails = next.fails ?? fails; },
+    };
+  };
+  const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+
+  it('a paper left while its saves were slow never sends an old pick over one made since', async () => {
+    connection.report('online');
+    const server = slowServer();
+    mockGetExamDetails.mockImplementation(() => Promise.resolve(paper(60_000, 3600, { answers: server.answers() })));
+    server.set({ wait: 4_000 });
+    const first = open('/exam/7');
+    await flush();
+    fireEvent.click(screen.getByText('Select Option A'));
+    await pass(600);
+    fireEvent.click(screen.getByText('Select Option B')); // waits behind A
+    await pass(600);
+    first.unmount();
+    server.set({ wait: 100 });
+    open('/exam/7');
+    await flush();
+    fireEvent.click(screen.getByText('Select Option A'));
+    await pass(20_000);
+    expect(server.holds.get(1)).toEqual([11]);
+    expect(picks()).toEqual([]);
+  });
+
+  it('a paper that was left never submits itself', async () => {
+    connection.report('online');
+    const server = slowServer();
+    mockGetExamDetails.mockResolvedValue(paper(3598_000, 3600));
+    server.set({ wait: 2_000, fails: true });
+    const page = open('/exam/7');
+    await flush();
+    fireEvent.click(screen.getByText('Select Option A'));
+    await pass(4_000); // time is up, and a try is on its way
+    page.unmount();
+    server.set({ wait: 0, fails: false });
+    await pass(60_000);
+    expect(mockFinishExam).not.toHaveBeenCalled();
+    expect([...picks(), ...server.holds.values()]).toContainEqual([11]);
+  });
+
+  it("what is on a screen nobody touched is never saved over another tab's pick", async () => {
+    connection.report('online');
+    const server = slowServer();
+    mockGetExamDetails.mockResolvedValue(paper(3570_000, 3600));
+    server.set({ wait: 0, fails: true });
+    open('/exam/7');
+    await flush();
+    storeKeptAnswers(7, [{ ...kept(1), selected_option_ids: [12] }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
+    await flush();
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, submit' }));
+    await flush();
+    server.set({ fails: false });
+    await pass(35_000);
+    await flush();
+    expect(mockSaveExamAnswer.mock.calls.map((c) => c[1].selected_option_ids).every((ids) => ids.join() === '12')).toBe(true);
+    expect(server.holds.get(1)).toEqual([12]);
+    expect(mockFinishExam).toHaveBeenCalledTimes(1);
+  });
+
+  it("the screen shows another tab's newer pick once this one sends it", async () => {
+    connection.report('online');
+    await keptAnswerThenRecovery();
+    storeKeptAnswers(7, [{ ...kept(1), selected_option_ids: [] }]); // cleared there
+    connection.report('unreachable');
+    act(() => connection.report('online'));
+    await flush();
+    await openPaletteNow();
+    expect(screen.getByRole('button', { name: /Question 1, unanswered/ })).toBeInTheDocument();
+  });
+  const openPaletteNow = async () => { fireEvent.click(screen.getByRole('button', { name: 'Questions' })); await flush(); };
+
+  it('a save that fails after another tab has saved a newer pick does not come back', async () => {
+    connection.report('online');
+    const server = slowServer();
+    mockGetExamDetails.mockResolvedValue(paper(60_000, 3600));
+    server.set({ wait: 3_000, fails: true });
+    open('/exam/7');
+    await flush();
+    fireEvent.click(screen.getByText('Select Option A'));
+    await pass(1_000);
+    storeKeptAnswers(7, [{ ...kept(1), selected_option_ids: [12] }]); // picked in the other tab,
+    storeKeptAnswers(7, []); // and saved there
+    await pass(4_000);
+    expect(picks()).toEqual([]);
+    server.set({ wait: 0, fails: false });
+    connection.report('unreachable');
+    act(() => connection.report('online'));
+    await flush();
+    expect(server.holds.has(1)).toBe(false);
+  });
+
+  it('a pick made during the last send is sent too, before the paper goes in', async () => {
+    connection.report('online');
+    const server = slowServer();
+    storeKeptAnswers(7, [kept(2)]);
+    mockGetExamDetails.mockResolvedValue(paper(3595_000, 3600));
+    mockSaveExamAnswer.mockRejectedValueOnce(broken);
+    server.set({ wait: 1_000 });
+    open('/exam/7');
+    await flush();
+    await pass(5_300); // zero, and question 2's answer on its way
+    fireEvent.click(screen.getByText('Select Option B'));
+    await pass(6_000);
+    await flush();
+    expect(server.holds.get(1)).toEqual([12]);
+    expect(mockFinishExam).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('dialog', { name: 'Time is up' })).not.toHaveTextContent("isn't in the score");
+  });
+
+  it('a slow save of an older pick, refused after the paper closed, does not replace the newer one listed', async () => {
+    connection.report('online');
+    mockGetExamDetails.mockResolvedValue(paper(3599_000, 3600));
+    let submitted: (v: unknown) => void = () => {};
+    let refuse: (v: unknown) => void = () => {};
+    mockFinishExam.mockReturnValue(new Promise((resolve) => { submitted = resolve; }));
+    mockSaveExamAnswer.mockReturnValueOnce(new Promise((_, reject) => { refuse = reject; })).mockRejectedValue(refused);
+    open('/exam/7');
+    await flush();
+    await pass(1_000); // zero: the paper is on its way in
+    fireEvent.click(screen.getByText('Select Option A'));
+    await pass(600);
+    fireEvent.click(screen.getByText('Select Option B'));
+    await act(async () => { submitted({ answers: [] }); });
+    await act(async () => { refuse(refused); });
+    await pass(1_000);
+    expect([...readKeptAnswers(7), ...readUnrecorded(7)].map((a) => a.selected_option_ids)).toEqual([[12]]);
+  });
+
+  it('a paper opened as a save from the last visit lands shows that answer', async () => {
+    connection.report('online');
+    const server = slowServer();
+    mockGetExamDetails.mockResolvedValue(paper(60_000, 3600));
+    server.set({ wait: 1_000 });
+    const first = open('/exam/7');
+    await flush();
+    fireEvent.click(screen.getByText('Select Option A'));
+    await pass(600);
+    first.unmount();
+    // Read before the save lands, answered after it has left the device.
+    mockGetExamDetails.mockImplementation(() => {
+      const asRead = paper(60_000, 3600, { answers: server.answers() });
+      return new Promise((resolve) => { setTimeout(() => resolve(asRead), 2_000); });
+    });
+    open('/exam/7');
+    await pass(5_000);
+    await openPaletteNow();
+    expect(picks()).toEqual([]);
+    expect(screen.getByRole('button', { name: /Question 1, answered/ })).toBeInTheDocument();
   });
 
   it('a pick sent as the page is left stays on the device when that fails', async () => {

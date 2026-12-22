@@ -8,13 +8,19 @@ import { clearLocalDraft, clearLocalDrafts, readLocalDraft, writeLocalDraft } fr
 import { isStructured, storedOrder } from './questionFormats';
 
 /**
- * Answers picked while the server could not take them, kept until it can.
+ * An exam's answers on their way to the server, kept on this device until it has them.
  *
  * One entry per question, because only an answer as it finally stands is worth
- * sending: picking B after A replaces A. Entries stay in the order they were
- * last changed, and the list is copied to this device so a closed tab does not
- * lose them. It is never the record of the paper -- the server is -- so an
- * answer here is "saved on this device", and the runner says exactly that.
+ * sending: picking B after A replaces A. An entry is written the moment its option is
+ * picked, before anything is sent, and leaves only when the server has given its verdict.
+ *
+ * So the entry here is always the newest pick, and that is the one rule every sender keeps:
+ * what goes out is the question's entry as it stands when its turn comes (`inTurn`), never a
+ * copy taken earlier. A pick whose entry has gone was sent, or replaced, by another send or
+ * another tab, and must not come back.
+ *
+ * Entries stay in the order they were last changed. This is never the record of the paper --
+ * the server is -- so an answer here is "saved on this device", and the runner says exactly that.
  */
 
 const key = (sessionId: number) => `exam:${sessionId}`;
@@ -24,44 +30,95 @@ export function withAnswer(kept: SaveAnswerRequest[], answer: SaveAnswerRequest)
   return [...kept.filter((k) => k.question_id !== answer.question_id), answer];
 }
 
-/** Copy the list to this device. False when the browser refuses storage. */
-export function storeKeptAnswers(sessionId: number, kept: SaveAnswerRequest[]): boolean {
-  if (kept.length === 0) {
-    clearLocalDraft(key(sessionId));
-    return true;
-  }
-  return writeLocalDraft(key(sessionId), kept);
-}
+/** Entries this browser refused to store, by list and question: this tab has their only copy. */
+const inThisTab = new Map<string, Map<number, SaveAnswerRequest>>();
 
-const readList = (draftKey: string): SaveAnswerRequest[] => {
+const readStored = (draftKey: string): SaveAnswerRequest[] => {
   const draft = readLocalDraft<SaveAnswerRequest[]>(draftKey);
   if (!Array.isArray(draft?.value)) return [];
   return draft.value.filter((a) => typeof a?.question_id === 'number' && Array.isArray(a.selected_option_ids));
 };
 
+const readList = (draftKey: string): SaveAnswerRequest[] => {
+  const here = inThisTab.get(draftKey);
+  const stored = readStored(draftKey);
+  return here ? [...stored.filter((a) => !here.has(a.question_id)), ...here.values()] : stored;
+};
+
+/** Replace what is stored. When the browser refuses, this tab holds the list instead, and nothing stale stays stored. */
+function store(draftKey: string, list: SaveAnswerRequest[]): boolean {
+  if (list.length > 0 && writeLocalDraft(draftKey, list)) return true;
+  clearLocalDraft(draftKey);
+  if (list.length === 0) return true;
+  const here = inThisTab.get(draftKey) ?? new Map<number, SaveAnswerRequest>();
+  list.forEach((a) => here.set(a.question_id, a));
+  inThisTab.set(draftKey, here);
+  return false;
+}
+
+/** Take entries off a list, wherever it holds them. */
+function drop(draftKey: string, goes: (a: SaveAnswerRequest) => boolean): void {
+  const here = inThisTab.get(draftKey);
+  here?.forEach((a, id) => { if (goes(a)) here.delete(id); });
+  if (here?.size === 0) inThisTab.delete(draftKey);
+  const stored = readStored(draftKey);
+  const left = stored.filter((a) => !goes(a));
+  if (left.length !== stored.length) store(draftKey, left);
+}
+
+/** Put one question's answer on a list, in place of its earlier one. False when the browser refuses to store it. */
+function put(draftKey: string, answer: SaveAnswerRequest): boolean {
+  if (writeLocalDraft(draftKey, withAnswer(readStored(draftKey), answer))) {
+    const here = inThisTab.get(draftKey);
+    here?.delete(answer.question_id);
+    if (here?.size === 0) inThisTab.delete(draftKey);
+    return true;
+  }
+  // The older one must not be what a reload finds.
+  drop(draftKey, (a) => a.question_id === answer.question_id);
+  inThisTab.set(draftKey, new Map(inThisTab.get(draftKey)).set(answer.question_id, answer));
+  return false;
+}
+
+export const storeKeptAnswers = (sessionId: number, kept: SaveAnswerRequest[]): boolean => store(key(sessionId), kept);
+
 export const readKeptAnswers = (sessionId: number): SaveAnswerRequest[] => readList(key(sessionId));
+
+/** The newest pick for one question that the server has given no verdict on. */
+export const heldAnswer = (sessionId: number, questionId: number): SaveAnswerRequest | undefined =>
+  readKeptAnswers(sessionId).find((a) => a.question_id === questionId);
+
+/** Some of the answers waiting are in this tab only: the browser would not store them. */
+export const keptInTabOnly = (sessionId: number): boolean => inThisTab.has(key(sessionId));
 
 /** The very same save, as it reads after a trip through storage. */
 export const isSameSave = (a: SaveAnswerRequest, b: SaveAnswerRequest) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
- * Put one pick on this device, in place of any earlier one for its question: written before it is
- * sent, so a page that goes while the save is on its way loses nothing, and brings back no older
- * pick. Only its own question is touched, because another tab on the same paper may have added
- * others. False when the browser refuses storage.
+ * Put one pick on this device, in place of any earlier one for its question. Only its own question
+ * is touched, because another tab on the same paper may have added others. False when the browser
+ * refuses storage: then this tab holds it, and every read here still finds it.
  */
-export const holdAnswer = (sessionId: number, answer: SaveAnswerRequest): boolean =>
-  storeKeptAnswers(sessionId, withAnswer(readKeptAnswers(sessionId), answer));
+export const holdAnswer = (sessionId: number, answer: SaveAnswerRequest): boolean => put(key(sessionId), answer);
 
-/** The server has this pick (or refused it): take it off the list, unless a newer one has replaced it. */
-export function releaseAnswer(sessionId: number, answer: SaveAnswerRequest): void {
-  const all = readKeptAnswers(sessionId);
-  const left = all.filter((a) => !isSameSave(a, answer));
-  if (left.length !== all.length) storeKeptAnswers(sessionId, left);
+/** The server has given its verdict on this pick: take it off the list, unless a newer one has replaced it. */
+export const releaseAnswer = (sessionId: number, answer: SaveAnswerRequest): void =>
+  drop(key(sessionId), (a) => isSameSave(a, answer));
+
+const turns = new Map<number, Promise<unknown>>();
+
+/**
+ * Saves of one paper go out one after another, whichever visit to it asked: a page that was left with
+ * a slow save on its way shares the queue with the page opened after it, so neither can overtake the other.
+ */
+export function inTurn<T>(sessionId: number, send: () => Promise<T>): Promise<T> {
+  const run = (turns.get(sessionId) ?? Promise.resolve()).then(send);
+  turns.set(sessionId, run.catch(() => undefined));
+  return run;
 }
 
 export function clearKeptAnswers(sessionId: number): void {
-  clearLocalDraft(key(sessionId));
+  drop(key(sessionId), () => true);
 }
 
 /**
@@ -81,19 +138,17 @@ export const readUnrecorded = (sessionId: number): SaveAnswerRequest[] => readLi
 /** Keep a refused answer. False when the browser refuses storage. A save with no pick in it holds nothing to keep. */
 export function addUnrecorded(sessionId: number, answer: SaveAnswerRequest): boolean {
   if (answer.selected_option_ids.length === 0) return true;
-  return writeLocalDraft(unrecordedKey(sessionId), withAnswer(readUnrecorded(sessionId), answer));
+  return put(unrecordedKey(sessionId), answer);
 }
 
 /** A later answer to this question is on the server, so the refused one no longer matters. */
-export function dropUnrecorded(sessionId: number, questionId: number): void {
-  const all = readUnrecorded(sessionId);
-  const left = all.filter((a) => a.question_id !== questionId);
-  if (left.length === all.length) return;
-  if (left.length === 0) clearLocalDraft(unrecordedKey(sessionId));
-  else writeLocalDraft(unrecordedKey(sessionId), left);
-}
+export const dropUnrecorded = (sessionId: number, questionId: number): void =>
+  drop(unrecordedKey(sessionId), (a) => a.question_id === questionId);
 
-export const clearUnrecorded = (sessionId: number): void => clearLocalDraft(unrecordedKey(sessionId));
+export const clearUnrecorded = (sessionId: number): void => drop(unrecordedKey(sessionId), () => true);
+
+/** Some of them are in this tab only: the browser would not store them. */
+export const unrecordedInTabOnly = (sessionId: number): boolean => inThisTab.has(unrecordedKey(sessionId));
 
 /** Everything this device holds for a paper: for one the learner discarded, whose id can be used again. */
 export function clearDeviceCopies(sessionId: number): void {
@@ -102,7 +157,11 @@ export function clearDeviceCopies(sessionId: number): void {
 }
 
 /** The application was reset: exam ids start again, and an old answer must not join a new paper. */
-export const clearAllExamCopies = (): void => clearLocalDrafts('exam:');
+export function clearAllExamCopies(): void {
+  clearLocalDrafts('exam:');
+  inThisTab.clear();
+  turns.clear();
+}
 
 /** The refused answers that really are missing from this paper, as the server holds it, in question order. */
 export function unrecordedIn(
