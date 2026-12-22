@@ -26,6 +26,13 @@ describe('the Domain Home clock', () => {
     expect(timedOut(s, START_MS + 3_600_000)).toBe(true);
   });
 
+  // CP1 M2: an old or imported row with no start has no clock the browser can read either.
+  it('a timed session with no recorded start never runs out and has no deadline', () => {
+    const s = session({ started_at: null, seconds_remaining: null });
+    expect(timedOut(s, START_MS + 90 * 86_400_000)).toBe(false);
+    expect(nextDeadline([s], START_MS)).toBeNull();
+  });
+
   it('an untimed session never runs out', () => {
     const s = session({ time_allowed_seconds: null, seconds_remaining: null, session_kind: 'drill' });
     expect(timedOut(s, START_MS + 90 * 86_400_000)).toBe(false);

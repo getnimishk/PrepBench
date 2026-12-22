@@ -215,7 +215,7 @@ class HomeService:
                 "total": session.total_questions,
                 "started_at": session.start_time,
                 "time_allowed_seconds": session.time_allowed_seconds,
-                "resumable": session.start_time >= cutoff,
+                "resumable": session.start_time is not None and session.start_time >= cutoff,
                 "time_up": time_up,
                 "seconds_remaining": remaining,
             })

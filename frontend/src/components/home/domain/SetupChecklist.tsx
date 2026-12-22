@@ -35,7 +35,9 @@ export const StudyChecklistView: React.FC<{ checklist: StudyChecklist }> = ({ ch
   return (
     <Box>
       <Detail>Nothing to study here yet. PrepBench&apos;s built-in guides:</Detail>
-      {checklist.guides === null ? (
+      {checklist.guides === 'loading' ? (
+        <Detail sx={{ mt: '6px' }}>Reading PrepBench&apos;s guides…</Detail>
+      ) : checklist.guides === 'failed' ? (
         <Detail sx={{ mt: '6px' }}>Couldn&apos;t read PrepBench&apos;s guides.</Detail>
       ) : checklist.guides.length === 0 ? (
         <Detail sx={{ mt: '6px' }}>PrepBench has no built-in guides.</Detail>

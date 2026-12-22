@@ -6,6 +6,7 @@ import React from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { Box, Button, Typography } from '@mui/material';
 import { usePreparation } from '../../context/PreparationContext';
+import { usePrepLink } from '../../context/usePrepLink';
 import { getSubjectCapabilities } from '../../services/capabilities';
 import { withPrep } from '../../services/prepLinks';
 import { Note, Panel, PanelHead } from '../ui/primitives';
@@ -22,13 +23,14 @@ export const PrepStateNotice: React.FC<{
   /** Called after the learner confirms opening the preparation elsewhere (the gate moves focus). */
   onConfirmed?: () => void;
 }> = ({ onConfirmed }) => {
-  const { prepState, elsewhere, confirmElsewhere, domain, context, preparations } = usePreparation();
+  const { prepState, elsewhere, confirmElsewhere, domain, context, preparations, archivedPrep } = usePreparation();
+  const prepLink = usePrepLink();
 
   if (prepState === 'elsewhere' && elsewhere) {
     const { prep, domain: home, inDomain } = elsewhere;
     // A preparation in a Domain whose name can't be read (the Domains failed to load) is
     // still in a Domain: never described as standalone.
-    let sentence = `This page is for ${prep.name}, which you work on on its own.`;
+    let sentence = `This page is for ${prep.name}, which stands on its own.`;
     let action = `Open ${prep.name}`;
     if (home) {
       sentence = `This page is for ${prep.name}, in ${home.name}.`;
@@ -47,6 +49,15 @@ export const PrepStateNotice: React.FC<{
         >
           {action}
         </Button>
+      </Note>
+    );
+  }
+
+  if (prepState === 'unknown' && archivedPrep) {
+    return (
+      <Note role="status">
+        <Typography sx={{ fontWeight: 700, mb: 1 }}>{`${archivedPrep.name} is archived.`}</Typography>
+        <Button variant="outlined" size="small" component={RouterLink} to={prepLink('/preparations')}>My Preparations</Button>
       </Note>
     );
   }
@@ -76,9 +87,11 @@ export const PrepStateNotice: React.FC<{
 export const WhichPreparation: React.FC<{ navKey: NavKey | null; path: string }> = ({ navKey, path }) => {
   const { domain, preparations } = usePreparation();
   if (!domain) return null;
-  const members = new Set(domain.tracks.map((t) => t.id));
-  const supporting = preparations.filter((p) => members.has(p.id)
-    && (navKey === null || isNavKeySupported(navKey, getSubjectCapabilities(p), p, 'track')));
+  // In the learner's order: the Domain's tracks come sorted by position, as PrepBar lists them.
+  const supporting = domain.tracks
+    .map((t) => preparations.find((p) => p.id === t.id))
+    .filter((p): p is NonNullable<typeof p> => p !== undefined)
+    .filter((p) => navKey === null || isNavKeySupported(navKey, getSubjectCapabilities(p), p, 'track'));
 
   return (
     <Panel>

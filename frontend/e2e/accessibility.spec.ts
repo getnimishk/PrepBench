@@ -269,6 +269,32 @@ test('the exam runner in a Domain, with its plain bar, passes in both themes', a
   }
 });
 
+// Phase 2 minor P2-5: the screens that ask or name an owner instead of showing the page -- "Which
+// preparation?", a page for a preparation elsewhere, and a record of another preparation.
+test('the owner notices pass the accessibility check in both themes', async ({ page, request }) => {
+  await trackApi(page);
+  test.setTimeout(300_000);
+  const a = await createCertification(request, 'Accessible Owner A');
+  const b = await createCertification(request, 'Accessible Owner B');
+  const alone = await createCertification(request, 'Accessible Alone');
+  const domain = await createDomain(request, 'Accessible Owners', [a.id, b.id]);
+  const routes = ['/question-bank', `/question-bank?prep=${alone.id}`, `/subjects/${a.id}?prep=${b.id}`];
+  await request.put('/api/v1/settings', { data: { theme: 'light' } });
+  try {
+    await page.goto('/');
+    await pickContext(page, domain.name);
+    await page.goto(routes[0]);
+    await expect(page.getByText('Which preparation?')).toBeVisible();
+    await page.goto(routes[1]);
+    await expect(page.getByText(`This page is for ${alone.name}, which stands on its own.`)).toBeVisible();
+    await page.goto(routes[2]);
+    await expect(page.getByText(`belongs to ${a.name}.`)).toBeVisible();
+    await auditBothThemes(page, routes);
+  } finally {
+    await request.put('/api/v1/settings', { data: { theme: 'light' } });
+  }
+});
+
 // Controls fade their background but not their text colour, so a theme switch
 // that fades leaves them in one mode's text on the other mode's fill for as long
 // as it runs -- the dark accent on the light accentSoft, 2:1, on the avatar. The

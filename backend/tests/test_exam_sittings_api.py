@@ -227,3 +227,27 @@ def test_a_sitting_changes_neither_readiness_nor_evidence(client, made):
     before = readiness_and_evidence()
     assert _record(client, cert["id"], result="passed", valid_until="2028-11-01").status_code == 201
     assert readiness_and_evidence() == before
+
+
+def test_the_too_late_answer_names_the_limit_it_applies(client, made, monkeypatch):
+    """Audit M1: tomorrow (UTC) is accepted, so the refusal can't say "in the future"."""
+    from app.services import exam_sitting_service
+
+    frozen = date(2026, 12, 31)
+    monkeypatch.setattr(exam_sitting_service, "utc_today", lambda: frozen)
+    cert = made()
+    res = _record(client, cert["id"], sat_on=(frozen + timedelta(days=2)).isoformat())
+    assert res.status_code == 422, res.text
+    assert res.json()["detail"] == "The date sat cannot be later than tomorrow (UTC)."
+
+
+def test_a_preparation_deleted_while_its_sitting_is_saved_is_a_404_not_a_500(client, made, monkeypatch):
+    """CP1 M4: the insert fails on the foreign key when the preparation went away after it
+    was read. Reproduced by reading a preparation that no longer exists."""
+    from app.models.subject import Subject, SubjectKind
+    from app.services import exam_sitting_service
+
+    gone = Subject(id=987654, name="Gone", kind=SubjectKind.CERTIFICATION)
+    monkeypatch.setattr(exam_sitting_service.ExamSittingService, "_require", lambda self, subject_id: gone)
+    res = client.post(_url(987654), json={"sat_on": "2026-11-01", "result": "passed"})
+    assert res.status_code == 404, res.text

@@ -39,12 +39,15 @@ def session_clock(session: ExamSession, now: datetime) -> Tuple[Optional[int], b
     """The server's one definition of "out of time" (Phase 3, R8): seconds left
     and whether time is up, by the wall clock from `start_time`.
 
-    An untimed paper is (None, False) at any age. A timed one is up when its
+    An untimed paper, or one with no `start_time`, is (None, False) at any age. A timed one is up when its
     seconds left reach 0, which is the deadline itself; the save grace
     (ANSWER_GRACE_SECONDS) is separate and unchanged. Home's resumable session,
     the unfinished-sessions read and the exam detail all use this.
     """
     if not session.time_allowed_seconds:
+        return None, False
+    if session.start_time is None:
+        # An old or imported row with no start: no clock can be read from it (CP1 M2).
         return None, False
     elapsed = (now - session.start_time).total_seconds()
     remaining = max(0, int(session.time_allowed_seconds - elapsed))
@@ -547,8 +550,9 @@ class ExamEngine:
         # The time limit is the server's, not the page's. Enforced only in the
         # browser, a paper could be answered after its clock ran out by leaving the
         # tab closed until the time was up and then reopening it -- and a timed
-        # mock is only readiness evidence if the time was real.
-        if session.time_allowed_seconds:
+        # mock is only readiness evidence if the time was real. A paper with no
+        # recorded start has no deadline, as `session_clock` says.
+        if session.time_allowed_seconds and session.start_time is not None:
             deadline = session.start_time + timedelta(
                 seconds=session.time_allowed_seconds + ANSWER_GRACE_SECONDS
             )

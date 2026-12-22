@@ -103,6 +103,43 @@ describe('SessionAction', () => {
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/exam/7?timeUp=ask'));
   });
 
+  // Audit M9: a read that answers after the learner went elsewhere must not take them to the runner.
+  it('a check that answers after the page is gone opens nothing', async () => {
+    let answer: (v: unknown) => void = () => {};
+    getExamDetails.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    const view = render(
+      <MemoryRouter>
+        <SessionAction sessionId={7} title="Mock 7" href="/exam/7?timeUp=ask" label="Continue" timed timedOut={false}
+          lineId="line-7" onExpired={vi.fn()} onSubmitted={vi.fn()} announce={vi.fn()} />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole('link', { name: 'Continue' }));
+    view.unmount();
+    answer(detail({}));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('a check that answers after a newer click opens only the newer one', async () => {
+    const answers: Array<(v: unknown) => void> = [];
+    getExamDetails.mockImplementation(() => new Promise((resolve) => { answers.push(resolve); }));
+    const common = { label: 'Continue', timed: true, timedOut: false, onExpired: vi.fn(), onSubmitted: vi.fn(), announce: vi.fn() };
+    render(
+      <MemoryRouter>
+        <SessionAction {...common} sessionId={7} title="Mock 7" href="/exam/7?timeUp=ask" lineId="line-7" />
+        <SessionAction {...common} sessionId={8} title="Mock 8" href="/exam/8?timeUp=ask" lineId="line-8" />
+      </MemoryRouter>,
+    );
+    const [first, second] = screen.getAllByRole('link', { name: 'Continue' });
+    fireEvent.click(first);
+    fireEvent.click(second);
+    answers[1](detail({ id: 8 }));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/exam/8?timeUp=ask'));
+    answers[0](detail({}));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(navigate).toHaveBeenCalledTimes(1);
+  });
+
   it('a modified click is not intercepted', () => {
     setup();
     const event = fireEvent.click(screen.getByRole('link', { name: 'Continue' }), { ctrlKey: true });

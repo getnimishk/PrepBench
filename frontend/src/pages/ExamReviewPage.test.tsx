@@ -211,6 +211,64 @@ describe('ExamReviewPage: whose review it is', () => {
     expect(await screen.findByText('This mock review belongs to Professional.')).toBeInTheDocument();
   });
 
+  // Phase 2 minor P2-10: only the latest sitting's reads apply.
+  const twoSittings = () => {
+    const Go = () => { const nav = useNavigate(); return <button onClick={() => nav('/exam-review/2')}>next sitting</button>; };
+    render(
+      <MemoryRouter initialEntries={['/exam-review/1']}>
+        <Routes><Route path="/exam-review/:sessionId" element={<><ExamReviewPage /><Go /></>} /></Routes>
+      </MemoryRouter>,
+    );
+  };
+
+  it("a sitting's late answer never replaces the next sitting's", async () => {
+    let answerFirst: (d: unknown) => void = () => {};
+    mockGetExamDetails.mockImplementation((id: number) => (id === 1
+      ? new Promise((r) => { answerFirst = r; })
+      : Promise.resolve({ ...mockOf(1), id: 2, title: 'Second sitting', questions: makeExamDetail().questions.map((q) => ({ ...q, text: `Second ${q.text}` })) })));
+    inContext(1, { kind: 'domain', id: 2 });
+    twoSittings();
+    await userEvent.click(screen.getByRole('button', { name: 'next sitting' }));
+    expect(await screen.findByText('Second Question 1 text')).toBeInTheDocument();
+    answerFirst({ ...mockOf(1), id: 1 });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.getByText('Second Question 1 text')).toBeInTheDocument();
+    expect(screen.queryByText('Question 1 text')).toBeNull();
+  });
+
+  it("the last sitting's owner failing late doesn't make the next one unreadable", async () => {
+    mockGetExamDetails.mockImplementation(async (id: number) => ({ ...mockOf(id === 1 ? 8 : 1), id }));
+    let failFirst: (e: unknown) => void = () => {};
+    let answerSecond: (s: unknown) => void = () => {};
+    mockGetSubject.mockImplementation((id: number) => (id === 8
+      ? new Promise((_, rej) => { failFirst = rej; })
+      : new Promise((r) => { answerSecond = r; })));
+    inContext(1, { kind: 'domain', id: 2 });
+    twoSittings();
+    await waitFor(() => expect(mockGetSubject).toHaveBeenCalledWith(8));
+    await userEvent.click(screen.getByRole('button', { name: 'next sitting' }));
+    await waitFor(() => expect(mockGetSubject).toHaveBeenCalledWith(1));
+    failFirst(new Error('offline'));
+    await new Promise((r) => setTimeout(r, 20));
+    // Still checking the second sitting's owner: never "could not be read" from the first's failure.
+    expect(screen.queryByText(/could not be read/)).toBeNull();
+    answerSecond(T);
+    expect(await screen.findByText('Question 1 text')).toBeInTheDocument();
+  });
+
+  // Already true (the loading state unmounts the review between sittings); pinned so a change keeps it.
+  it('a new sitting opens at its first question, not the last one\'s position', async () => {
+    mockGetExamDetails.mockImplementation(async (id: number) => ({ ...mockOf(1), id }));
+    inContext(1, { kind: 'domain', id: 2 });
+    twoSittings();
+    expect(await screen.findByText('Question 1 text')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /^Next/ }));
+    expect(await screen.findByText('Question 2 text')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'next sitting' }));
+    await waitFor(() => expect(mockGetExamDetails).toHaveBeenCalledWith(2));
+    expect(await screen.findByText('Question 1 text')).toBeInTheDocument();
+  });
+
   it("an archived preparation's sitting isn't shown", async () => {
     mockGetExamDetails.mockResolvedValue(mockOf(9));
     mockGetSubject.mockResolvedValue({ ...SUBJECT, id: 9, name: 'Old', is_archived: true });

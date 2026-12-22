@@ -8,6 +8,7 @@ import {
   DAY, NOW, TODAY, ago, attempt, cert, domain, input, roadmap, session, sitting, skill, topic, withRoadmaps,
 } from './fixtures';
 import { KAFKA_LAB } from '../kafkaLab/lab';
+import { WATERMARK_CHALLENGE } from '../lakehouse/pipelineChallenges';
 import type { ContentPackDetail } from '../../types/contentPack';
 import type { MockHistoryItem } from '../../types/exam';
 import type { InterviewQuestion } from '../../types/interviewQuestion';
@@ -273,6 +274,15 @@ describe('Domain Home: the Domain\'s own roadmap', () => {
     expect(stepOf(m, 6).lines).toEqual(['2 of 3 topics completed']);
   });
 
+  // I1/I2 review M3: one roadmap definition, started in the Domain and by a skill, with different progress.
+  it('the same roadmap in the Domain and in a skill shows each context its own progress', () => {
+    const here = roadmap(31, 'Shared path', [topic('One', 'completed'), topic('Two')], { status_here: 'active' });
+    const there = roadmap(31, 'Shared path', [topic('One', 'completed'), topic('Two', 'completed'), topic('Three')]);
+    const m = build(input({ members: [ADF], reads: { 6: withRoadmaps(there) }, domainReads: { ...withRoadmaps(here), attempts: [] } }));
+    expect(m.steps[0]).toMatchObject({ kind: 'domain-roadmap', lines: ['1 of 2 topics completed'] });
+    expect(stepOf(m, 6).lines).toEqual(['2 of 3 topics completed']);
+  });
+
   it('a roadmap linked to the Domain but not started there is still its step, offering Start', () => {
     const r = roadmap(31, 'Databricks path', [topic('Lakehouse basics')], { status_here: 'available' });
     const m = build(input({ members: [ADF], domainReads: { ...withRoadmaps(r), attempts: [] } }));
@@ -296,11 +306,23 @@ describe('Domain Home: the Domain\'s own roadmap', () => {
 
 describe('Domain Home: unfinished sessions', () => {
   it('a mock older than three days is not Finish your mock: the ladder continues and the mock is under Pick up here with "Started <date>"', () => {
-    const old = session(4, { started_at: '2026-12-07T09:00:00', resumable: false });
+    // Noon UTC, and the expected day worked out in this machine's own zone: the test holds in any
+    // time zone, not only near UTC (CP2 M6).
+    const old = session(4, { started_at: '2026-12-07T12:00:00', resumable: false });
     const m = build(input({ members: [CCDAK], reads: { 4: { unfinished: [old] } } }));
     expect(stepOf(m, 4).action?.label).toBe('Take another mock');
     const item = m.pickUp.find((p) => p.key === `session:${old.session_id}`);
-    expect(item?.lines).toContain('Started 7 Dec 2026');
+    const local = new Date(Date.UTC(2026, 11, 7, 12));
+    expect(item?.lines).toContain(`Started ${local.getDate()} Dec 2026`);
+    expect(item?.actionLabel).toBe('Continue');
+  });
+
+  it('a session with no recorded start is listed with no Started line and no since', () => {
+    const undated = session(4, { started_at: null, resumable: false, time_allowed_seconds: 3600, seconds_remaining: null });
+    const m = build(input({ members: [CCDAK], reads: { 4: { unfinished: [undated] } } }));
+    const item = m.pickUp.find((p) => p.key === `session:${undated.session_id}`);
+    expect(item?.lines.some((l) => l.startsWith('Started'))).toBe(false);
+    expect(item?.since).toBeNull();
     expect(item?.actionLabel).toBe('Continue');
   });
 
@@ -635,7 +657,8 @@ describe('Domain Home: separation', () => {
   it('no figure is computed across preparations', () => {
     const m = build(input({ members: [cert(1, 'A'), cert(2, 'B'), ADF] }));
     expect(Object.keys(m).sort()).toEqual([
-      'allEvidence', 'gaps', 'header', 'pathChecklist', 'pickUp', 'pickUpUnknown', 'proven', 'recent', 'steps', 'study',
+      'allEvidence', 'gaps', 'header', 'pathChecklist', 'pickUp', 'pickUpUnknown', 'proven', 'provenUnknown', 'recent',
+      'recentUnknown', 'steps', 'study',
       'studyChecklist',
     ]);
     for (const s of m.steps) {
@@ -920,5 +943,66 @@ describe('Domain Home: checklists', () => {
     expect(hasRoadmap.studyChecklist).toBeNull();
     const unknownRoadmaps = build(input({ members: [CCDAK], catalogue, reads: { 4: { roadmaps: 'failed' } } }));
     expect(unknownRoadmaps.studyChecklist).toBeNull();
+  });
+});
+
+describe('Domain Home: what failed or is loading is said, never dropped (deferred findings)', () => {
+  // CP2 M1 / audit M4: a failed read of the Domain's roadmaps dropped its step without a word.
+  it("a failed read of the Domain's roadmaps puts a line on the path", () => {
+    const m = build(input({ members: [CCDAK], domainReads: { roadmaps: 'failed', details: {}, attempts: [] } }));
+    const own = m.steps.find((s) => s.kind === 'domain-roadmap');
+    expect(own).toMatchObject({ action: null, lines: ["Couldn't read its roadmaps, so its next step isn't shown."] });
+    const loading = build(input({ members: [CCDAK], domainReads: { roadmaps: undefined, details: {}, attempts: [] } }));
+    expect(loading.steps.some((s) => s.kind === 'domain-roadmap')).toBe(false);
+  });
+
+  // Audit M3: a half-answered scenario vanished, unmarked, when its pack couldn't be read.
+  it("a scenario with answered checks whose pack can't be read marks its owner unknown", () => {
+    const answered = attempt('s6:kafka@2:lag:check-0', {
+      subject_id: 6, challenge_id: 'kafka/lag/check/0', scenario_fingerprint: 'pack_version=2', completed_at: ago(DAY),
+    });
+    const m = build(input({ members: [KAFKA_READER], reads: { 6: { attempts: [answered] } }, packDetails: { 'kafka@2': 'failed' } }));
+    expect(m.pickUp).toEqual([]);
+    expect(m.pickUpUnknown).toEqual(['ADF']);
+  });
+
+  // Audit M5: Proven and Recent disappeared when their reads failed.
+  it('names whose evidence and recent work could not be read', () => {
+    const m = build(input({
+      members: [CCDAK, ADF],
+      reads: { 4: { evidence: 'failed', mocks: [] }, 6: { evidence: evidence([]), sayIt: 'failed' } },
+      domainReads: { roadmaps: [], details: {}, attempts: [], evidence: evidence([]) },
+    }));
+    expect(m.provenUnknown).toEqual(['CCDAK']);
+    expect(m.recentUnknown).toEqual(['CCDAK', 'ADF']);
+  });
+
+  // Audit M6: the Study checklist said "Couldn't read" while the catalogue was still loading.
+  it("keeps the Study checklist's guides loading apart from failed", () => {
+    expect(build(input({ members: [CCDAK], catalogue: undefined })).studyChecklist?.guides).toBe('loading');
+    expect(build(input({ members: [CCDAK], catalogue: 'failed' })).studyChecklist?.guides).toBe('failed');
+  });
+});
+
+describe('Domain Home: wording and order (deferred findings)', () => {
+  // I1/I2 review M2.
+  it('a one-topic roadmap reads "1 of 1 topic completed"', () => {
+    const r = roadmap(11, 'One', [topic('A', 'completed')]);
+    expect(stepOf(build(input({ members: [ADF], reads: { 6: withRoadmaps(r) } })), 6).lines).toContain('1 of 1 topic completed');
+  });
+
+  // CP2 M3: the newest mock is the newest by its start, whatever order the server sent.
+  it('Finish your mock opens the newest resumable mock even when the read lists an older one first', () => {
+    const older = session(4, { session_id: 31, started_at: ago(2 * DAY), resumable: true });
+    const newer = session(4, { session_id: 32, started_at: ago(3600), resumable: true });
+    const step = stepOf(build(input({ members: [CCDAK], reads: { 4: { unfinished: [older, newer] } } })), 4);
+    expect(step.actionKey).toBe('session:32');
+  });
+
+  // CP2 M5: open Lakehouse challenges each say which challenge they are.
+  it("an open Lakehouse challenge is titled by its challenge", () => {
+    const lk = attempt('lk:6:semiconductor-v1@1:w', { subject_id: 6, challenge_id: WATERMARK_CHALLENGE.id });
+    const m = build(input({ members: [KAFKA_READER], reads: { 6: { attempts: [lk] } } }));
+    expect(m.pickUp[0].title).toBe(`Lakehouse Lab: ${WATERMARK_CHALLENGE.title}`);
   });
 });

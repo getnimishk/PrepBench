@@ -329,7 +329,8 @@ def test_the_app_reads_the_copied_pins(old_install):
 def test_a_step_that_cannot_verify_rolls_back_and_a_retry_backs_up_again(old_install):
     """Atomic: a pin whose preparation is gone fails the foreign key check, so nothing is
     copied, no marker is written and startup refuses. The next start backs up again and
-    keeps the first backup, the one recovery restores (§9.6)."""
+    keeps the first backup: the attempt's first, taken before anything changed, which is the one
+    recovery restores (§9.6), never the retry's."""
     from app.core.database import MigrationFailedError
 
     con = sqlite3.connect(old_install)
@@ -352,8 +353,8 @@ def test_a_step_that_cannot_verify_rolls_back_and_a_retry_backs_up_again(old_ins
     _dispose()
     backups = sorted((old_install.parent / "backups").glob("pre-domains-pins-v1-*.db"))
     assert len(backups) == 2
-    oldest = _schema_objects(backups[0])
-    assert ("table", "learning_domains") not in oldest["objects"]
+    first = _schema_objects(backups[0])  # the attempt's first backup: before any schema change
+    assert ("table", "learning_domains") not in first["objects"]
 
 
 # ---- the resolver ------------------------------------------------------------------------------------

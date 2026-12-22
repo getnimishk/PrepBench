@@ -166,8 +166,8 @@ export interface PathChecklist {
 }
 
 export interface StudyChecklist extends Target {
-  /** PrepBench's built-in guides; null while the catalogue is unknown. */
-  guides: (Target & { packId: string; title: string })[] | null;
+  /** PrepBench's built-in guides, or whether the catalogue is still loading or failed. */
+  guides: (Target & { packId: string; title: string })[] | 'loading' | 'failed';
   note: string;
 }
 
@@ -181,10 +181,14 @@ export interface DomainHomeModel {
   gaps: Gap[];
   /** Top five, strongest then newest (D10). */
   proven: ProvenItem[];
+  /** Whose evidence couldn't be read, so Proven may be missing some. */
+  provenUnknown: string[];
   /** One link per owner: the Domain, then each active preparation. */
   allEvidence: (Target & { label: string })[];
   /** Newest ten. */
   recent: RecentItem[];
+  /** Whose recent work couldn't all be read, so Recent may be missing some. */
+  recentUnknown: string[];
   /** Set when the Domain has no active preparation. */
   pathChecklist: PathChecklist | null;
   /** Set when no guide is in effect and no roadmap is in use (D8). */

@@ -14,10 +14,16 @@ import type { DomainHomeModel } from '../../../services/domainHome/types';
 /** Proven (D10): what the service levels demonstrated or evidenced, each with its owner; never a total. */
 export const ProvenSection: React.FC<{ model: DomainHomeModel; busy: boolean }> = ({ model, busy }) => {
   const prepLink = usePrepLink();
-  if (!busy && model.proven.length === 0) return null;
+  const unknown = model.provenUnknown;
+  if (!busy && model.proven.length === 0 && unknown.length === 0) return null;
   return (
     <DomainSection id="domain-proven" title="Proven" eyebrow="Strongest first" busy={busy}>
-      {model.proven.length === 0 ? <Detail>Reading your evidence…</Detail> : (
+      {unknown.length > 0 && (
+        <Detail sx={{ mb: '8px' }}>
+          Couldn&apos;t read the evidence of {unknown.join(', ')}, so this list may be missing some.
+        </Detail>
+      )}
+      {model.proven.length === 0 ? (busy ? <Detail>Reading your evidence…</Detail> : null) : (
         <Box component="ul" sx={{ m: 0, p: 0, listStyle: 'none', display: 'grid', gap: '10px' }}>
           {model.proven.map((p) => (
             <Box component="li" key={p.key}>

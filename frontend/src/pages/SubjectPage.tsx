@@ -60,6 +60,8 @@ export const SubjectPage: React.FC = () => {
   const [coverage, setCoverage] = useState<FormatCoverage[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Deleted since the link was made: said plainly, with no Retry that could never work (P2-6).
+  const [gone, setGone] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const facts = useOverviewFacts(subject?.id);
 
@@ -71,19 +73,31 @@ export const SubjectPage: React.FC = () => {
     let cancelled = false;
     setLoading(true);
     setError(null);
+    setGone(false);
     Promise.all([getSubject(id), getSubjectCoverage(id)])
       .then(([s, c]) => {
         if (cancelled) return;
         setSubject(s);
         setCoverage(c);
       })
-      .catch((err) => { if (!cancelled) setError(loadFailed('Could not load this preparation', err)); })
+      .catch((err) => {
+        if (cancelled) return;
+        if ((err as { response?: { status?: number } })?.response?.status === 404) setGone(true);
+        else setError(loadFailed('Could not load this preparation', err));
+      })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [id, loadAttempt]);
 
   if (loading) {
     return <LoadingState label="Loading this preparation…" />;
+  }
+  if (gone) {
+    return (
+      <Alert severity="info" action={<Button color="inherit" size="small" component={RouterLink} to={prepLink('/preparations', null)}>My Preparations</Button>}>
+        This preparation no longer exists.
+      </Alert>
+    );
   }
   if (error || !subject) {
     return (

@@ -34,14 +34,35 @@ describe('useExpiryTick', () => {
     expect(vi.getTimerCount()).toBe(1);
     act(() => { vi.advanceTimersByTime(60_000); });
     expect(result.current).toBe(START + 90_000);
-    expect(vi.getTimerCount()).toBe(0);
+    // Only the local midnight is left to wait for.
+    expect(vi.getTimerCount()).toBe(1);
   });
 
-  it('arms nothing when no timed session has time left', () => {
+  it('with no timed session left, waits only for the local midnight', () => {
     const out = session(4, { started_at: naive(START - 120_000), time_allowed_seconds: 60 });
     const untimed = session(4);
     renderHook(() => useExpiryTick([out, untimed]));
-    expect(vi.getTimerCount()).toBe(0);
+    expect(vi.getTimerCount()).toBe(1);
+  });
+
+  // Audit M8: "today" (a pass expiring, a sitting's date) moves at the learner's midnight.
+  it("moves now at the learner's local midnight, with no deadline and no reload", () => {
+    const late = new Date(2026, 11, 17, 23, 59, 30).getTime();
+    const midnight = new Date(2026, 11, 18, 0, 0, 0).getTime();
+    vi.setSystemTime(late);
+    const { result } = renderHook(() => useExpiryTick([session(4)]));
+    act(() => { vi.advanceTimersByTime(29_000); });
+    expect(result.current).toBe(late);
+    act(() => { vi.advanceTimersByTime(1_000); });
+    expect(result.current).toBe(midnight);
+  });
+
+  // Audit M7: a deadline weeks away is past setTimeout's limit (about 24.8 days), which fires at once.
+  it('a deadline weeks away does not move now early', () => {
+    const longPaper = session(4, { started_at: naive(START), time_allowed_seconds: 40 * 86_400 });
+    const { result } = renderHook(() => useExpiryTick([longPaper]));
+    act(() => { vi.advanceTimersByTime(1_000); });
+    expect(result.current).toBe(START);
   });
 
   it('clears its timer on unmount', () => {

@@ -110,6 +110,14 @@ describe('PrepGate', () => {
     expect(mounts).toBe(0);
   });
 
+  it('an archived preparation with no working context is named as archived, with the focus areas', () => {
+    state = nowhere({ prepState: 'unknown', archivedPrep: { ...CCDAK, name: 'Old CCDAK', is_archived: true } });
+    renderGate('/question-bank?prep=4');
+    expect(screen.getByText('Old CCDAK is archived. Choose where you work.')).toBeInTheDocument();
+    expect(screen.queryByText(/no longer exists/)).toBeNull();
+    expect(mounts).toBe(0);
+  });
+
   it('an unknown preparation with no working context offers the focus areas', async () => {
     state = nowhere({ prepState: 'unknown' });
     renderGate('/question-bank?prep=999');

@@ -18,13 +18,15 @@ import type { ExamSitting } from '../../../types/subject';
  */
 export const SittingDialog: React.FC<{
   open: boolean;
+  /** The opener handles focus on close (its button may be gone after a correction). */
+  disableRestoreFocus?: boolean;
   subjectId: number;
   name: string;
   today: string;
   corrects?: ExamSitting | null;
   onClose: () => void;
   onSaved: (s: ExamSitting) => void;
-}> = ({ open, subjectId, name, today, corrects = null, onClose, onSaved }) => {
+}> = ({ open, subjectId, name, today, corrects = null, onClose, onSaved, disableRestoreFocus = false }) => {
   const [satOn, setSatOn] = useState('');
   const [result, setResult] = useState<'passed' | 'failed' | ''>('');
   const [validUntil, setValidUntil] = useState('');
@@ -59,7 +61,7 @@ export const SittingDialog: React.FC<{
 
   const titleId = `sitting-dialog-${subjectId}`;
   return (
-    <Dialog open={open} onClose={onClose} aria-labelledby={titleId} fullWidth maxWidth="xs">
+    <Dialog open={open} onClose={onClose} aria-labelledby={titleId} fullWidth maxWidth="xs" disableRestoreFocus={disableRestoreFocus}>
       <DialogTitle id={titleId}>{corrects ? `Correct a sitting of ${name}` : `Record a sitting of ${name}`}</DialogTitle>
       <DialogContent>
         <Box sx={{ display: 'grid', gap: '14px', pt: '4px' }}>

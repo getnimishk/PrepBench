@@ -71,7 +71,7 @@ const CertificationPanel: React.FC<{ goal: CertificationGoal }> = ({ goal }) => 
 
       <Actions sx={{ mt: '14px' }}>
         {reviewPending && (
-          <Button variant="contained" onClick={() => navigate(prepLink('/review?start=1'))}>
+          <Button variant="contained" onClick={() => navigate(prepLink('/review?start=1', goal.subject_id))}>
             {goal.done > 0 ? 'Continue review' : 'Start review'}
           </Button>
         )}

@@ -81,6 +81,26 @@ describe('RecordOwnerCheck', () => {
     expect(openPreparation).toHaveBeenCalledWith(ASSOCIATE.id, '/exam-review/9?prep=8');
   });
 
+  // Phase 2 minor P2-4 / S1: in the same Domain, "Open it there" keeps the page, so nothing else
+  // moves focus; the button goes, and focus would fall to the page. It goes to the page's heading.
+  it('after Open it there in the same Domain, focus goes to the page heading, not the page', async () => {
+    const page = (owner: RecordOwner) => (
+      <MemoryRouter initialEntries={['/exam-review/9?prep=8']}>
+        <main id="main-content">
+          <RecordOwnerCheck what="mock review" owner={owner}><h1>Mock review</h1></RecordOwnerCheck>
+        </main>
+      </MemoryRouter>
+    );
+    const { rerender } = render(page(s(ASSOCIATE)));
+    await userEvent.click(screen.getByRole('button', { name: 'Open it there' }));
+    // The provider now has Associate open: the record is shown.
+    mockPrep = { ...mockPrep, selectedId: ASSOCIATE.id };
+    rerender(page(s(ASSOCIATE)));
+    const heading = screen.getByRole('heading', { name: 'Mock review' });
+    await vi.waitFor(() => expect(heading).toHaveFocus());
+    expect(heading).toHaveAttribute('tabindex', '-1');
+  });
+
   it('a record of a preparation, with none open, names it', () => {
     mockPrep = { ...mockPrep, selectedId: null };
     show(s(ASSOCIATE));

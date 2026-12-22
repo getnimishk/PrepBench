@@ -3924,9 +3924,16 @@
             "type": "string"
           },
           "start_time": {
-            "format": "date-time",
-            "title": "Start Time",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Time"
           },
           "status": {
             "$ref": "#/components/schemas/ExamStatus"
@@ -3981,8 +3988,7 @@
           "correct_count",
           "passing_percentage",
           "time_spent_seconds",
-          "current_question_index",
-          "start_time"
+          "current_question_index"
         ],
         "title": "ExamDetailResponse",
         "type": "object"
@@ -4157,9 +4163,16 @@
             "type": "string"
           },
           "start_time": {
-            "format": "date-time",
-            "title": "Start Time",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Time"
           },
           "status": {
             "$ref": "#/components/schemas/ExamStatus"
@@ -4209,8 +4222,7 @@
           "correct_count",
           "passing_percentage",
           "time_spent_seconds",
-          "current_question_index",
-          "start_time"
+          "current_question_index"
         ],
         "title": "ExamSessionResponse",
         "type": "object"
@@ -15259,9 +15271,16 @@
             "type": "string"
           },
           "started_at": {
-            "format": "date-time",
-            "title": "Started At",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
           },
           "status": {
             "enum": [
@@ -15315,7 +15334,6 @@
           "status",
           "answered",
           "total",
-          "started_at",
           "resumable",
           "time_up"
         ],

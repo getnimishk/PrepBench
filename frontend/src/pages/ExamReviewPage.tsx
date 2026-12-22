@@ -39,24 +39,32 @@ export const ExamReviewPage: React.FC = () => {
 
   const sid = sessionId ? parseInt(sessionId, 10) : 0;
 
+  // Only the latest read applies: a sitting left, or a retry overtaken, answers into nothing (P2-10).
+  const latestRead = useRef(0);
   const fetchExamDetails = () => {
     if (isNaN(sid) || sid <= 0) return;
+    const read = ++latestRead.current;
+    const current = () => read === latestRead.current;
     setLoading(true);
     setFetchError(null);
     setSubjectUnreadable(false);
     setSubject(null);
     getExamDetails(sid)
       .then((detail) => {
+        if (!current()) return;
         setExam(detail);
         if (detail.subject_id) {
-          getSubject(detail.subject_id).then(setSubject).catch(() => setSubjectUnreadable(true));
+          getSubject(detail.subject_id)
+            .then((s) => { if (current()) setSubject(s); })
+            .catch(() => { if (current()) setSubjectUnreadable(true); });
         }
       })
       .catch((err) => {
+        if (!current()) return;
         console.error(err);
         setFetchError(loadFailed('Could not load this review', err));
       })
-      .finally(() => setLoading(false));
+      .finally(() => { if (current()) setLoading(false); });
   };
 
   useEffect(() => {

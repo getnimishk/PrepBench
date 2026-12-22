@@ -15,18 +15,26 @@ import type { DomainHomeModel } from '../../../services/domainHome/types';
 export const RecentSection: React.FC<{ model: DomainHomeModel; busy: boolean }> = ({ model, busy }) => {
   const prepLink = usePrepLink();
   const [show, setShow] = useState(false);
-  if (!busy && model.recent.length === 0) return null;
+  const unknown = model.recentUnknown;
+  if (!busy && model.recent.length === 0 && unknown.length === 0) return null;
   return (
     <DomainSection id="domain-recent" title="Recent" busy={busy}>
-      <Button
-        size="small"
-        variant="text"
-        aria-expanded={show}
-        aria-controls="domain-recent-list"
-        onClick={() => setShow((v) => !v)}
-      >
-        {show ? 'Hide recent activity' : `Show recent activity (${model.recent.length})`}
-      </Button>
+      {unknown.length > 0 && (
+        <Detail sx={{ mb: '6px' }}>
+          Couldn&apos;t read everything of {unknown.join(', ')}, so this list may be missing some.
+        </Detail>
+      )}
+      {model.recent.length > 0 && (
+        <Button
+          size="small"
+          variant="text"
+          aria-expanded={show}
+          aria-controls="domain-recent-list"
+          onClick={() => setShow((v) => !v)}
+        >
+          {show ? 'Hide recent activity' : `Show recent activity (${model.recent.length})`}
+        </Button>
+      )}
       {show && (
         <Box component="ul" id="domain-recent-list" sx={{ m: 0, mt: '8px', pl: '18px', display: 'grid', gap: '4px' }}>
           {model.recent.map((r) => (

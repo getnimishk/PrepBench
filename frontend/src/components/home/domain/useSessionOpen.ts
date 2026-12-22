@@ -2,7 +2,7 @@
 // Licensed under the PolyForm Noncommercial License 1.0.0 (see LICENSE).
 // Commercial use requires a separate licence from the copyright holder.
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getExamDetails } from '../../../services/api';
 import { remainingSeconds } from '../../../services/examClock';
@@ -28,6 +28,9 @@ export interface SessionTarget {
 
 export type CheckState = 'idle' | 'checking' | 'failed';
 
+/** The newest open across every item: a check answering after a newer click acts on nothing. */
+let latestOpen = 0;
+
 /**
  * Opening a session from Domain Home (D20). An untimed one opens at once. A timed one is
  * read first: the server's `time_up` and the browser's clock both have to show time left
@@ -39,6 +42,12 @@ export function useSessionOpen(t: SessionTarget): { state: CheckState; open: () 
   const [state, setState] = useState<CheckState>('idle');
   const [focusLine, setFocusLine] = useState(false);
   const { sessionId, title, href, timed, timedOut, lineId, onExpired, onSubmitted, announce } = t;
+  // Audit M9: a check that answers after the page is gone, or after a newer click, does nothing.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   useEffect(() => {
     if (!focusLine) return;
@@ -47,16 +56,19 @@ export function useSessionOpen(t: SessionTarget): { state: CheckState; open: () 
   }, [focusLine, lineId]);
 
   const open = useCallback(() => {
+    const mine = ++latestOpen;
     if (!timed) { navigate(href); return; }
     setState('checking');
     getExamDetails(sessionId).then((d) => {
+      if (!mounted.current) return;
       setState('idle');
+      if (mine !== latestOpen) return;
       if (d.status !== 'in_progress' && d.status !== 'paused') {
         announce(`${title} was already submitted.`);
         onSubmitted(sessionId);
         return;
       }
-      const out = d.time_up || remainingSeconds(d.start_time, d.time_allowed_seconds ?? undefined) === 0;
+      const out = d.time_up || remainingSeconds(d.start_time ?? undefined, d.time_allowed_seconds ?? undefined) === 0;
       if (out && !timedOut) {
         onExpired(sessionId);
         announce(`Time ran out on ${title}. Nothing was submitted.`);
@@ -64,7 +76,7 @@ export function useSessionOpen(t: SessionTarget): { state: CheckState; open: () 
         return;
       }
       navigate(href);
-    }, () => setState('failed'));
+    }, () => { if (mounted.current) setState('failed'); });
   }, [timed, navigate, href, sessionId, title, timedOut, onExpired, onSubmitted, announce]);
 
   return { state, open };

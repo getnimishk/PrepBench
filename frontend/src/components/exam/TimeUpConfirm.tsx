@@ -17,12 +17,14 @@ export const TimeUpConfirm: React.FC<{
   kind: 'mock' | 'drill';
   /** The server's count from its latest read. */
   savedOnServer: number;
-  /** Kept answers and a pick the server just refused: never sent from here. */
+  /** Answers kept on this device from a visit the server couldn't reach: never sent from here. */
   heldOnDevice: number;
+  /** The pick the server just refused as late: shown, never kept and never sent (audit M11). */
+  refusedPick?: boolean;
   submitting: boolean;
   error: string | null;
   onSubmit: () => void;
-}> = ({ title, kind, savedOnServer, heldOnDevice, submitting, error, onSubmit }) => {
+}> = ({ title, kind, savedOnServer, heldOnDevice, refusedPick = false, submitting, error, onSubmit }) => {
   // It replaces the question view (on load, or after a refused save), so focus would fall to the
   // page: it goes to the heading, which a screen reader reads with what the server holds and,
   // when there are any, the answers on this device that won't be sent.
@@ -30,6 +32,8 @@ export const TimeUpConfirm: React.FC<{
   useEffect(() => { heading.current?.focus(); }, []);
   const savedId = useId();
   const heldId = useId();
+  const refusedId = useId();
+  const described = [savedId, ...(refusedPick ? [refusedId] : []), ...(heldOnDevice > 0 ? [heldId] : [])].join(' ');
   return (
   <>
     <PageHead
@@ -37,7 +41,7 @@ export const TimeUpConfirm: React.FC<{
       title="Time ran out on this paper"
       titleRef={heading}
       titleTabIndex={-1}
-      titleDescribedBy={heldOnDevice > 0 ? `${savedId} ${heldId}` : savedId}
+      titleDescribedBy={described}
     />
     <Panel component="section" aria-label="What submitting it does" sx={{ maxWidth: 720 }}>
       <Detail id={savedId}>{`${answersWord(savedOnServer)} ${savedOnServer === 1 ? 'is' : 'are'} already saved on the server.`}</Detail>
@@ -46,6 +50,11 @@ export const TimeUpConfirm: React.FC<{
           ? 'Submitting it records the paper with those answers, and it counts as a mock toward readiness.'
           : 'Submitting it records the paper with those answers.'}
       </Detail>
+      {refusedPick && (
+        <Detail id={refusedId} sx={{ mt: '6px' }}>
+          Your last answer wasn&apos;t saved: the server had already called time.
+        </Detail>
+      )}
       {heldOnDevice > 0 && (
         <Detail id={heldId} sx={{ mt: '6px' }}>
           {`${answersWord(heldOnDevice)} kept on this device ${heldOnDevice === 1 ? "isn't" : "aren't"} saved on the server, and this page won't send them.`}

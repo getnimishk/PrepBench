@@ -27,7 +27,7 @@ A Domain's name is never another live Domain's or a preparation's, ignoring case
 
 The header picker ("Working in") lists the Domains, then the standalone preparations. A preparation inside a Domain isn't listed: you open it from its Domain's Home, and the address then names it (`?prep=<id>`), so a refresh, Back or a copied link opens the same page for the same preparation. Picking in the header opens that Domain's or preparation's Home. Your choice is remembered as `prepbench.selectedContext`.
 
-Under the header, a bar says where you are: the Domain, the open preparation (a switcher to the Domain's other preparations, which never changes the header) and the page. Every link inside a preparation keeps it. A link to another preparation's page names that preparation. If it is in another Domain, or stands alone, the page asks before opening it, and the header changes only when you click. A mock review, a preparation's overview or a linked question that belongs to another preparation isn't shown under the open one: the page names whose it is, with **Open it there**. During a sitting or a recording, the bar is plain text with nothing to click.
+Under the header, a bar says where you are: the Domain, the open preparation (a switcher to the Domain's other preparations, which never changes the header) and the page. Every link inside a preparation keeps it. A link to another preparation's page names that preparation. If it is in another Domain, or stands alone, the page asks before opening it, and the header changes only when you click. An address naming an archived preparation says it is archived, and one naming a deleted preparation's overview says it no longer exists. If your Domains can't be read, the header picker says its list may be missing some, with **Try again**. A mock review, a preparation's overview or a linked question that belongs to another preparation isn't shown under the open one: the page names whose it is, with **Open it there**. During a sitting or a recording, the bar is plain text with nothing to click.
 
 ## What a Domain has
 
@@ -85,14 +85,14 @@ Nothing is put in a Domain by the upgrade. The old `subject_content_packs` table
 There are no reverse steps, so going back means restoring the backup:
 1. Stop PrepBench.
 2. Move `exam_simulator.db`, `exam_simulator.db-wal` and `exam_simulator.db-shm` out of `backend/data/`, to somewhere safe.
-3. Copy the **first** backup **the upgrade you are undoing** took to `backend/data/exam_simulator.db`. Its name says which upgrade took it, by the first step that upgrade ran: `pre-domains-pins-v1-<time>.db` for the upgrade to Domains, `pre-domains-order-v1-<time>.db` for the upgrade to Domain Home's release (the time is UTC). If there are several of that name, take the **earliest one from this upgrade**: the one taken the first time you started the new release.
-   - Never a later one because it is newest. It was taken after a start that failed, and it may already hold part of that start's changes: restoring it can bring the problem back.
-   - If you restored once before and then upgraded again, this upgrade's first backup is the earliest of that name dated after that restore.
+3. Copy the **first** backup **the upgrade you are undoing** took to `backend/data/exam_simulator.db`. Its name says which upgrade took it, by the first step that upgrade ran (`pre-`, the step's name with hyphens for underscores, then the time in UTC): `pre-domains-pins-v1-<time>.db` for the upgrade to Domains, `pre-domains-order-v1-<time>.db` for the upgrade to Domain Home's release, and for an upgrade from a release in between, the first step it still had to run (`pre-domains-m3-v1-<time>.db`, for instance). If there are several of that name, take the **earliest one from this upgrade**: the one taken the first time you started the new release.
+   - Never a later one because it is newest. It was taken after a start that failed or was interrupted, and it may already hold part of that start's changes: restoring it can bring the problem back.
+   - If you restored once before and then upgraded again, this upgrade's first backup is the earliest of that name dated after that restore. The time in the name is UTC, not your local time.
    - Never a backup named after another step: an older one would also undo every upgrade since.
    - If you can't tell which backup is this upgrade's first, stop. Don't guess: restore nothing until you know.
 4. Start the release you had **before that upgrade**.
 
-This upgrade's first backup was taken before it changed anything, so it is the previous release's database as it was when you started the upgrade. A later backup of the same name is not: it was taken after a failed start. Work done after the upgrade is in neither. Backups are kept until you delete them.
+This upgrade's first backup was taken before it changed anything, so it is the previous release's database as it was when you started the upgrade. A later backup of the same name is not: it was taken after a start that failed or was interrupted. Work done after the upgrade is in neither. Backups are kept until you delete them.
 
 ## See also
 

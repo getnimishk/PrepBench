@@ -2,7 +2,7 @@
 // Licensed under the PolyForm Noncommercial License 1.0.0 (see LICENSE).
 // Commercial use requires a separate licence from the copyright holder.
 
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Link as RouterLink, useLocation } from 'react-router-dom';
 import { Box, Button, Typography } from '@mui/material';
 import { usePreparation } from '../../context/PreparationContext';
@@ -37,6 +37,21 @@ export const RecordOwnerCheck: React.FC<{
   const { provided, selectedId, preparations, openPreparation } = usePreparation();
   const { pathname, search } = useLocation();
   const prepLink = usePrepLink();
+  // "Open it there" inside the same Domain keeps the page mounted, so nothing else moves focus,
+  // and the button it was on goes: it moves to the page's heading once the record shows (P2-4).
+  const opening = useRef(false);
+  const shown = owner !== undefined && owner !== null && owner !== 'unavailable' && owner.id === selectedId;
+  useEffect(() => {
+    if (!shown || !opening.current) return undefined;
+    opening.current = false;
+    const frame = requestAnimationFrame(() => {
+      const main = document.getElementById('main-content');
+      const target = main?.querySelector<HTMLElement>('h1') ?? main;
+      if (target && target !== main && !target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+      target?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [shown]);
 
   // Outside a provider (unit tests of a page alone), as the gate does: the page.
   if (provided === false) return <>{children}</>;
@@ -74,7 +89,7 @@ export const RecordOwnerCheck: React.FC<{
     body = (
       <>
         <Typography sx={{ fontWeight: 700, mb: 1 }}>{`This ${what} belongs to ${owner.name}.`}</Typography>
-        <Button variant="contained" size="small" onClick={() => openPreparation(owner.id, `${pathname}${search}`)}>
+        <Button variant="contained" size="small" onClick={() => { opening.current = true; openPreparation(owner.id, `${pathname}${search}`); }}>
           Open it there
         </Button>
       </>

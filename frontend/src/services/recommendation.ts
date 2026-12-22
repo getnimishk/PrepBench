@@ -174,6 +174,15 @@ export function explainVerdict(readiness: Readiness): Explanation | null {
 }
 
 /**
+ * Where picking an unfinished paper up goes. A timed one (the server reports its seconds left)
+ * carries `timeUp=ask`, so a paper out of time asks before it submits, as Domain Home's links
+ * do (R6); the runner ignores it while time is left.
+ */
+export function resumeTo(r: Resumable): string {
+  return `/exam/${r.session_id}${r.seconds_remaining !== null && r.seconds_remaining !== undefined ? '?timeUp=ask' : ''}`;
+}
+
+/**
  * The one action, chosen from the evidence rather than offered as a menu.
  *
  * The ladder Home has always used, moved here so its reasoning can be shown and
@@ -197,7 +206,7 @@ export function nextAction({
       label: 'Unfinished session',
       ...explainResumable(resumable),
       cta: 'Pick it up',
-      to: `/exam/${resumable.session_id}`,
+      to: resumeTo(resumable),
     };
   }
   // Stale evidence outranks reading, and only here. Everywhere else in this

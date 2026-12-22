@@ -685,7 +685,7 @@ named after **that release's** first data step in the current upgrade attempt: t
 took, before anything changed, which is the previous release's database as it was then. A backup of the
 same name taken again after a failed start may hold part of that start's changes (§9.4) and is never
 restored; nor is a backup named after another step (an earlier release's would lose everything done in
-between). **[Correction, Domain navigation phase 3; the learner's decision of 2026-12-18]** This first said "the oldest", then "the newest"; neither is the rule. Below, `pre-domains-m3-…` stands for whichever step
+between). If that backup can't be identified, stop rather than guess (§9.6). **[Correction, Domain navigation phase 3; the learner's decision of 2026-12-18]** This first said "the oldest", then "the newest"; neither is the rule. Below, `pre-domains-m3-…` stands for whichever step
 is being recovered.
 
 ### 9.4 Order at startup
@@ -709,7 +709,9 @@ is being recovered.
      upgrade's first data step in the current attempt, never a retry's (§9.6). **[Correction, Domain navigation phase 3; the learner's decision of 2026-12-18]**
      This said "the oldest", then "the newest". Each start backs up the database as it is
      then. The first backup is the only one taken before any of that upgrade's schema changes. A failed
-     step is logged and the start goes on (`_log_migration_failure`), so a later backup of the same name
+     step is logged and the remaining steps still run (`_log_migration_failure`); only then does startup
+     refuse (`_raise_if_migrations_failed`). A start that is interrupted part-way keeps its changes too.
+     So a later backup of the same name
      also holds every table, column and trigger that start added, but no marker. The previous release
      can trip over them: from a failed `domains_pins_v1` start, `trg_roadmap_resources_plan_insert`
      refuses the previous release's plan-sheet import (it writes `purpose = 'plan'` with no
@@ -778,8 +780,10 @@ and `docs/wiki`:
    before Domains, `pre-domains-order-v1-…` for one upgrading from Domains to Domain navigation phase 3).
    Of the backups with that name from the current upgrade attempt, copy the **earliest** (taken before
    the first start of the new release tried the migration) to `exam_simulator.db`. If the learner
-   restored before and upgraded again, the current attempt's backups are those dated after that restore.
-   Never a later retry's backup because it is newest: it may hold part of a failed start's changes.
+   restored before and upgraded again, the current attempt's backups are those dated after that restore
+   (the time in a backup's name is UTC, not the learner's local time).
+   Never a later retry's backup because it is newest: it may hold part of a failed or interrupted start's
+   changes.
    Never a backup named after another step: an earlier release's loses everything since. If the
    attempt's first backup can't be identified, stop and investigate; never guess.
    **[Correction, Domain navigation phase 3; the learner's decision of 2026-12-18]** This step said "the **oldest** `backups/pre-domains-*.db`", then "the newest". **[Fact, phase E]** The backup is
@@ -789,7 +793,7 @@ and `docs/wiki`:
 
 The backup from an upgrade's first start predates every schema change of that upgrade (§9.4 step 0), so
 it is exactly the previous release's database: no new tables, columns, triggers or marker. A backup taken
-again after a failed start is not: it also holds the tables, columns and triggers that start added, but
+again after a failed or interrupted start is not: it also holds the tables, columns and triggers that start added, but
 no marker (§9.4), which is why it is never the one restored. **[Correction, Domain navigation phase 3]**
 This said every backup predates the schema change.
 
@@ -865,8 +869,8 @@ Two pinned cases:
   stops startup with the database file byte-for-byte unchanged and no partial backup left behind.
 - **Retry after a failed step 4:** a second start backs up again and keeps the first backup, the one
   recovery restores. The retry test checks that the first has no `learning_domains` table (the full
-  no-new-table, column or trigger check is the backup test's). **[Correction, Domain navigation phase 3; the learner's decision of 2026-12-18]**
-  This said "recovery names the oldest one", then "the newest".
+  no-new-table, column or trigger check is the backup test's). **[Correction, Domain navigation phase 3;
+  the learner's decision of 2026-12-18]** This said "recovery names the oldest one", then "the newest".
 - **Fresh install:** no backup is taken.
 - **Preconditions:** progress on an unassociated roadmap stops the step and names the roadmap.
 - **Fresh install:** marker written, zero counts.

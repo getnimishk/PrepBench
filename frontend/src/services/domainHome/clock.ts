@@ -12,12 +12,13 @@ import { remainingSeconds, serverTimeMs } from '../examClock';
  * session never runs out.
  */
 export function timedOut(s: UnfinishedSession, now: number): boolean {
-  return s.time_up || remainingSeconds(s.started_at, s.time_allowed_seconds, now) === 0;
+  // With no recorded start there is no clock to read: only the server can say it ran out.
+  return s.time_up || (s.started_at !== null && remainingSeconds(s.started_at, s.time_allowed_seconds, now) === 0);
 }
 
 /** When a timed session runs out, in epoch ms, by the same reading of `started_at`. */
 function deadline(s: UnfinishedSession): number | null {
-  if (!s.time_allowed_seconds || s.time_allowed_seconds <= 0) return null;
+  if (!s.time_allowed_seconds || s.time_allowed_seconds <= 0 || s.started_at === null) return null;
   const startMs = serverTimeMs(s.started_at);
   return Number.isNaN(startMs) ? null : startMs + s.time_allowed_seconds * 1000;
 }

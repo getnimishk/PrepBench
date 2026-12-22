@@ -66,7 +66,7 @@ function sidebarTarget(item: NavEntry, ctx: SidebarContext): { to: string } | { 
   const pending = item.key === 'lab' && capabilities?.learningLabStatus === 'INTEGRATION_PENDING';
 
   if (inDomain && selectedId !== null) {
-    if (!isNavKeySupported(item.key, capabilities, selected ?? { id: selectedId }, 'track')) {
+    if (!isNavKeySupported(item.key, capabilities, selected, 'track')) {
       return { disabledReason: pending ? `${item.label} (Integration pending for ${subjectName})` : `${item.label} (Not configured for ${subjectName})` };
     }
     return { to: item.key === 'home' ? '/' : ctx.prepLink(item.path) };
@@ -87,7 +87,7 @@ function sidebarTarget(item: NavEntry, ctx: SidebarContext): { to: string } | { 
     return { to: item.path };
   }
 
-  if (!isNavKeySupported(item.key, capabilities, selected ?? (selectedId ? { id: selectedId } : null), 'track')) {
+  if (!isNavKeySupported(item.key, capabilities, selected, 'track')) {
     return { disabledReason: pending ? `${item.label} (Integration pending for ${subjectName})` : `${item.label} (Not configured for ${subjectName})` };
   }
   return { to: item.path };

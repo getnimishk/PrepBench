@@ -58,7 +58,8 @@ class ExamSittingService:
                 f"{subject.name!r} is a skill: only a certification has exam sittings."
             )
         if req.sat_on > utc_today() + timedelta(days=1):
-            raise UnprocessableException("The date sat cannot be in the future.")
+            # Tomorrow is allowed: the learner may be a day ahead of UTC (plan §6).
+            raise UnprocessableException("The date sat cannot be later than tomorrow (UTC).")
 
         if req.supersedes_id is not None:
             target = (
@@ -89,6 +90,9 @@ class ExamSittingService:
             self.db.rollback()
             if req.supersedes_id is not None and self._superseded_by(req.supersedes_id) is not None:
                 raise ConflictException(ALREADY_CORRECTED)
+            # The preparation deleted after it was read: the same answer as an unknown one.
+            if self.db.get(Subject, subject_id) is None:
+                raise ResourceNotFoundException("Subject", subject_id)
             raise
         self.db.refresh(sitting)
         return self._response(sitting, None)

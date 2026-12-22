@@ -79,6 +79,8 @@ describe('ChangeOrderDialog', () => {
     screen.getByRole('button', { name: 'Move Platform up' }).focus();
     await user.keyboard('{Enter}');
     expect(rows()[1]).toContain('Platform');
+    // Mid-list React keeps the moved row's node, so focus stays with or without the fix; the
+    // boundary assertions below are what fail without it.
     expect(screen.getByRole('button', { name: 'Move Platform up' })).toHaveFocus();
     await user.keyboard(' ');
     expect(rows()[0]).toContain('Platform');

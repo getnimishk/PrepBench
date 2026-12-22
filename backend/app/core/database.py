@@ -94,10 +94,11 @@ def _raise_if_migrations_failed() -> None:
         f"Recovery steps in docs/wiki/Domains.md: stop PrepBench, move exam_simulator.db, "
         f"-wal and -shm aside, and copy to exam_simulator.db, from backups/ (the folder next "
         f"to it), the backup this upgrade took before its first start tried the migration. "
-        f"Select the earliest backup from the current upgrade attempt whose name matches this "
-        f"upgrade's first data step. The prefix depends on the upgrade: for example, "
-        f"pre-domains-pins-v1-<UTC timestamp>.db for the Domains pins upgrade, or "
-        f"pre-domains-order-v1-<UTC timestamp>.db for this Domain Home release. Do not select "
+        f"Select the earliest backup from the current upgrade attempt named after this "
+        f"upgrade's first data step: pre-, the step's name with hyphens for underscores, then "
+        f"the UTC time, for example pre-domains-pins-v1-<UTC timestamp>.db for the upgrade to "
+        f"Domains, or pre-domains-order-v1-<UTC timestamp>.db for the upgrade to Domain Home's "
+        f"release. Do not select "
         f"a later backup with the same prefix merely because it is newer; a backup made by a "
         f"retry may contain partial changes from the failed start. Never use a backup named "
         f"after another step. If you can't identify that backup, stop and do not guess. Once "
@@ -1417,6 +1418,30 @@ _LEGACY_PROGRESS = (
 )
 
 
+def _m3_stranded_message(stranded) -> str:
+    """Why the m3 step stopped, and the one backup that takes the learner back (Recovery in
+    docs/wiki/Domains.md). Decidable from the files in backups/ alone: the pins backup if this
+    attempt took one, else the m3 one; never another step's (222f0f7 minors)."""
+    names = "; ".join(f"roadmap {rid} ({title!r})" for rid, title in stranded)
+    several = len(stranded) > 1
+    return (
+        f"{DOMAINS_M3_STEP} stopped before changing anything: {names} {'have' if several else 'has'} progress, "
+        f"demonstrations, reads or sections you wrote, but {'belong' if several else 'belongs'} to no preparation, so "
+        f"there is no context to move them to. To link {'them' if several else 'it'}, go back to the previous release "
+        "as the Recovery steps in docs/wiki/Domains.md say: stop PrepBench and restore to "
+        "exam_simulator.db the first backup this upgrade took, from backups/ (the folder next to "
+        "it). That is the earliest backup of the current upgrade attempt named "
+        "pre-domains-pins-v1-<UTC timestamp>.db; if backups/ holds none of that name from this "
+        "attempt, the earliest named pre-domains-m3-v1-<UTC timestamp>.db. Never a backup named "
+        "after another step (pre-domains-order-v1 runs after this one), and never a later backup "
+        "with the same prefix merely because it is newer: a backup made by a retry may contain "
+        "partial changes from the failed start. If you can't identify that backup, stop and do "
+        "not guess. Start the release you had before this upgrade, link "
+        f"{'the roadmaps to their preparations' if several else 'the roadmap to its preparation'} there, "
+        "then upgrade again."
+    )
+
+
 def _domains_m3_v1(target_engine) -> None:
     """M-3 (spec §9.4 step 4, sub-steps 2-8): a roadmap's owner becomes an association
     and an enrolment, and what the roadmap held for that owner moves onto the enrolment.
@@ -1479,23 +1504,7 @@ def _domains_m3_v1(target_engine) -> None:
                 ") ORDER BY r.id"
             ).fetchall()
             if stranded:
-                names = "; ".join(f"roadmap {rid} ({title!r})" for rid, title in stranded)
-                raise _StepPreconditionFailed(
-                    f"{DOMAINS_M3_STEP} stopped before changing anything: {names} has progress, "
-                    "demonstrations, reads or sections you wrote, but belongs to no preparation, so "
-                    "there is no context to move them to. To link it, go back to the previous release "
-                    "as the Recovery steps in docs/wiki/Domains.md say: restore to exam_simulator.db "
-                    "this upgrade's first backup, the earliest in backups/ from the current upgrade "
-                    "attempt whose name matches the first data step of the entire upgrade, not this "
-                    "step itself. For this stop that is pre-domains-pins-v1-<UTC timestamp>.db, or "
-                    "pre-domains-m3-v1-<UTC timestamp>.db only if the release you upgraded from had "
-                    "already run the pins step; never pre-domains-order-v1, since that step runs "
-                    "after this one. Do not select a later backup with the same prefix merely "
-                    "because it is newer; a backup made by a retry may contain partial changes from "
-                    "the failed start. If you can't identify the first backup, stop and do not "
-                    "guess. Start the release you had before this upgrade, link the roadmap to its "
-                    "preparation there, then upgrade again."
-                )
+                raise _StepPreconditionFailed(_m3_stranded_message(stranded))
 
             from datetime import datetime, UTC
 
@@ -1905,8 +1914,10 @@ def backup_before_data_steps(target_engine=None):
     folders (CLAUDE.md rule 1). Named after the first pending step: recovery from an
     upgrade restores the first backup named after that upgrade's first data step in
     the current attempt, taken before anything changed; never a later retry's (a
-    failed start's changes stay, since a failed step is logged and the start goes
-    on) nor another step's (§9.6, docs/wiki/Domains.md). If the backup can't
+    failed or interrupted start's changes stay: a failed step is logged and the
+    remaining steps still run before startup refuses) nor another step's; if that
+    backup can't be identified, stop rather than guess (§9.6, docs/wiki/Domains.md).
+    If the backup can't
     be written, startup stops here, before any table, column, trigger or row has
     changed, and no partial file is left.
     """

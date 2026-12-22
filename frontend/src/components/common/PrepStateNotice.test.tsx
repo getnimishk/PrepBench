@@ -50,7 +50,7 @@ describe('PrepStateNotice (navigation design §5.2)', () => {
 
   it('asks before opening a standalone preparation, in its own words', async () => {
     await renderAt(<PrepStateNotice />, '/?prep=5', 'd:2');
-    expect(screen.getByText('This page is for Agentic AI, which you work on on its own.')).toBeInTheDocument();
+    expect(screen.getByText('This page is for Agentic AI, which stands on its own.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Open Agentic AI' })).toBeInTheDocument();
   });
 
@@ -58,6 +58,16 @@ describe('PrepStateNotice (navigation design §5.2)', () => {
     await renderAt(<PrepStateNotice />, '/?prep=999', 'd:2');
     expect(screen.getByText('This preparation no longer exists.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Go to Databricks Home' })).toHaveAttribute('href', '/');
+  });
+
+  // Phase 1 minor 7: an archived preparation exists; it is archived, and can be restored.
+  it('names an archived preparation as archived, with the way to restore it', async () => {
+    const archived = { ...NAV_PREPARATIONS[1], id: 9, name: 'Old Associate', slug: 'prep-9', is_archived: true };
+    mockGetSubjects.mockResolvedValue([...NAV_PREPARATIONS, archived]);
+    await renderAt(<PrepStateNotice />, '/?prep=9', 'd:2');
+    expect(screen.getByText('Old Associate is archived.')).toBeInTheDocument();
+    expect(screen.queryByText(/no longer exists/)).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'My Preparations' })).toHaveAttribute('href', '/preparations');
   });
 
   it('with nothing chosen, offers to choose where to work, and picks nothing', async () => {
@@ -87,6 +97,14 @@ describe('WhichPreparation', () => {
     expect(screen.getByRole('heading', { name: 'Which preparation?' })).toBeInTheDocument();
     const links = screen.getAllByRole('link');
     expect(links.map((l) => l.getAttribute('href'))).toEqual(['/question-bank?prep=7', '/question-bank?prep=8']);
+  });
+
+  // Audit M12: the learner's order (the Domain's tracks), not the order the preparations were read in.
+  it('lists them in the Domain\'s own order', async () => {
+    mockGetDomains.mockResolvedValue(NAV_DOMAINS.map((d) => (d.id === 2 ? { ...d, tracks: [...d.tracks].reverse() } : d)));
+    await renderAt(<WhichPreparation navKey="bank" path="/question-bank" />, '/question-bank', 'd:2');
+    const links = screen.getAllByRole('link');
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/question-bank?prep=8', '/question-bank?prep=7']);
   });
 
   it('says when no preparation in the Domain has the page', async () => {

@@ -6,7 +6,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { QuestionBankPage } from './QuestionBankPage';
 import { QUESTIONS_IMPORTED } from '../context/importLauncherContext';
 import { Question } from '../types/question';
@@ -37,6 +37,7 @@ const mockBulkDeleteQuestions = vi.fn();
 const mockGetQuestionFilters = vi.fn();
 const mockGetQuestion = vi.fn();
 const mockGetQuestionBankSummary = vi.fn();
+const mockGetSubject = vi.fn();
 
 vi.mock('../services/api', () => ({
   getQuestions: (...args: any[]) => mockGetQuestions(...args),
@@ -50,6 +51,7 @@ vi.mock('../services/api', () => ({
   getQuestionFilters: (...args: any[]) => mockGetQuestionFilters(...args),
   getQuestion: (...args: any[]) => mockGetQuestion(...args),
   getQuestionBankSummary: (...args: any[]) => mockGetQuestionBankSummary(...args),
+  getSubject: (...args: any[]) => mockGetSubject(...args),
 }));
 
 // These child components have their own substantial UI (multi-field forms,
@@ -461,6 +463,72 @@ describe('QuestionBankPage', () => {
       renderPage('/question-bank?question=42&prep=7');
       expect(await screen.findByText('This question belongs to Professional.')).toBeInTheDocument();
       expect(screen.queryByText('Detail Panel: Whose question is this?')).not.toBeInTheDocument();
+    } finally {
+      mockPrep = null;
+    }
+  });
+
+  // Phase 2 minors P2-2 and P2-3: the notice follows the address, and an unread owner can be read again.
+  it("the foreign question's notice goes when the address no longer names it", async () => {
+    const B = { id: 8, name: 'Professional', is_archived: false };
+    mockPrep = { provided: true, selectedId: 7, selected: { id: 7, name: 'Associate' }, context: { kind: 'domain', id: 2 },
+      preparations: [{ id: 7, name: 'Associate' }, B], openPreparation: vi.fn(), loading: false, capabilities: {} } as never;
+    const Drop: React.FC = () => { const navigate = useNavigate(); return <button type="button" onClick={() => navigate('/question-bank?prep=7')}>Drop</button>; };
+    try {
+      mockGetQuestions.mockResolvedValue({ items: [], total: 0 });
+      mockGetQuestion.mockResolvedValue({ ...makeQuestion(42, 'Whose question is this?'), subject_id: 8 });
+      render(
+        <MemoryRouter initialEntries={['/question-bank?question=42&prep=7']}>
+          <Routes><Route path="/question-bank" element={<><QuestionBankPage /><Drop /></>} /></Routes>
+        </MemoryRouter>,
+      );
+      expect(await screen.findByText('This question belongs to Professional.')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Drop' }));
+      await waitFor(() => expect(screen.queryByText('This question belongs to Professional.')).toBeNull());
+    } finally {
+      mockPrep = null;
+    }
+  });
+
+  // Review of the deferred fixes, M6: a provider refresh hands over a new list of the same preparations;
+  // the notice for the same question stays on screen through it, never blinking out.
+  it("the foreign question's notice stays through a refresh of the preparations list", async () => {
+    const B = { id: 8, name: 'Professional', is_archived: false };
+    const ctx = (list: unknown[]) => ({ provided: true, selectedId: 7, selected: { id: 7, name: 'Associate' }, context: { kind: 'domain', id: 2 },
+      preparations: list, openPreparation: vi.fn(), loading: false, capabilities: {} }) as never;
+    mockPrep = ctx([{ id: 7, name: 'Associate' }, B]);
+    try {
+      mockGetQuestions.mockResolvedValue({ items: [], total: 0 });
+      mockGetQuestion.mockResolvedValue({ ...makeQuestion(42, 'Whose question is this?'), subject_id: 8 });
+      const page = () => (
+        <MemoryRouter initialEntries={['/question-bank?question=42&prep=7']}>
+          <Routes><Route path="/question-bank" element={<QuestionBankPage />} /></Routes>
+        </MemoryRouter>
+      );
+      const { rerender } = render(page());
+      expect(await screen.findByText('This question belongs to Professional.')).toBeInTheDocument();
+      mockPrep = ctx([{ id: 7, name: 'Associate' }, { ...B }]);
+      rerender(page());
+      expect(screen.getByText('This question belongs to Professional.')).toBeInTheDocument();
+      await waitFor(() => expect(mockGetQuestion).toHaveBeenCalledTimes(2));
+      expect(screen.getByText('This question belongs to Professional.')).toBeInTheDocument();
+    } finally {
+      mockPrep = null;
+    }
+  });
+
+  it("an owner that couldn't be read offers Retry, which reads it again", async () => {
+    mockPrep = { provided: true, selectedId: 7, selected: { id: 7, name: 'Associate' }, context: { kind: 'domain', id: 2 },
+      preparations: [{ id: 7, name: 'Associate' }], openPreparation: vi.fn(), loading: false, capabilities: {} } as never;
+    try {
+      mockGetQuestions.mockResolvedValue({ items: [], total: 0 });
+      mockGetQuestion.mockResolvedValue({ ...makeQuestion(42, 'Whose question is this?'), subject_id: 9 });
+      mockGetSubject.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ id: 9, name: 'Old one', is_archived: true });
+      renderPage('/question-bank?question=42&prep=7');
+      expect(await screen.findByText('Whose question this is could not be read.')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+      expect(await screen.findByText('This question belongs to Old one, which is archived.')).toBeInTheDocument();
+      expect(mockGetSubject).toHaveBeenCalledTimes(2);
     } finally {
       mockPrep = null;
     }

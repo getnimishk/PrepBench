@@ -72,6 +72,25 @@ describe('PreparationPicker', () => {
     }
   });
 
+  // Phase 2 minor P2-1: a Domain's preparations missing from the list are explained, with a retry.
+  it('with the Domains unread, it says why their preparations are missing, and Try again reads them', async () => {
+    mockGetDomains.mockRejectedValueOnce(new Error('offline'));
+    renderPicker('t:5');
+    await userEvent.click(await screen.findByRole('button', { name: 'Working in: Agentic AI. Change where you work' }));
+    expect(screen.getByText("Couldn't read your Domains, so this list may be missing some.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Try again' }));
+    expect(mockGetDomains).toHaveBeenCalledTimes(2);
+    await userEvent.click(await screen.findByRole('button', { name: 'Working in: Agentic AI. Change where you work' }));
+    expect(await screen.findByRole('menuitem', { name: /^Databricks/ })).toBeInTheDocument();
+    expect(screen.queryByText(/Couldn't read your Domains/)).toBeNull();
+  });
+
+  it('says nothing about the Domains when they were read', async () => {
+    renderPicker('t:5');
+    await userEvent.click(await screen.findByRole('button', { name: 'Working in: Agentic AI. Change where you work' }));
+    expect(screen.queryByText(/Couldn't read your Domains/)).toBeNull();
+  });
+
   // Phase 2, Task 8 (Phase 1 minor 2): one press of Back undoes it.
   it('All contexts at a glance adds one history entry', async () => {
     renderPicker('t:5', '/practice');

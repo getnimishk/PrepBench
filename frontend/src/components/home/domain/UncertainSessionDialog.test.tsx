@@ -52,6 +52,18 @@ describe('UncertainSessionDialog', () => {
     expect(navigate.mock.calls[0][0]).not.toContain('prep=');
   });
 
+  // Audit M10: the dialog stayed open over a paper that turned out to be submitted already.
+  it('a paper found already submitted closes the dialog and says so', async () => {
+    api.getExamDetails.mockResolvedValue({ id: 7, status: 'completed', time_allowed_seconds: 3600, start_time: naive(Date.now()), time_up: false });
+    const props = setup();
+    fireEvent.click(screen.getByRole('button', { name: 'Open…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open it' }));
+    await waitFor(() => expect(props.onSubmitted).toHaveBeenCalledWith(7));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(props.announce).toHaveBeenCalledWith('Mock 7 was already submitted.');
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
   it('Cancel opens nothing and returns focus to Open…', async () => {
     setup();
     const open = screen.getByRole('button', { name: 'Open…' });
