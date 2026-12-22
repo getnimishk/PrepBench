@@ -266,8 +266,10 @@ together, so a refresh, Back, a copied link or a new tab opens the same page for
   needs no preparation (`/exam/:id` is `global`): a paper naming none opens as no one's, the header unchanged.
 - **Answers only this device holds (2026-12-22, `services/examOutbox.ts`):** a pick is written to the device when it is made,
   before it is sent (`holdAnswer`), and leaves only when the server has taken it, or the learner removes it (asked first). Storage is
-  changed one question at a time, never as a whole list, because another tab may be on the same paper; a kept answer that
-  another tab replaced or sent is not sent again, and a submit sends what another tab left waiting. Every submit sends the waiting ones first and never closes the paper while the server
+  changed one question at a time, never as a whole list, because another tab may be on the same paper; of a kept answer that
+  another tab replaced, the newer one is sent, never dropped for someone else to send (a submit may be waiting on it); one another tab sent is
+  not sent again; a submit sends what another tab left waiting. The clock and its retries fire once and give way to a submit under
+  way, so every submit that doesn't go through hands back to `handleTimeUp` (`stopFinishing`). Every submit sends the waiting ones first and never closes the paper while the server
   hasn't answered for one (`unsent > 0`). A 5xx is no verdict: the answer keeps waiting, and only when a try begun
   `GIVE_UP_AFTER_MS` (35 s) or more after the deadline, past the server's 30 s grace, still fails does the paper go in without it: in
   practice about 36 s after time ran out, and that answer isn't scored but is listed. It is a time, never a count of tries: clicks make tries. At a

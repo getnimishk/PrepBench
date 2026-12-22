@@ -127,6 +127,10 @@ export const ExamRunnerPage: React.FC = () => {
   // (services/examOutbox). Held here too, in case the browser won't store them.
   const refusedRef = useRef<SaveAnswerRequest[]>([]);
   const refusedStoredRef = useRef(true);
+  // Questions the learner left blank when the server would not take that. If it still has an earlier
+  // answer, that one is scored, and the page says so.
+  const clearedRef = useRef(new Set<number>());
+  const [stillScored, setStillScored] = useState<number[]>([]);
   // What of those a just-submitted paper really lacks, by the server's own copy of it.
   const [unrecorded, setUnrecorded] = useState<SaveAnswerRequest[]>([]);
   // When this page learned the time was up, for a server that says so before the browser's clock does.
@@ -219,7 +223,11 @@ export const ExamRunnerPage: React.FC = () => {
 
   /** The server refused this pick: it stays on this device, told apart from what is still to be sent. */
   const keepRefused = useCallback((answer: SaveAnswerRequest) => {
-    if (answer.selected_option_ids.length === 0) return;
+    if (answer.selected_option_ids.length === 0) {
+      clearedRef.current.add(answer.question_id);
+      return;
+    }
+    clearedRef.current.delete(answer.question_id);
     refusedRef.current = withAnswer(refusedRef.current, answer);
     if (!addUnrecorded(sid, answer)) refusedStoredRef.current = false;
   }, [sid]);
@@ -233,6 +241,7 @@ export const ExamRunnerPage: React.FC = () => {
   /** The server took this answer. */
   const noteSaved = useCallback((answer: SaveAnswerRequest, session: { answered_questions?: number } | undefined) => {
     onServerRef.current.set(answer.question_id, answer.selected_option_ids.join());
+    clearedRef.current.delete(answer.question_id);
     if (typeof session?.answered_questions === 'number') setSavedOnServer(session.answered_questions);
   }, []);
 
@@ -264,13 +273,23 @@ export const ExamRunnerPage: React.FC = () => {
       // learner submits it (§7.3).
       if (timeUpGuardRef.current === 'ask' && !submitting) return { unsent: keptRef.current.length, failed, refused };
       setSendingKept(true);
-      for (const answer of [...keptRef.current]) {
+      for (const queued of [...keptRef.current]) {
         // Replaced by a newer pick, or saved directly, since this pass began.
-        if (!keptRef.current.includes(answer)) continue;
-        // The same, by another tab on this paper: a newer pick is on the device, or this one has gone.
-        if (!memoryOnlyRef.current.has(answer) && !readKeptAnswers(sid).some((a) => isSameSave(a, answer))) {
-          updateKept(keptRef.current.filter((k) => k !== answer));
-          continue;
+        if (!keptRef.current.includes(queued)) continue;
+        let answer = queued;
+        if (!memoryOnlyRef.current.has(queued)) {
+          const held = readKeptAnswers(sid).find((a) => a.question_id === queued.question_id);
+          // Gone from the device: another tab on this paper has sent it.
+          if (!held) {
+            updateKept(keptRef.current.filter((k) => k !== queued));
+            continue;
+          }
+          // The device has a newer pick, not saved yet: that is the one to send. Never just dropped
+          // for someone else to send, because a submit may be waiting on this.
+          if (!isSameSave(held, queued)) {
+            answer = held;
+            updateKept(keptRef.current.map((k) => (k === queued ? held : k)));
+          }
         }
         try {
           noteSaved(answer, await saveExamAnswer(sid, answer));
@@ -296,7 +315,8 @@ export const ExamRunnerPage: React.FC = () => {
         updateKept(keptRef.current.filter((k) => k !== answer));
       }
       setSendingKept(false);
-      if (sent > 0 && keptRef.current.length === 0) setAllSent(true);
+      if (refused > 0) setAllSent(false);
+      else if (sent > 0 && keptRef.current.length === 0) setAllSent(true);
       if (refusedAnswers.length > 0) {
         const n = refusedAnswers.length;
         setNotRecorded(
@@ -506,7 +526,10 @@ export const ExamRunnerPage: React.FC = () => {
       releaseAnswer(sid, answer);
       // Too late for this one is too late for an older pick on its question, which must not
       // come back as the answer listed.
-      const dropOlder = () => updateKept(keptRef.current.filter((k) => k.question_id !== questionId));
+      // Found now: one picked while the server is asked about the time, below, is newer and stays.
+      const olderPick = keptRef.current.find((k) => k.question_id === questionId);
+      const dropOlder = () => updateKept(keptRef.current.filter((k) => k !== olderPick));
+      setAllSent(false);
       // A save refused because the clock has run out is not a network error.
       // The server enforces the limit; the paper is submitted with what was
       // saved in time, exactly as when the countdown reaches zero on screen.
@@ -517,8 +540,7 @@ export const ExamRunnerPage: React.FC = () => {
       }
       const undo = () => {
         // An older pick still waiting is the answer again, here and on the device.
-        const older = keptRef.current.find((k) => k.question_id === questionId);
-        if (older && !readKeptAnswers(sid).some((a) => a.question_id === questionId)) hold(older);
+        if (olderPick && !readKeptAnswers(sid).some((a) => a.question_id === questionId)) hold(olderPick);
         setAnsweredMap((prev) => {
           const reverted = new Map(prev);
           if (previousEntry !== undefined) {
@@ -599,8 +621,15 @@ export const ExamRunnerPage: React.FC = () => {
     }, AUTOSAVE_MS);
   }, [currentQuestion, persistAnswer, sid]);
 
-  const goToIndex = async (targetIdx: number) => {
+  /** Before saving what is on screen. A pick waiting to be saved for a question already left goes first, not away. */
+  const settlePick = () => {
+    const pick = autosaveRef.current ? pickRef.current : null;
     cancelAutosave();
+    if (pick && pick.question_id !== currentQuestion?.id) void persistAnswer(pick.question_id, pick.selected_option_ids);
+  };
+
+  const goToIndex = async (targetIdx: number) => {
+    settlePick();
     if (currentQuestion) {
       await persistAnswer(currentQuestion.id, selectedOptionIds, undefined, undefined, undefined, targetIdx);
     }
@@ -609,7 +638,7 @@ export const ExamRunnerPage: React.FC = () => {
 
   const handleNext = async () => {
     if (!currentQuestion) return;
-    cancelAutosave();
+    settlePick();
     const staysForExplanation = isPracticeMode && hasAnswer(currentQuestion, selectedOptionIds);
     const lastIdx = (examDetail?.questions.length ?? 1) - 1;
     const destination = staysForExplanation ? currentIdx : Math.min(currentIdx + 1, lastIdx);
@@ -691,7 +720,7 @@ export const ExamRunnerPage: React.FC = () => {
   };
 
   const saveAndExit = async () => {
-    cancelAutosave();
+    settlePick();
     if (currentQuestion) {
       await persistAnswer(currentQuestion.id, selectedOptionIds);
     }
@@ -715,20 +744,30 @@ export const ExamRunnerPage: React.FC = () => {
   };
 
   const openFinishConfirm = async () => {
-    cancelAutosave();
+    settlePick();
     if (await readyToSubmit()) setConfirmFinish(true);
+  };
+
+  /** The paper is not submitted after all. */
+  const stopFinishing = () => {
+    finishingRef.current = false;
+    setFinishing(false);
+    // The clock reaching zero, and each retry after it, comes once and gives way to a submit under
+    // way. If one came meanwhile it is owed: nothing else would submit the paper.
+    if (examDetail && remainingSeconds(examDetail.start_time ?? undefined, examDetail.time_allowed_seconds) === 0) {
+      handleTimeUpRef.current?.();
+    }
   };
 
   const handleFinish = async () => {
     if (finishingRef.current) return;
     finishingRef.current = true;
-    cancelAutosave();
+    settlePick();
     setFinishing(true);
     try {
       if (!await readyToSubmit()) {
         setConfirmFinish(false);
-        finishingRef.current = false;
-        setFinishing(false);
+        stopFinishing();
         return;
       }
       // Not submitted without answers the learner believes are in the paper.
@@ -744,8 +783,7 @@ export const ExamRunnerPage: React.FC = () => {
             + 'device but not on the server yet, so the paper was not submitted. Submit it again once the server answers.',
           );
         }
-        finishingRef.current = false;
-        setFinishing(false);
+        stopFinishing();
         return;
       }
       await finishExam(sid);
@@ -765,8 +803,7 @@ export const ExamRunnerPage: React.FC = () => {
       // that was just submitted, warning the user about work they already
       // saved. It lost that race often enough to fail the suite once the
       // machine was busy.
-      finishingRef.current = false;
-      setFinishing(false);
+      stopFinishing();
     }
   };
 
@@ -774,7 +811,11 @@ export const ExamRunnerPage: React.FC = () => {
   const settleRefused = useCallback((submitted: ExamDetail) => {
     if (!examDetail) return;
     setNotRecorded(null);
-    setUnrecorded(unrecordedIn(refusedRef.current, { ...examDetail, answers: submitted.answers ?? [] }));
+    const answers = submitted.answers ?? [];
+    setUnrecorded(unrecordedIn(refusedRef.current, { ...examDetail, answers }));
+    setStillScored(examDetail.question_ids_order.flatMap((id, i) => (
+      clearedRef.current.has(id) && answers.some((a) => a.question_id === id && a.selected_option_ids?.length > 0) ? [i + 1] : []
+    )));
   }, [examDetail]);
 
   /** Was this moment past the last at which the server could still take an answer? */
@@ -963,6 +1004,12 @@ export const ExamRunnerPage: React.FC = () => {
           <Box sx={{ mt: 1.5 }}>
             <UnrecordedList paper={examDetail} answers={unrecorded} onDevice={refusedStoredRef.current} />
           </Box>
+        )}
+        {stillScored.length > 0 && (
+          <Detail sx={{ mt: 1.5 }}>
+            {`You cleared ${stillScored.length === 1 ? 'question' : 'questions'} ${stillScored.join(', ')}, but the server couldn't save that, `
+              + `so ${stillScored.length === 1 ? 'its earlier answer was' : 'their earlier answers were'} scored.`}
+          </Detail>
         )}
       </DialogContent>
       <DialogActions>

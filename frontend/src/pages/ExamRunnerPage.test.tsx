@@ -39,15 +39,18 @@ vi.mock('../components/exam/ExplanationDrawer', () => ({
 // on, so the on-screen countdown reaches zero at the paper's real deadline.
 const timer = vi.hoisted(() => ({ fires: false }));
 vi.mock('../components/exam/ExamTimer', async () => {
-  const { useEffect } = await import('react');
+  const { useEffect, useRef } = await import('react');
   return {
     ExamTimer: ({ startTime, timeAllowedSeconds, onTimeUp }: any) => {
+      // Once, as the real one: whatever it finds the page doing, it doesn't call again.
+      const call = useRef(onTimeUp);
+      useEffect(() => { call.current = onTimeUp; }, [onTimeUp]);
       useEffect(() => {
         if (!timer.fires || !timeAllowedSeconds) return undefined;
         const left = Date.parse(startTime) + timeAllowedSeconds * 1000 - Date.now();
-        const t = setTimeout(onTimeUp, Math.max(0, left));
+        const t = setTimeout(() => call.current(), Math.max(0, left));
         return () => clearTimeout(t);
-      }, [startTime, timeAllowedSeconds, onTimeUp]);
+      }, [startTime, timeAllowedSeconds]);
       return <div>Timer</div>;
     },
   };
@@ -968,7 +971,7 @@ describe('ExamRunnerPage opened from Domain Home after its time ran out', () => 
     expect(picks()).toEqual([]);
   });
 
-  it('a kept answer another tab has replaced, or has sent, is not sent from here', async () => {
+  it('of a kept answer another tab has replaced, or has sent, only the newer one is sent from here', async () => {
     connection.report('online');
     storeKeptAnswers(7, [kept(1), kept(2)]);
     mockGetExamDetails.mockResolvedValue(paper(60_000, 3600));
@@ -980,7 +983,197 @@ describe('ExamRunnerPage opened from Domain Home after its time ran out', () => 
     mockSaveExamAnswer.mockReset().mockResolvedValue({});
     act(() => connection.report('online'));
     await flush();
-    expect(mockSaveExamAnswer).not.toHaveBeenCalled();
+    expect(mockSaveExamAnswer.mock.calls.map((c) => c[1].selected_option_ids)).toEqual([[12]]);
+    expect(picks()).toEqual([]);
+  });
+
+  // From the second review.
+
+  /** Kept after a failed save, with the server working again and time left. */
+  const keptAnswerThenRecovery = async (msAgo = 60_000) => {
+    connection.report('online');
+    mockGetExamDetails.mockResolvedValue(paper(msAgo, 3600));
+    mockSaveExamAnswer.mockRejectedValue(broken);
+    open('/exam/7');
+    await flush();
+    fireEvent.click(screen.getByText('Select Option A'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_600); });
+    expect(picks()).toEqual([[11]]);
+    mockSaveExamAnswer.mockReset().mockResolvedValue({});
+  };
+
+  it('a waiting answer changed and changed back is sent before the submit, however soon that comes', async () => {
+    await keptAnswerThenRecovery();
+    fireEvent.click(screen.getByText('Select Option B'));
+    fireEvent.click(screen.getByText('Select Option A'));
+    fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
+    await flush();
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, submit' }));
+    await flush();
+    expect(mockFinishExam).toHaveBeenCalledTimes(1);
+    expect(mockSaveExamAnswer.mock.calls.map((c) => c[1].selected_option_ids)).toEqual([[11]]);
+    expect(picks()).toEqual([]);
+  });
+
+  it('the same when the clock runs out in that moment', async () => {
+    await keptAnswerThenRecovery(3598_000);
+    fireEvent.click(screen.getByText('Select Option B'));
+    fireEvent.click(screen.getByText('Select Option A'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(450); });
+    await flush();
+    expect(mockFinishExam).toHaveBeenCalledTimes(1);
+    expect(mockSaveExamAnswer.mock.calls.map((c) => c[1].selected_option_ids)).toEqual([[11]]);
+    expect(picks()).toEqual([]);
+  });
+
+  it("a submit sends another tab's newer answer to a question this tab has waiting", async () => {
+    await keptAnswerThenRecovery();
+    storeKeptAnswers(7, [{ ...kept(1), selected_option_ids: [12] }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
+    await flush();
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, submit' }));
+    await flush();
+    expect(mockSaveExamAnswer.mock.calls.map((c) => c[1].selected_option_ids)).toEqual([[12]]);
+    expect(mockFinishExam).toHaveBeenCalledTimes(1);
+  });
+
+  /** A server that takes its time to fail. */
+  const slowlyBroken = () => new Promise((_, reject) => { setTimeout(() => reject(broken), 2_000); });
+
+  it('a submit under way when the clock runs out does not stop the paper going in by itself', async () => {
+    connection.report('online');
+    storeKeptAnswers(7, [kept(2)]);
+    mockGetExamDetails.mockResolvedValue(paper(3595_000, 3600));
+    mockSaveExamAnswer.mockRejectedValue(broken);
+    open('/exam/7');
+    await flush();
+    fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
+    await flush();
+    mockSaveExamAnswer.mockReset().mockImplementation(slowlyBroken);
+    await act(async () => { await vi.advanceTimersByTimeAsync(4_000); });
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, submit' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(4_000); }); // zero passes meanwhile
+    expect(mockFinishExam).not.toHaveBeenCalled();
+    // Working again, inside the grace: nothing more is pressed.
+    mockSaveExamAnswer.mockReset().mockResolvedValue({});
+    await act(async () => { await vi.advanceTimersByTimeAsync(8_000); });
+    await flush();
+    expect(mockSaveExamAnswer).toHaveBeenCalledWith(7, expect.objectContaining({ question_id: 2, selected_option_ids: [21] }));
+    expect(mockFinishExam).toHaveBeenCalledTimes(1);
+  });
+
+  it('a submit pressed between the tries after time is up does not end them', async () => {
+    connection.report('online');
+    storeKeptAnswers(7, [kept(2)]);
+    mockGetExamDetails.mockResolvedValue(paper(3598_000, 3600));
+    mockSaveExamAnswer.mockImplementation(slowlyBroken);
+    open('/exam/7');
+    await flush();
+    fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, submit' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
+    expect(mockFinishExam).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(25_000); });
+    await flush();
+    expect(mockFinishExam).toHaveBeenCalledTimes(1);
+    expect(readUnrecorded(7).map((a) => a.question_id)).toEqual([2]);
+  });
+
+  it('a pick made while the server is asked about the time is not lost with the older one it refused', async () => {
+    connection.report('online');
+    let answerReRead: (d: ExamDetail) => void = () => {};
+    mockGetExamDetails.mockResolvedValueOnce(paper(60_000, 3600))
+      .mockReturnValueOnce(new Promise((resolve) => { answerReRead = resolve; }));
+    mockSaveExamAnswer.mockRejectedValueOnce(refused).mockRejectedValue(broken);
+    open('/exam/7?timeUp=ask');
+    await flush();
+    fireEvent.click(screen.getByText('Select Option A'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+    fireEvent.click(screen.getByText('Select Option B'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+    await act(async () => { answerReRead(paper(60_000, 3600, { time_up: true })); });
+    await flush();
+    expect(screen.getByRole('heading', { name: 'Time ran out on this paper' })).toBeInTheDocument();
+    expect([...readKeptAnswers(7), ...readUnrecorded(7)].map((a) => a.selected_option_ids)).toContainEqual([12]);
+  });
+
+  it('a pick made while Next was still saving is sent when the learner moves on again at once', async () => {
+    connection.report('online');
+    mockGetExamDetails.mockResolvedValue(paper(60_000, 3600));
+    let saved: (v: unknown) => void = () => {};
+    mockSaveExamAnswer.mockReturnValueOnce(new Promise((resolve) => { saved = resolve; })).mockResolvedValue({});
+    open('/exam/7');
+    await flush();
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    await flush();
+    fireEvent.click(screen.getByText('Select Option B'));
+    await act(async () => { saved({}); });
+    await flush();
+    expect(screen.getByText('Question: Question 2')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    await flush();
+    expect(mockSaveExamAnswer).toHaveBeenCalledWith(7, expect.objectContaining({ question_id: 1, selected_option_ids: [12] }));
+    expect(picks()).toEqual([]);
+  });
+
+  it('never says every answer is on the server beside one that was refused', async () => {
+    connection.report('online');
+    storeKeptAnswers(7, [kept(1), kept(2)]);
+    mockGetExamDetails.mockResolvedValue(paper(60_000, 3600));
+    mockSaveExamAnswer.mockRejectedValueOnce(refused).mockResolvedValue({});
+    open('/exam/7');
+    await flush();
+    expect(screen.getByText(/One answer picked while the server could not be reached was not recorded/)).toBeInTheDocument();
+    expect(screen.queryByText(/every answer is on the server/)).toBeNull();
+  });
+
+  it('says when an answer that was cleared here is still in the paper', async () => {
+    connection.report('online');
+    storeKeptAnswers(7, [{ ...kept(2), selected_option_ids: [] }]);
+    const answers = [{ question_id: 2, selected_option_ids: [21] }] as ExamDetail['answers'];
+    mockGetExamDetails.mockResolvedValue(paper(3595_000, 3600, { answers }));
+    mockSaveExamAnswer.mockRejectedValue(broken);
+    mockFinishExam.mockResolvedValue({ answers });
+    open('/exam/7');
+    await flush();
+    await act(async () => { await vi.advanceTimersByTimeAsync(50_000); });
+    await flush();
+    expect(screen.getByRole('dialog', { name: 'Time is up' })).toHaveTextContent(
+      "You cleared question 2, but the server couldn't save that, so its earlier answer was scored.",
+    );
+  });
+
+  it('a browser that refuses storage still sends what the page holds, and says it is only in this tab', async () => {
+    connection.report('online');
+    const full = vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('full'); });
+    try {
+      mockGetExamDetails.mockResolvedValue(paper(60_000, 3600));
+      mockSaveExamAnswer.mockImplementation(() => { connection.report('unreachable'); return Promise.reject(unreachable); });
+      open('/exam/7');
+      await flush();
+      fireEvent.click(screen.getByText('Select Option A'));
+      await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+      expect(screen.getByText(/held in this tab only, so closing it loses them/)).toBeInTheDocument();
+      mockSaveExamAnswer.mockReset().mockResolvedValue({});
+      act(() => connection.report('online'));
+      await flush();
+      expect(mockSaveExamAnswer.mock.calls.map((c) => c[1].selected_option_ids)).toEqual([[11]]);
+    } finally {
+      full.mockRestore();
+    }
+  });
+
+  it('a pick sent as the page is left stays on the device when that fails', async () => {
+    connection.report('online');
+    mockGetExamDetails.mockResolvedValue(paper(60_000, 3600));
+    mockSaveExamAnswer.mockRejectedValue(broken);
+    const page = open('/exam/7');
+    await flush();
+    fireEvent.click(screen.getByText('Select Option B'));
+    page.unmount();
+    await flush();
+    expect(mockSaveExamAnswer).toHaveBeenCalledTimes(1);
     expect(picks()).toEqual([[12]]);
   });
 
