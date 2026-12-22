@@ -10,14 +10,15 @@ import { Actions, Detail, PageHead, Panel } from '../ui/primitives';
 
 /**
  * A paper opened from Domain Home after its time ran out (D22, plan §7.3): nothing is
- * submitted until the learner says so, and only what the server already holds is in it.
+ * submitted until the learner says so. What this device still holds is sent first, and the server
+ * decides by its own time limit whether it counts.
  */
 export const TimeUpConfirm: React.FC<{
   title: string;
   kind: 'mock' | 'drill';
   /** The server's count from its latest read. */
   savedOnServer: number;
-  /** Answers kept on this device from a visit the server couldn't reach: never sent from here. */
+  /** Answers kept on this device from a visit the server couldn't reach: sent when it is submitted. */
   heldOnDevice: number;
   /** The pick the server just refused as late: shown, never kept and never sent (audit M11). */
   refusedPick?: boolean;
@@ -27,7 +28,7 @@ export const TimeUpConfirm: React.FC<{
 }> = ({ title, kind, savedOnServer, heldOnDevice, refusedPick = false, submitting, error, onSubmit }) => {
   // It replaces the question view (on load, or after a refused save), so focus would fall to the
   // page: it goes to the heading, which a screen reader reads with what the server holds and,
-  // when there are any, the answers on this device that won't be sent.
+  // when there are any, the answers still only on this device.
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus(); }, []);
   const savedId = useId();
@@ -57,7 +58,9 @@ export const TimeUpConfirm: React.FC<{
       )}
       {heldOnDevice > 0 && (
         <Detail id={heldId} sx={{ mt: '6px' }}>
-          {`${answersWord(heldOnDevice)} kept on this device ${heldOnDevice === 1 ? "isn't" : "aren't"} saved on the server, and this page won't send them.`}
+          {`${answersWord(heldOnDevice)} kept on this device ${heldOnDevice === 1 ? "isn't" : "aren't"} on the server yet. `
+            + `Submitting sends ${heldOnDevice === 1 ? 'it' : 'them'} first. The server decides whether ${heldOnDevice === 1 ? 'it is' : 'they are'} still in time; `
+            + 'any that came too late stay on this device and aren\'t counted.'}
         </Detail>
       )}
       {error && <Alert severity="error" sx={{ mt: '12px' }}>{error}</Alert>}

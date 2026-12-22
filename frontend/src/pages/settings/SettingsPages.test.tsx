@@ -387,6 +387,24 @@ describe('Data and storage', () => {
     expect(api.getStorageReport).toHaveBeenCalledTimes(2);
   });
 
+  it('a reset forgets exam answers held on this device: ids start again', async () => {
+    const user = userEvent.setup();
+    localStorage.setItem('prepbench.draft.exam:7', '{}');
+    localStorage.setItem('prepbench.draft.exam:7:unrecorded', '{}');
+    localStorage.setItem('prepbench.draft.other', '{}');
+    api.resetApplication.mockResolvedValue({ status: 'success' });
+    renderScreen(<DataSettingsPage />);
+    await screen.findByText(STORAGE.database.path);
+    await user.click(screen.getByRole('button', { name: 'Reset the application' }));
+    await user.type(screen.getByLabelText('Type RESET to confirm'), 'RESET');
+    await user.click(screen.getByRole('button', { name: 'Reset everything' }));
+    expect(await screen.findByText(/Everything was reset to a fresh install/)).toBeInTheDocument();
+    expect(localStorage.getItem('prepbench.draft.exam:7')).toBeNull();
+    expect(localStorage.getItem('prepbench.draft.exam:7:unrecorded')).toBeNull();
+    expect(localStorage.getItem('prepbench.draft.other')).toBe('{}');
+    localStorage.removeItem('prepbench.draft.other');
+  });
+
   it('says a failed reset changed nothing', async () => {
     const user = userEvent.setup();
     api.resetApplication.mockRejectedValue(new Error('down'));

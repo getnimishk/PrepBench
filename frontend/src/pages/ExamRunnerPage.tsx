@@ -19,11 +19,13 @@ import { Question } from '../types/question';
 import { remainingSeconds } from '../services/examClock';
 import { useShortcuts } from '../hooks/useShortcuts';
 import { EXAM_SHORTCUTS } from '../services/shortcuts';
-import { apiErrorMessage, isUnreachable, loadFailed } from '../services/apiError';
+import { apiErrorMessage, isServerFailure, isUnreachable, loadFailed } from '../services/apiError';
 import { connection } from '../services/connection';
 import {
-  answersWord, clearKeptAnswers, describeKept, readKeptAnswers, storeKeptAnswers, withAnswer,
+  addUnrecorded, answersWord, clearKeptAnswers, countAnswers, describeKept, dropUnrecorded, readKeptAnswers, readUnrecorded,
+  storeKeptAnswers, unrecordedIn, withAnswer,
 } from '../services/examOutbox';
+import { UnrecordedAnswers, UnrecordedList } from '../components/exam/UnrecordedAnswers';
 import { LoadingState, SaveStatus } from '../components/common/States';
 import { Detail, PageHead, Panel } from '../components/ui/primitives';
 import { isAnswered, isStructured } from '../services/questionFormats';
@@ -36,6 +38,17 @@ const hasAnswer = (q: Question, ids: number[]): boolean => (isStructured(q) ? is
  *  enough that a reload a moment later keeps it, long enough that changing your
  *  mind between two options is one save rather than two. */
 const AUTOSAVE_MS = 500;
+
+/** Time is up and answers are still only here, but the app thinks the server is there: how soon to try again. */
+const TIME_UP_RETRY_MS = 3000;
+
+/**
+ * After time is up, how many failed tries (a server that answers, but with an error of its own) before the
+ * paper goes in without an answer: past the server's own grace, so by then it could not count anyway.
+ */
+const TIME_UP_TRIES = 12;
+/** The same from the time-up panel, where each try is a press of its button. */
+const SUBMIT_TRIES = 3;
 
 /**
  * The time-up guard (D22, plan §7.3), for a paper opened from Domain Home with `?timeUp=ask`:
@@ -51,9 +64,14 @@ const guardable = (d: ExamDetail): boolean => d.exam_mode !== 'practice' && d.ti
 /** Out of time by the server's word or the browser's clock, whichever says so first (R8). */
 const outOfTime = (d: ExamDetail): boolean => d.time_up || remainingSeconds(d.start_time ?? undefined, d.time_allowed_seconds) === 0;
 
+/** `kept`: on this device, to be sent again. `late`: time is up, and what follows has already been started. */
+type SaveOutcome = 'saved' | 'kept' | 'late' | 'refused';
+
 interface SendResult {
-  /** Still kept: the server did not answer. */
+  /** Still kept: the server did not answer, or failed. */
   unsent: number;
+  /** Of those, the ones it answered with an error of its own. */
+  failed: number;
   /** Answered, and refused -- not recorded, and no longer kept. */
   refused: number;
 }
@@ -101,10 +119,20 @@ export const ExamRunnerPage: React.FC = () => {
   // Answers the server has not got: picked while it could not be reached, kept
   // on this device, and sent when it answers. See services/examOutbox.
   const keptRef = useRef<SaveAnswerRequest[]>([]);
-  const [kept, setKept] = useState({ count: 0, what: '', onDevice: true });
+  const [kept, setKept] = useState({ count: 0, answers: 0, what: '', onDevice: true });
   const [sendingKept, setSendingKept] = useState(false);
   const [allSent, setAllSent] = useState(false);
   const [notRecorded, setNotRecorded] = useState<string | null>(null);
+  // Picks the server refused: kept on this device and named, never sent again and never counted
+  // (services/examOutbox). Held here too, in case the browser won't store them.
+  const refusedRef = useRef<SaveAnswerRequest[]>([]);
+  const refusedStoredRef = useRef(true);
+  // What of those a just-submitted paper really lacks, by the server's own copy of it.
+  const [unrecorded, setUnrecorded] = useState<SaveAnswerRequest[]>([]);
+  const failedTriesRef = useRef(0);
+  // A pick the server refused as the learner went to submit: that stops the submit once, not for ever.
+  const refusedAtSubmitRef = useRef<string | null>(null);
+  const timeUpRetryRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Sends run one after another, and a save waits for the one in flight, so an
   // older kept answer never reaches the server after a newer one for its question.
   const sendChainRef = useRef<Promise<unknown>>(Promise.resolve());
@@ -146,6 +174,7 @@ export const ExamRunnerPage: React.FC = () => {
   useEffect(() => {
     return () => {
       if (autosaveRef.current) clearTimeout(autosaveRef.current);
+      if (timeUpRetryRef.current) clearTimeout(timeUpRetryRef.current);
     };
   }, []);
 
@@ -159,18 +188,34 @@ export const ExamRunnerPage: React.FC = () => {
   const updateKept = useCallback((next: SaveAnswerRequest[]) => {
     keptRef.current = next;
     const onDevice = storeKeptAnswers(sid, next);
-    setKept({ count: next.length, what: describeKept(next), onDevice });
+    setKept({ count: next.length, answers: countAnswers(next), what: describeKept(next), onDevice });
   }, [sid]);
 
-  const sendKept = useCallback((): Promise<SendResult> => {
+  /** The server refused this pick: it stays on this device, told apart from what is still to be sent. */
+  const keepRefused = useCallback((answer: SaveAnswerRequest) => {
+    if (answer.selected_option_ids.length === 0) return;
+    refusedRef.current = withAnswer(refusedRef.current, answer);
+    if (!addUnrecorded(sid, answer)) refusedStoredRef.current = false;
+  }, [sid]);
+
+  /** An answer to this question is on the server, so an earlier refused one no longer matters. */
+  const forgetRefused = useCallback((questionId: number) => {
+    refusedRef.current = refusedRef.current.filter((a) => a.question_id !== questionId);
+    dropUnrecorded(sid, questionId);
+  }, [sid]);
+
+  /** `submitting`: the learner chose to submit from the time-up panel, which sends what is held first. */
+  const sendKept = useCallback((submitting = false): Promise<SendResult> => {
     const pass = async (): Promise<SendResult> => {
       let sent = 0;
       let refused = 0;
+      let failed = 0;
       const refusedAnswers: SaveAnswerRequest[] = [];
       let reason = '';
-      if (keptRef.current.length === 0) return { unsent: 0, refused };
-      // Once the server has called time on a marked paper, nothing held here is sent (§7.3).
-      if (timeUpGuardRef.current === 'ask') return { unsent: keptRef.current.length, refused };
+      if (keptRef.current.length === 0) return { unsent: 0, failed, refused };
+      // Once the server has called time on a marked paper, nothing held here is sent until the
+      // learner submits it (§7.3).
+      if (timeUpGuardRef.current === 'ask' && !submitting) return { unsent: keptRef.current.length, failed, refused };
       setSendingKept(true);
       for (const answer of [...keptRef.current]) {
         // Replaced by a newer pick, or saved directly, since this pass began.
@@ -178,9 +223,17 @@ export const ExamRunnerPage: React.FC = () => {
         try {
           await saveExamAnswer(sid, answer);
           sent += 1;
+          if (answer.selected_option_ids.length > 0) forgetRefused(answer.question_id);
         } catch (err) {
           if (isUnreachable(err)) break;
+          // The server failed, which is not a verdict on the answer: it keeps waiting.
+          if (isServerFailure(err)) {
+            failed += 1;
+            continue;
+          }
           refused += 1;
+          // Stored as refused before it leaves the waiting list, so no moment holds it nowhere.
+          keepRefused(answer);
           if (answer.selected_option_ids.length > 0) refusedAnswers.push(answer);
           reason = apiErrorMessage(err, 'The server refused it.');
         }
@@ -195,12 +248,18 @@ export const ExamRunnerPage: React.FC = () => {
           + `${n === 1 ? 'was' : 'were'} not recorded. ${reason}`,
         );
       }
-      return { unsent: keptRef.current.length, refused };
+      return { unsent: keptRef.current.length, failed, refused };
     };
     const run = sendChainRef.current.then(pass, pass);
     sendChainRef.current = run;
     return run;
-  }, [sid, updateKept]);
+  }, [sid, updateKept, keepRefused, forgetRefused]);
+
+  /** Time is up and the server keeps failing on these: listed as not recorded, so the paper can go in. */
+  const giveUpOnKept = useCallback(() => {
+    keptRef.current.forEach(keepRefused);
+    updateKept([]);
+  }, [keepRefused, updateKept]);
 
   const fetchExam = useCallback(() => {
     if (isNaN(sid) || sid <= 0) return;
@@ -228,11 +287,16 @@ export const ExamRunnerPage: React.FC = () => {
         // Answers kept on this device from a visit the server could not reach
         // are newer than the server's copy, so they are shown, and sent.
         const keptAnswers = readKeptAnswers(sid);
-        const pending = detail.status === 'in_progress' ? keptAnswers : [];
+        refusedRef.current = readUnrecorded(sid);
+        const pending = detail.status === 'completed' ? [] : keptAnswers;
         if (keptAnswers.length > 0 && pending.length === 0) {
-          clearKeptAnswers(sid);
-          setNotRecorded(
-            `${answersWord(keptAnswers.length)} kept on this device could not be added: this paper had already been submitted.`,
+          // Too late to send, not worthless: they move to the list this page shows. Cleared from
+          // the waiting list only once they are stored there.
+          const stored = keptAnswers.map((a) => addUnrecorded(sid, a)).every(Boolean);
+          if (stored) clearKeptAnswers(sid);
+          const missing = unrecordedIn(keptAnswers, detail).filter((a) => a.selected_option_ids.length > 0).length;
+          if (missing > 0) setNotRecorded(
+            `${answersWord(missing)} kept on this device could not be added: this paper had already been submitted.`,
           );
         }
         pending.forEach((a) => {
@@ -243,7 +307,7 @@ export const ExamRunnerPage: React.FC = () => {
           conf.set(a.question_id, a.confidence_level);
         });
         keptRef.current = pending;
-        setKept({ count: pending.length, what: describeKept(pending), onDevice: true });
+        setKept({ count: pending.length, answers: countAnswers(pending), what: describeKept(pending), onDevice: true });
 
         setAnsweredMap(map);
         setFlaggedSet(flags);
@@ -304,8 +368,8 @@ export const ExamRunnerPage: React.FC = () => {
     overrideBookmarked?: boolean,
     overrideConfidence?: ConfidenceLevel,
     position?: number,
-  ) => {
-    if (!examDetail || timeUpGuardRef.current === 'ask') return;
+  ): Promise<SaveOutcome> => {
+    if (!examDetail || timeUpGuardRef.current === 'ask') return 'late';
     const timeSpent = Math.round((Date.now() - questionStartTimeRef.current) / 1000);
 
     const isFlaggedVal = overrideFlagged !== undefined ? overrideFlagged : flaggedSetRef.current.has(questionId);
@@ -336,36 +400,48 @@ export const ExamRunnerPage: React.FC = () => {
       current_question_index: position ?? currentIdxRef.current,
     };
 
-    // Never alongside a send of kept answers, or the older copy could land last.
-    await sendChainRef.current;
-
-    try {
+    // One link of the send chain, never beside it. This save's own reply says the server is back,
+    // which starts a send of what was kept: outside the chain, that sent this question's older
+    // copy after this one, and the older answer won.
+    let wasKept = false;
+    const save = async () => {
       await saveExamAnswer(sid, answer);
       if (keptRef.current.some((k) => k.question_id === questionId)) {
-        // This question's answer as it now stands is on the server; its older
-        // kept copy must not be sent after it.
+        wasKept = true;
         updateKept(keptRef.current.filter((k) => k.question_id !== questionId));
       }
+    };
+    const run = sendChainRef.current.then(save, save);
+    sendChainRef.current = run.catch(() => undefined);
+
+    try {
+      await run;
+      // A new answer replaces a refused one. Saving the question blank, or again as it already was, doesn't.
+      const before = previousEntry as number[] | undefined;
+      if (optIds.length > 0 && (wasKept || optIds.join() !== before?.join())) forgetRefused(questionId);
       setSaveError(null);
       // The server answered, so whatever is kept can go too.
       if (keptRef.current.length > 0) void sendKept();
+      return 'saved';
     } catch (err) {
       console.error('Failed to save answer', err);
       const timeUp = remainingSeconds(examDetail.start_time ?? undefined, examDetail.time_allowed_seconds) === 0;
-      // No answer at all: kept rather than undone. The pick on screen is the
-      // learner's, and it is sent the moment the server answers.
-      if (isUnreachable(err)) {
+      // No answer at all, or the server's own failure: kept rather than undone. The pick on
+      // screen is the learner's, and it is sent again once the server can take it.
+      if (isUnreachable(err) || isServerFailure(err)) {
         setAllSent(false);
         updateKept(withAnswer(keptRef.current, answer));
         if (timeUp) handleTimeUpRef.current?.();
-        return;
+        return 'kept';
       }
+      // The server answered and refused it: kept as refused, whatever is said about it below.
+      keepRefused(answer);
       // A save refused because the clock has run out is not a network error.
       // The server enforces the limit; the paper is submitted with what was
       // saved in time, exactly as when the countdown reaches zero on screen.
       if (timeUp) {
         handleTimeUpRef.current?.();
-        return;
+        return 'late';
       }
       const undo = () => setAnsweredMap((prev) => {
         const reverted = new Map(prev);
@@ -385,22 +461,28 @@ export const ExamRunnerPage: React.FC = () => {
         } catch {
           undo();
           setSaveError("That answer was not saved. Couldn't check whether this paper's time ran out.");
-          return;
+          return 'refused';
         }
         if (guardable(fresh) && outOfTime(fresh)) {
+          // Picked while the server was being asked: about to be cancelled, so it is kept too.
+          const onScreen = currentQuestionRef.current;
+          if (autosaveRef.current && onScreen) {
+            keepRefused({ ...answer, question_id: onScreen.id, selected_option_ids: selectedOptionIdsRef.current });
+          }
           cancelAutosave();
           setRefusedPick(optIds.length > 0);
           setSavedOnServer(fresh.answered_questions);
           setTimeUpGuard('ask');
-          return;
+          return 'late';
         }
       }
       undo();
       // Refused, not lost in transit: kept on screen until the next save works,
       // because a notice that vanishes is one a learner mid-question misses.
       setSaveError(`That answer was not saved. ${apiErrorMessage(err, 'The server refused it.')}`);
+      return 'refused';
     }
-  }, [examDetail, sid, updateKept, sendKept, askOnTimeUp, setTimeUpGuard]);
+  }, [examDetail, sid, updateKept, sendKept, askOnTimeUp, setTimeUpGuard, keepRefused, forgetRefused]);
 
   const handleSelectOption = useCallback((optionIds: number[]) => {
     if (!currentQuestion) return;
@@ -519,12 +601,20 @@ export const ExamRunnerPage: React.FC = () => {
     if (currentIdx < (examDetail?.questions.length ?? 1) - 1) goToIndex(currentIdx + 1);
   };
 
+  /** Save what is on screen before submitting. False when the server refused it and the learner hasn't been told yet. */
+  const readyToSubmit = async (): Promise<boolean> => {
+    if (!currentQuestion) return true;
+    if (await persistAnswer(currentQuestion.id, selectedOptionIds) !== 'refused') return true;
+    const pick = `${currentQuestion.id}:${selectedOptionIds.join()}`;
+    if (refusedAtSubmitRef.current === pick) return true;
+    refusedAtSubmitRef.current = pick;
+    setSaveError((said) => `${said} The paper was not submitted. Submit again to go on without this answer.`);
+    return false;
+  };
+
   const openFinishConfirm = async () => {
     cancelAutosave();
-    if (currentQuestion) {
-      await persistAnswer(currentQuestion.id, selectedOptionIds);
-    }
-    setConfirmFinish(true);
+    if (await readyToSubmit()) setConfirmFinish(true);
   };
 
   const handleFinish = async () => {
@@ -533,8 +623,11 @@ export const ExamRunnerPage: React.FC = () => {
     cancelAutosave();
     setFinishing(true);
     try {
-      if (currentQuestion) {
-        await persistAnswer(currentQuestion.id, selectedOptionIds);
+      if (!await readyToSubmit()) {
+        setConfirmFinish(false);
+        finishingRef.current = false;
+        setFinishing(false);
+        return;
       }
       // Not submitted without answers the learner believes are in the paper.
       const { unsent, refused } = await sendKept();
@@ -573,10 +666,19 @@ export const ExamRunnerPage: React.FC = () => {
     }
   };
 
+  /** Submitted: say which refused picks the paper lacks, by the copy the server just returned. */
+  const settleRefused = useCallback((submitted: ExamDetail) => {
+    if (!examDetail) return;
+    setNotRecorded(null);
+    setUnrecorded(unrecordedIn(refusedRef.current, { ...examDetail, answers: submitted.answers ?? [] }));
+  }, [examDetail]);
+
   const handleTimeUp = useCallback(async () => {
     if (finishingRef.current || timeUpGuardRef.current === 'ask') return;
     finishingRef.current = true;
     cancelAutosave();
+    if (timeUpRetryRef.current) clearTimeout(timeUpRetryRef.current);
+    timeUpRetryRef.current = null;
     setFinishing(true);
     try {
       const q = currentQuestionRef.current;
@@ -584,9 +686,27 @@ export const ExamRunnerPage: React.FC = () => {
       if (q) {
         await persistAnswer(q.id, opts);
       }
-      // What the server refuses for lateness is reported, not waited on.
-      await sendKept();
-      await finishExam(sid);
+      // What the server refuses for lateness is reported, not waited on. What it never answered
+      // for is: submitted now, the paper would close without answers it might still have taken.
+      const { unsent, failed } = await sendKept();
+      const gaveUp = failed > 0 && failed === unsent && (failedTriesRef.current += 1) >= TIME_UP_TRIES;
+      if (gaveUp) giveUpOnKept();
+      if (unsent > 0 && !gaveUp) {
+        finishingRef.current = false;
+        setFinishing(false);
+        const what = describeKept(keptRef.current);
+        setSaveError(
+          `Time is up, but ${what} ${what === answersWord(1) ? 'is' : 'are'} still only on this device, so the paper `
+          + "hasn't been submitted. It will be as soon as the server answers; answers that reach it too late don't count.",
+        );
+        // The server coming back starts this again (below). One that answers with errors never looked gone.
+        if (connection.get() === 'online') {
+          timeUpRetryRef.current = setTimeout(() => handleTimeUpRef.current?.(), TIME_UP_RETRY_MS);
+        }
+        return;
+      }
+      settleRefused(await finishExam(sid));
+      setSaveError(null);
       setTimeUpDialog(true);
     } catch (err) {
       console.error('Failed to auto-finish exam on time up', err);
@@ -597,12 +717,16 @@ export const ExamRunnerPage: React.FC = () => {
       // the tab warned about losing work the app had already saved.
       finishingRef.current = false;
       setFinishing(false);
+      setSaveError(`Time is up, but the paper hasn't been submitted. ${apiErrorMessage(err, 'The server refused it.')}`);
     }
-  }, [persistAnswer, sendKept, sid]);
+  }, [persistAnswer, sendKept, sid, settleRefused, giveUpOnKept]);
 
   useEffect(() => { handleTimeUpRef.current = handleTimeUp; }, [handleTimeUp]);
 
-  /** The guard's one finish (§7.3): what the server holds, nothing sent from here first. */
+  /**
+   * The guard's one finish (§7.3). What this device holds is sent first, and the server decides
+   * by its own limit whether it still counts; nothing is submitted while any of it is unanswered for.
+   */
   const submitSavedAnswers = useCallback(async () => {
     if (finishingRef.current) return;
     finishingRef.current = true;
@@ -610,10 +734,20 @@ export const ExamRunnerPage: React.FC = () => {
     setFinishing(true);
     setSubmitError(null);
     try {
-      await finishExam(sid);
-      clearKeptAnswers(sid);
-      keptRef.current = [];
-      setKept({ count: 0, what: '', onDevice: true });
+      const { unsent, failed } = await sendKept(true);
+      const gaveUp = failed > 0 && failed === unsent && (failedTriesRef.current += 1) >= SUBMIT_TRIES;
+      if (gaveUp) giveUpOnKept();
+      if (unsent > 0 && !gaveUp) {
+        finishingRef.current = false;
+        setFinishing(false);
+        const what = describeKept(keptRef.current);
+        setSubmitError(
+          `The paper was not submitted: ${what} ${what === answersWord(1) ? 'is' : 'are'} still only on this device, `
+          + (failed > 0 ? 'and the server failed to save it all. Submit it again.' : "and the server can't be reached. Submit it again once it answers."),
+        );
+        return;
+      }
+      settleRefused(await finishExam(sid));
       setRefusedPick(false);
       setSubmittedSaved(true);
       setTimeUpDialog(true);
@@ -622,7 +756,7 @@ export const ExamRunnerPage: React.FC = () => {
       setFinishing(false);
       setSubmitError(`The paper was not submitted. ${apiErrorMessage(err, 'The server refused it.')}`);
     }
-  }, [sid]);
+  }, [sid, sendKept, settleRefused, giveUpOnKept]);
 
   // The server is back: send what was kept -- or, if the time ran out while it
   // was away, submit the paper, which sends what was kept first.
@@ -687,7 +821,8 @@ export const ExamRunnerPage: React.FC = () => {
             </Button>
           )}
         />
-        {notRecorded && <Alert severity="warning">{notRecorded}</Alert>}
+        {notRecorded && <Alert severity="warning" sx={{ mb: '14px' }}>{notRecorded}</Alert>}
+        <UnrecordedAnswers paper={examDetail} />
       </Box>
     );
   }
@@ -698,11 +833,13 @@ export const ExamRunnerPage: React.FC = () => {
       <DialogContent>
         <Typography>
           {submittedSaved
-            ? 'The paper was submitted with the answers already saved on the server.'
+            ? 'The paper was submitted with the answers saved on the server.'
             : 'Your time for this exam session has expired. The paper has been submitted with every answer saved in time.'}
         </Typography>
-        {notRecorded && (
-          <Typography variant="body2" sx={{ mt: 1.5, color: 'warning.main' }}>{notRecorded}</Typography>
+        {unrecorded.length > 0 && (
+          <Box sx={{ mt: 1.5 }}>
+            <UnrecordedList paper={examDetail} answers={unrecorded} onDevice={refusedStoredRef.current} />
+          </Box>
         )}
       </DialogContent>
       <DialogActions>
@@ -721,7 +858,7 @@ export const ExamRunnerPage: React.FC = () => {
           title={examDetail.title}
           kind={examDetail.session_kind === 'mock' ? 'mock' : 'drill'}
           savedOnServer={savedOnServer}
-          heldOnDevice={kept.count}
+          heldOnDevice={kept.answers}
           refusedPick={refusedPick}
           submitting={finishing}
           error={submitError}

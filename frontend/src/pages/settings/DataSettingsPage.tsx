@@ -8,6 +8,7 @@ import {
   Stack, TextField, Typography,
 } from '@mui/material';
 import { AlertTriangle, Download, RotateCcw } from 'lucide-react';
+import { clearAllExamCopies } from '../../services/examOutbox';
 import { backupDownloadUrl, getStorageReport, resetApplication } from '../../services/api';
 import { apiErrorMessage } from '../../services/apiError';
 import { formatBytes, fromServerTime } from '../../services/format';
@@ -67,7 +68,7 @@ function browserStorage(): { label: string; bytes: number }[] | null {
     }
     if (drafts > 0) {
       entries.push({
-        label: `${drafts} ${drafts === 1 ? 'answer' : 'answers'} kept while the server was unreachable, waiting to be sent`,
+        label: `${drafts} ${drafts === 1 ? 'answer' : 'answers'} kept on this device: waiting to be sent, or not recorded by the server`,
         bytes: draftBytes,
       });
     }
@@ -102,6 +103,7 @@ export const DataSettingsPage: React.FC = () => {
     setResetError(null);
     try {
       await resetApplication();
+      clearAllExamCopies();
       setResetOpen(false);
       setConfirm('');
       setResetDone(true);

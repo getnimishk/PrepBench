@@ -10,7 +10,7 @@ import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { ExamRunnerPage } from './ExamRunnerPage';
 import { ExamDetail } from '../types/exam';
 import { connection } from '../services/connection';
-import { readKeptAnswers, storeKeptAnswers } from '../services/examOutbox';
+import { addUnrecorded, readKeptAnswers, readUnrecorded, storeKeptAnswers } from '../services/examOutbox';
 import { withActive } from '../test/activeContext';
 
 // QuestionView's internal MUI radio/checkbox rendering isn't what these tests
@@ -483,7 +483,28 @@ describe('ExamRunnerPage while the server cannot be reached', () => {
 
     expect(await screen.findByText('1 answer kept on this device could not be added: this paper had already been submitted.')).toBeInTheDocument();
     expect(mockSaveExamAnswer).not.toHaveBeenCalled();
+    // No longer waiting to be sent, and not thrown away: listed here until the learner removes it.
     expect(localStorage.getItem(KEY)).toBeNull();
+    expect(readUnrecorded(1)).toHaveLength(1);
+    const list = screen.getByRole('region', { name: 'Answers not in the score' });
+    expect(list).toHaveTextContent('Question 1: Option A');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Remove from this device' }));
+    expect(readUnrecorded(1)).toEqual([]);
+    expect(screen.queryByRole('region', { name: 'Answers not in the score' })).toBeNull();
+  });
+
+  it('keeps and sends the answers of a paused paper: it was never submitted', async () => {
+    localStorage.setItem(KEY, JSON.stringify({
+      savedAt: new Date().toISOString(),
+      value: [{
+        question_id: 1, selected_option_ids: [11], time_spent_seconds: 4, confidence_level: 'not_set',
+        is_flagged: false, is_bookmarked: false, current_question_index: 0,
+      }],
+    }));
+    mockGetExamDetails.mockResolvedValue({ ...makeExamDetail(), status: 'paused' });
+    renderExamRunner();
+    await waitFor(() => expect(mockSaveExamAnswer).toHaveBeenCalledWith(1, expect.objectContaining({ question_id: 1, selected_option_ids: [11] })));
+    expect(screen.queryByText(/already been submitted/)).toBeNull();
   });
 
   it('says which kept answers the server refused when it came back', async () => {
@@ -576,6 +597,7 @@ describe('ExamRunnerPage opened from Domain Home after its time ran out', () => 
     start_time: iso(msAgo), ...over,
   });
   const flush = async () => { for (let i = 0; i < 6; i += 1) await act(async () => { await vi.advanceTimersByTimeAsync(0); }); };
+  const unreachable = { isAxiosError: true, request: {} };
   const refused = { response: { status: 400, data: { detail: 'Time is up for this paper.' } } };
   const kept = (questionId: number) => ({
     question_id: questionId, selected_option_ids: [questionId * 10 + 1], time_spent_seconds: 3, confidence_level: 'not_set' as const,
@@ -714,19 +736,238 @@ describe('ExamRunnerPage opened from Domain Home after its time ran out', () => 
     expect(mockFinishExam).not.toHaveBeenCalled();
   });
 
-  it('after Submit saved answers, kept answers are never sent (on load)', async () => {
+  it('Submit saved answers sends the kept answers first, and the server decides which still count', async () => {
     storeKeptAnswers(7, [kept(1), kept(2)]);
-    mockGetExamDetails.mockResolvedValue(paper(2 * 3600_000, 3600, { time_up: true, answered_questions: 1 }));
+    mockGetExamDetails.mockResolvedValue(paper(3610_000, 3600, { time_up: true, answered_questions: 0 }));
+    // The first arrives inside the server's grace, the second after it.
+    mockSaveExamAnswer.mockResolvedValueOnce({}).mockRejectedValueOnce(refused);
+    mockFinishExam.mockResolvedValue({ answers: [{ question_id: 1, selected_option_ids: [11] }] });
     open('/exam/7?timeUp=ask');
     await flush();
-    expect(screen.getByText(/^2 answers kept on this device aren't saved on the server/)).toBeInTheDocument();
+    expect(screen.getByText(/^2 answers kept on this device aren't on the server yet\. Submitting sends them first/)).toBeInTheDocument();
+    expect(mockSaveExamAnswer).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Submit saved answers' }));
     await flush();
+    expect(mockSaveExamAnswer).toHaveBeenCalledTimes(2);
     expect(mockFinishExam).toHaveBeenCalledTimes(1);
-    expect(mockFinishExam).toHaveBeenCalledWith(7);
-    expect(mockSaveExamAnswer).not.toHaveBeenCalled();
+    expect(mockSaveExamAnswer.mock.invocationCallOrder[1]).toBeLessThan(mockFinishExam.mock.invocationCallOrder[0]);
     expect(readKeptAnswers(7)).toEqual([]);
-    expect(screen.getByRole('dialog', { name: 'Time is up' })).toBeInTheDocument();
+    // The late one isn't counted, isn't lost, and is named.
+    expect(readUnrecorded(7).map((a) => a.question_id)).toEqual([2]);
+    const dialog = screen.getByRole('dialog', { name: 'Time is up' });
+    expect(dialog).toHaveTextContent("1 answer picked on this device isn't in the score");
+    expect(dialog).toHaveTextContent('Question 2: Option A');
+    expect(dialog).not.toHaveTextContent('Question 1:');
+  });
+
+  it('Submit saved answers submits nothing while the server cannot be reached, and keeps the answers', async () => {
+    storeKeptAnswers(7, [kept(1), kept(2)]);
+    mockGetExamDetails.mockResolvedValue(paper(3610_000, 3600, { time_up: true, answered_questions: 0 }));
+    mockSaveExamAnswer.mockRejectedValue(unreachable);
+    open('/exam/7?timeUp=ask');
+    await flush();
+    fireEvent.click(screen.getByRole('button', { name: 'Submit saved answers' }));
+    await flush();
+    expect(mockFinishExam).not.toHaveBeenCalled();
+    expect(readKeptAnswers(7)).toHaveLength(2);
+    expect(screen.getByRole('alert')).toHaveTextContent(/The paper was not submitted: 2 answers are still only on this device/);
+    expect(screen.getByRole('button', { name: 'Submit saved answers' })).toBeEnabled();
+  });
+
+  it('at zero, the paper is not submitted without answers the server never received', async () => {
+    // The save gets no reply, but the server is back in time for the submit: it used to go through without them.
+    storeKeptAnswers(7, [kept(2)]);
+    mockGetExamDetails.mockResolvedValue(paper(3595_000, 3600));
+    mockSaveExamAnswer.mockRejectedValue(unreachable);
+    open('/exam/7');
+    await flush();
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_500); });
+    await flush();
+    expect(mockFinishExam).not.toHaveBeenCalled();
+    expect(readKeptAnswers(7).map((a) => a.question_id)).toContain(2);
+    expect(screen.getByText(/^Time is up, but .* only on this device/)).toBeInTheDocument();
+
+    // It tries again by itself, with nothing else to wake it.
+    mockSaveExamAnswer.mockReset().mockResolvedValue({});
+    await act(async () => { await vi.advanceTimersByTimeAsync(6_000); });
+    await flush();
+    expect(mockSaveExamAnswer).toHaveBeenCalledWith(7, expect.objectContaining({ question_id: 2, selected_option_ids: [21] }));
+    expect(mockFinishExam).toHaveBeenCalledTimes(1);
+    expect(readKeptAnswers(7)).toEqual([]);
+    expect(screen.queryByText(/^Time is up, but/)).toBeNull();
+  });
+
+  /** As the real client does: every answer from the server says it is there, before the caller hears back. */
+  const answering = (result: Promise<unknown>) => { connection.report('online'); return result; };
+
+  it('an older kept answer is never sent after a newer one to the same question', async () => {
+    connection.report('online');
+    mockGetExamDetails.mockResolvedValue(paper(60_000, 3600));
+    mockSaveExamAnswer.mockImplementation(() => { connection.report('unreachable'); return Promise.reject(unreachable); });
+    open('/exam/7');
+    await flush();
+    fireEvent.click(screen.getByText('Select Option A'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+    expect(readKeptAnswers(7).map((a) => a.selected_option_ids)).toEqual([[11]]);
+
+    // Back, and the learner's next pick is what finds out.
+    mockSaveExamAnswer.mockReset().mockImplementation(() => answering(Promise.resolve({})));
+    fireEvent.click(screen.getByText('Select Option B'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+    await flush();
+    expect(mockSaveExamAnswer.mock.calls.map((c) => c[1].selected_option_ids)).toEqual([[12]]);
+    expect(readKeptAnswers(7)).toEqual([]);
+  });
+
+  const broken = { response: { status: 500, data: 'Internal Server Error' } };
+
+  it('an answer the server failed to save, with time left, waits and is sent again', async () => {
+    connection.report('online');
+    storeKeptAnswers(7, [kept(2)]);
+    mockGetExamDetails.mockResolvedValue(paper(60_000, 3600));
+    mockSaveExamAnswer.mockRejectedValue(broken);
+    open('/exam/7');
+    await flush();
+    fireEvent.click(screen.getByText('Select Option A'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+    await flush();
+    expect(readKeptAnswers(7).map((a) => a.question_id).sort()).toEqual([1, 2]);
+    expect(readUnrecorded(7)).toEqual([]);
+    expect(screen.queryByText(/That answer was not saved/)).toBeNull();
+
+    mockSaveExamAnswer.mockReset().mockResolvedValue({});
+    fireEvent.click(screen.getByText('Select Option B'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+    await flush();
+    expect(readKeptAnswers(7)).toEqual([]);
+    expect(mockSaveExamAnswer.mock.calls.map((c) => c[1].selected_option_ids)).toEqual([[12], [21]]);
+  });
+
+  it('at zero, one failed save is tried again before the paper is submitted', async () => {
+    connection.report('online');
+    mockGetExamDetails.mockResolvedValue(paper(3595_000, 3600));
+    mockSaveExamAnswer.mockRejectedValue(broken);
+    open('/exam/7');
+    await flush();
+    await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
+    fireEvent.click(screen.getByText('Select Option A'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
+    await flush();
+    expect(mockFinishExam).not.toHaveBeenCalled();
+    mockSaveExamAnswer.mockReset().mockResolvedValue({});
+    await act(async () => { await vi.advanceTimersByTimeAsync(4_000); });
+    await flush();
+    expect(mockSaveExamAnswer).toHaveBeenCalledWith(7, expect.objectContaining({ selected_option_ids: [11] }));
+    expect(mockFinishExam).toHaveBeenCalledTimes(1);
+  });
+
+  it('a server that never manages to save an answer cannot hold the paper open for ever', async () => {
+    connection.report('online');
+    storeKeptAnswers(7, [kept(2)]);
+    mockGetExamDetails.mockResolvedValue(paper(3595_000, 3600));
+    mockSaveExamAnswer.mockRejectedValue(broken);
+    open('/exam/7');
+    await flush();
+    await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
+    expect(mockFinishExam).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(40_000); });
+    await flush();
+    expect(mockFinishExam).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('dialog', { name: 'Time is up' })).toHaveTextContent('Question 2: Option A');
+    expect(readUnrecorded(7).map((a) => a.question_id)).toEqual([2]);
+  });
+
+  it('a refused answer on screen stops the submit once, then lets the learner go on without it', async () => {
+    connection.report('online');
+    mockGetExamDetails.mockResolvedValue(paper(60_000, 3600, { questions: [paper(0, 3600).questions[0]], question_ids_order: [1] }));
+    mockSaveExamAnswer.mockResolvedValue({});
+    open('/exam/7');
+    await flush();
+    fireEvent.click(screen.getByText('Select Option A'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+    fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
+    await flush();
+    mockSaveExamAnswer.mockRejectedValue({ response: { status: 400, data: { detail: 'That option is gone.' } } });
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, submit' }));
+    await flush();
+    expect(mockFinishExam).not.toHaveBeenCalled();
+    expect(screen.getByText(/That option is gone\. The paper was not submitted/)).toBeInTheDocument();
+    await act(async () => { await vi.advanceTimersByTimeAsync(500); }); // the dialog closes
+
+    fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
+    await flush();
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, submit' }));
+    await flush();
+    expect(mockFinishExam).toHaveBeenCalledTimes(1);
+  });
+
+  it('a refused pick is not forgotten because the question was saved again without it', async () => {
+    connection.report('online');
+    addUnrecorded(7, { ...kept(1), selected_option_ids: [12] });
+    mockGetExamDetails.mockResolvedValue(paper(60_000, 3600, {
+      answers: [{ question_id: 1, selected_option_ids: [11] }] as ExamDetail['answers'],
+    }));
+    open('/exam/7');
+    await flush();
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    await flush();
+    expect(mockSaveExamAnswer).toHaveBeenCalledWith(7, expect.objectContaining({ question_id: 1, selected_option_ids: [11] }));
+    expect(readUnrecorded(7).map((a) => a.selected_option_ids)).toEqual([[12]]);
+  });
+
+  it('counts only answers as kept, not the questions passed by', async () => {
+    storeKeptAnswers(7, [kept(1), { ...kept(2), selected_option_ids: [] }]);
+    mockGetExamDetails.mockResolvedValue(paper(3610_000, 3600, { time_up: true, answered_questions: 0 }));
+    open('/exam/7?timeUp=ask');
+    await flush();
+    expect(screen.getByText(/^1 answer kept on this device isn't on the server yet/)).toBeInTheDocument();
+  });
+
+  it('a submitted paper says nothing about kept answers the server already has', async () => {
+    storeKeptAnswers(7, [kept(1)]);
+    mockGetExamDetails.mockResolvedValue(paper(2 * 3600_000, 3600, {
+      status: 'completed', answers: [{ question_id: 1, selected_option_ids: [11] }] as ExamDetail['answers'],
+    }));
+    open('/exam/7');
+    await flush();
+    expect(screen.getByRole('heading', { name: 'This paper has been submitted' })).toBeInTheDocument();
+    expect(screen.queryByText(/could not be added|isn't in the score/)).toBeNull();
+  });
+
+  it('the answer on screen that the server refuses at zero is kept and named', async () => {
+    mockGetExamDetails.mockResolvedValue(paper(3595_000, 3600));
+    mockSaveExamAnswer.mockRejectedValue(refused);
+    open('/exam/7');
+    await flush();
+    await act(async () => { await vi.advanceTimersByTimeAsync(4_800); });
+    fireEvent.click(screen.getByText('Select Option B'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+    await flush();
+    expect(mockFinishExam).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('dialog', { name: 'Time is up' })).toHaveTextContent('Question 1: Option B');
+    expect(readUnrecorded(7).map((a) => a.selected_option_ids)).toEqual([[12]]);
+  });
+
+  it('an answer already on the server is never called unrecorded because re-saving it came late', async () => {
+    const answers = [{ question_id: 1, selected_option_ids: [11] }] as ExamDetail['answers'];
+    mockGetExamDetails.mockResolvedValue(paper(2 * 3600_000, 3600, { time_up: true, answers }));
+    mockSaveExamAnswer.mockRejectedValue(refused);
+    mockFinishExam.mockResolvedValue({ answers });
+    open('/exam/7');
+    await flush();
+    expect(mockFinishExam).toHaveBeenCalledWith(7);
+    expect(screen.getByRole('dialog', { name: 'Time is up' })).not.toHaveTextContent(/isn't in the score|Question 1/);
+  });
+
+  it('an answer saved later replaces one the server had refused', async () => {
+    addUnrecorded(7, kept(1));
+    mockGetExamDetails.mockResolvedValue(paper(60_000, 3600));
+    open('/exam/7');
+    await flush();
+    fireEvent.click(screen.getByText('Select Option B'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+    await flush();
+    expect(readUnrecorded(7)).toEqual([]);
   });
 
   it('after Submit saved answers, the refused pick is never sent', async () => {
@@ -746,7 +987,9 @@ describe('ExamRunnerPage opened from Domain Home after its time ran out', () => 
     expect(mockSaveExamAnswer.mock.calls.length).toBe(before);
     const dialog = screen.getByRole('dialog', { name: 'Time is up' });
     // Audit M11: it says what this submit did, not the countdown's "every answer saved in time".
-    expect(dialog).toHaveTextContent('The paper was submitted with the answers already saved on the server.');
+    expect(dialog).toHaveTextContent('The paper was submitted with the answers saved on the server.');
+    // The refused pick isn't in it, and isn't gone either.
+    expect(dialog).toHaveTextContent('Question 1: Option A');
     expect(dialog).not.toHaveTextContent('saved in time');
   });
 

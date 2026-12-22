@@ -2,9 +2,10 @@
 // Licensed under the PolyForm Noncommercial License 1.0.0 (see LICENSE).
 // Commercial use requires a separate licence from the copyright holder.
 
+import AxeBuilder from '@axe-core/playwright';
 import { type Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { createCertification, createQuestion, tag, trackApi, waitForApiIdle } from './helpers';
+import { createCertification, createQuestion, pickContext, tag, trackApi, waitForApiIdle } from './helpers';
 
 /**
  * What happens when the server stops answering, simulated by refusing every API
@@ -260,3 +261,93 @@ flowchart TD
   await expect(page.getByText('Diagram source')).toBeVisible();
 });
 
+
+/** The server stopped but its proxy still up, as in everyday use: Vite answers for it with a bare 502. */
+const stopServer = (page: Page) => page.route('**/api/v1/**', (route) => route.fulfill({ status: 502, contentType: 'text/plain', body: '' }));
+
+test('a mock whose time runs out while the server is stopped keeps its answer, and submits with it once it is back', async ({ page, request }) => {
+  const prep = await createCertification(request, 'Late Answer');
+  for (let i = 0; i < 3; i += 1) await createQuestion(request, prep, `Late question ${i} ${tag()}`);
+  const created = await request.post('/api/v1/exams', {
+    data: { subject_id: prep.id, session_kind: 'mock', exam_mode: 'timed', total_questions: 3, time_allowed_minutes: 5 },
+  });
+  expect(created.status(), await created.text()).toBe(201);
+  const sessionId = (await created.json()).id;
+  const detail = async () => (await request.get(`/api/v1/exams/${sessionId}`)).json();
+
+  await page.clock.install();
+  page.on('dialog', (dialog) => dialog.accept());
+  await page.goto(`/exam/${sessionId}`);
+  await expect(page.getByText(/Question 1 of 3/)).toBeVisible();
+  await waitForApiIdle(page);
+
+  await stopServer(page);
+  await page.getByRole('radio', { name: 'Right' }).check();
+  await page.clock.runFor(1_000);
+  await expect(page.getByText('Saved on this device · 1 answer not on the server yet')).toBeVisible();
+
+  // Time runs out on the page: nothing is submitted without the answer, and the page says so.
+  await page.clock.fastForward('06:00');
+  await expect(page.getByText(/^Time is up, but 1 answer is still only on this device/)).toBeVisible();
+  expect((await detail()).status).toBe('in_progress');
+
+  // Back, and by the server's own clock still in time: the answer goes in, then the paper.
+  await restore(page);
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('dialog', { name: 'Time is up' })).toBeVisible();
+  const submitted = await detail();
+  expect(submitted.status).toBe('completed');
+  expect(submitted.correct_count).toBe(1);
+  await expect(page.getByRole('dialog', { name: 'Time is up' })).not.toContainText("isn't in the score");
+});
+
+test('an answer that can no longer be sent is listed with the results until it is removed', async ({ page, request }) => {
+  const prep = await createCertification(request, 'Unrecorded');
+  for (let i = 0; i < 3; i += 1) await createQuestion(request, prep, `Unrecorded question ${i} ${tag()}`);
+  const created = await request.post('/api/v1/exams', {
+    data: { subject_id: prep.id, session_kind: 'mock', exam_mode: 'timed', total_questions: 3, time_allowed_minutes: 5 },
+  });
+  expect(created.status(), await created.text()).toBe(201);
+  const paper = await created.json();
+  const question = (await (await request.get(`/api/v1/exams/${paper.id}`)).json()).questions[0];
+  const right = question.options.find((o: { is_correct: boolean }) => o.is_correct).id;
+  // Submitted elsewhere while this browser still held an answer.
+  expect((await request.post(`/api/v1/exams/${paper.id}/finish`)).ok()).toBe(true);
+  await page.addInitScript(([id, q, o]) => {
+    if (sessionStorage.getItem('seeded')) return;
+    sessionStorage.setItem('seeded', '1');
+    localStorage.setItem(`prepbench.draft.exam:${id}`, JSON.stringify({
+      savedAt: new Date().toISOString(),
+      value: [{
+        question_id: q, selected_option_ids: [o], time_spent_seconds: 1, confidence_level: 'not_set',
+        is_flagged: false, is_bookmarked: false, current_question_index: 0,
+      }],
+    }));
+  }, [paper.id, question.id, right] as const);
+
+  await page.goto('/');
+  await pickContext(page, prep.name);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/exam/${paper.id}`);
+  const list = page.getByRole('region', { name: 'Answers not in the score' });
+  await expect(list).toContainText('Question 1: Right');
+  await page.getByRole('link', { name: 'See the results' }).click();
+  await expect(page).toHaveURL(new RegExp(`/exam-review/${paper.id}`));
+  await expect(list).toContainText("1 answer picked on this device isn't in the score");
+  await waitForApiIdle(page);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await request.put('/api/v1/settings', { data: { theme: colorScheme } });
+    await page.reload();
+    await expect(list).toBeVisible();
+    await waitForApiIdle(page);
+    const axe = await new AxeBuilder({ page }).include('section[aria-label="Answers not in the score"]')
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze();
+    expect(axe.violations.map((v) => v.id), colorScheme).toEqual([]);
+  }
+  await list.getByRole('button', { name: 'Remove from this device' }).click();
+  await expect(list).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Question review' })).toBeVisible();
+  await expect(list).toHaveCount(0);
+});

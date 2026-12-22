@@ -7,6 +7,7 @@ export { scopeParams, type ContextRef, type Scope } from './scope';
 import axios from 'axios';
 import { connection } from './connection';
 import { isUnreachable } from './apiError';
+import { clearDeviceCopies } from './examOutbox';
 import { Question, QuestionDifficulty, QuestionType, QuestionOutcome, QuestionBankSummary } from '../types/question';
 import { ExamSession, ExamDetail, ExamCreateRequest, SaveAnswerRequest, ExamPreview, MockHistoryItem } from '../types/exam';
 import type { SpacedDeck, SpacedGrade, SpacedGradeResult } from '../types/spaced';
@@ -283,6 +284,8 @@ export const previewExam = async (req: ExamCreateRequest) => {
 /** Throw away an unfinished session. A submitted one is refused (409). */
 export const discardExam = async (sessionId: number) => {
   await api.delete(`/exams/${sessionId}`);
+  // Its answers on this device go with it: the id can be given to a later paper.
+  clearDeviceCopies(sessionId);
 };
 
 /** The mocks sat for a preparation, newest first. */

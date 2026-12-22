@@ -10,6 +10,7 @@ import {
 import { getExamDetails, getSubject, markAnswerReviewed } from '../services/api';
 import { Explanation } from '../components/common/Explanation';
 import { SessionBreakdown } from '../components/exam/SessionBreakdown';
+import { UnrecordedAnswers } from '../components/exam/UnrecordedAnswers';
 import { ExamDetail } from '../types/exam';
 import { READINESS_LABELS, Subject } from '../types/subject';
 import { blockerSentence, plateauSentence, readySentence } from '../services/readinessText';
@@ -293,6 +294,8 @@ const ExamReview: React.FC<{ exam: ExamDetail; subject: Subject | null; sid: num
           </Panel>
         </Section>
       )}
+
+      <UnrecordedAnswers paper={exam} />
 
       <SessionBreakdown exam={exam} />
 

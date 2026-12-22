@@ -3,11 +3,28 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import { describe, it, expect } from 'vitest';
-import { apiErrorMessage } from './apiError';
+import { apiErrorMessage, isUnreachable } from './apiError';
 
 function axiosLike(status: number, data: unknown) {
   return { response: { status, data }, message: 'Request failed' };
 }
+
+describe('isUnreachable', () => {
+  // The app reaches its server through Vite's proxy, which answers for a stopped one: a bare
+  // 502. Read as the server's own word, it undid the learner's pick instead of keeping it.
+  it.each([502, 504])('takes a bare %i, the proxy speaking for a stopped server, as no answer', (status) => {
+    expect(isUnreachable(axiosLike(status, ''))).toBe(true);
+    expect(apiErrorMessage(axiosLike(status, ''), 'fallback')).toMatch(/^Could not reach the PrepBench server/);
+  });
+
+  it("takes PrepBench's own refusals and failures as answers", () => {
+    expect(isUnreachable(axiosLike(502, { detail: 'The provider did not answer.' }))).toBe(false);
+    expect(isUnreachable(axiosLike(400, { detail: 'Time is up for this exam.' }))).toBe(false);
+    expect(isUnreachable(axiosLike(500, 'Internal Server Error'))).toBe(false);
+    expect(isUnreachable({ isAxiosError: true, request: {} })).toBe(true);
+    expect(isUnreachable(new TypeError('ours'))).toBe(false);
+  });
+});
 
 describe('apiErrorMessage', () => {
   it('uses the server detail when it is a plain string', () => {

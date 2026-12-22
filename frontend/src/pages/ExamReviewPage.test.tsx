@@ -9,6 +9,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { ExamReviewPage } from './ExamReviewPage';
 import { ExamDetail } from '../types/exam';
+import { addUnrecorded, readUnrecorded } from '../services/examOutbox';
 
 const mockGetExamDetails = vi.fn();
 const mockMarkReviewed = vi.fn();
@@ -454,5 +455,35 @@ describe('ExamReviewPage', () => {
 
     // Question 2 is the first wrong answer, and it is now on screen.
     await waitFor(() => expect(mockMarkReviewed).toHaveBeenCalledWith(1, 2));
+  });
+});
+
+// An answer picked in time that the server never recorded: the score is right without it, and it must not vanish.
+describe('ExamReviewPage: answers not in the score', () => {
+  const pick = (question_id: number, ids: number[]) => ({
+    question_id, selected_option_ids: ids, time_spent_seconds: 1, confidence_level: 'not_set' as const,
+    is_flagged: false, is_bookmarked: false, current_question_index: 0,
+  });
+  beforeEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
+
+  it('lists what stayed on this device, and forgets it only when told to', async () => {
+    addUnrecorded(1, pick(3, [32]));
+    addUnrecorded(1, pick(1, [11])); // the server has this one
+    renderPage();
+    const list = await screen.findByRole('region', { name: 'Answers not in the score' });
+    expect(list).toHaveTextContent("1 answer picked on this device isn't in the score");
+    expect(list).toHaveTextContent('Question 3: Option B');
+    expect(list).not.toHaveTextContent('Question 1:');
+    expect(readUnrecorded(1)).toHaveLength(2);
+    await userEvent.click(screen.getByRole('button', { name: 'Remove from this device' }));
+    expect(screen.queryByRole('region', { name: 'Answers not in the score' })).toBeNull();
+    expect(readUnrecorded(1)).toEqual([]);
+  });
+
+  it('says nothing when every answer was recorded', async () => {
+    renderPage();
+    expect(await screen.findByText('Question 1 text')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Answers not in the score' })).toBeNull();
   });
 });

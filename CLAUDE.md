@@ -261,9 +261,18 @@ together, so a refresh, Back, a copied link or a new tab opens the same page for
 - **The runner's time-up guard:** a link from Domain Home, and Home's own Continue on a timed paper (`resumeTo` in
   `services/recommendation.ts`), carry `?timeUp=ask`. With it, a timed paper that is out
   of time when it loads, or whose refused save the server confirms is out of time, shows `TimeUpConfirm` (no question,
-  no countdown, nothing kept on this device sent) and finishes only by **Submit saved answers**. A pick the server refused is
-  named as unsaved, never counted among answers kept on this device. Every other way into the runner is unchanged. The runner
+  no countdown, nothing kept on this device sent until the learner submits) and finishes only by **Submit saved answers**. A pick
+  the server refused is named as unsaved, never counted among answers kept on this device. Every other way into the runner is unchanged. The runner
   needs no preparation (`/exam/:id` is `global`): a paper naming none opens as no one's, the header unchanged.
+- **Answers only this device holds (2026-12-22, `services/examOutbox.ts`):** a pick leaves the device only when the server has
+  taken it, or the learner removes it. Every submit sends the waiting ones first and never closes the paper while the server
+  hasn't answered for one (`unsent > 0`). A 5xx is no verdict: the answer keeps waiting, and only after time is up, with
+  `TIME_UP_TRIES` failures (past the server's grace), does the paper go in without it. A direct save runs inside the same send
+  chain as the kept ones, or its reply ("the server is back") sends an older pick after it. A refused pick moves to a second list (`exam:<id>:unrecorded`), shown as "Answers not
+  in the score" on the time-up dialog, the review and a submitted paper; what is missing is read from the server's own copy
+  (`unrecordedIn`), never from the refusal alone. The time limit and its 30 s grace are the server's and unchanged. A stopped
+  server reaches the page as the proxy's bare 502, which `isUnreachable` counts as no answer; a test that only aborts requests
+  in the browser doesn't cover that.
 - **Domain Home** (`components/home/domain/`): `buildDomainHome(input, today, now)` in `services/domainHome/model.ts`
   is pure; `hooks/useDomainHomeData.ts` composes the reads that already exist, each part `undefined` while loading
   and `'failed'` on failure, so one failure marks only its own part unknown; an archived member is named, never read.
