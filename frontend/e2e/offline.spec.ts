@@ -301,6 +301,67 @@ test('a mock whose time runs out while the server is stopped keeps its answer, a
   await expect(page.getByRole('dialog', { name: 'Time is up' })).not.toContainText("isn't in the score");
 });
 
+test('with the server really stopped and started again, the last pick is the one it ends up with', async ({ page, request, workerApp }) => {
+  test.setTimeout(180_000);
+  const prep = await createCertification(request, 'Real Stop');
+  for (let i = 0; i < 3; i += 1) await createQuestion(request, prep, `Real stop question ${i} ${tag()}`);
+  const created = await request.post('/api/v1/exams', {
+    data: { subject_id: prep.id, session_kind: 'mock', exam_mode: 'timed', total_questions: 3, time_allowed_minutes: 30 },
+  });
+  expect(created.status(), await created.text()).toBe(201);
+  const sessionId = (await created.json()).id;
+  /** The first question's answer on the server, in words. */
+  const first = async () => {
+    const paper = await (await request.get(`/api/v1/exams/${sessionId}`)).json();
+    const question = paper.questions[0];
+    const ids: number[] = paper.answers.find((a: { question_id: number }) => a.question_id === question.id)?.selected_option_ids ?? [];
+    return ids.map((id) => question.options.find((o: { id: number }) => o.id === id).option_text).join();
+  };
+
+  page.on('dialog', (dialog) => dialog.accept());
+  await page.goto(`/exam/${sessionId}`);
+  await expect(page.getByText(/Question 1 of 3/)).toBeVisible();
+  await waitForApiIdle(page);
+  await page.getByRole('radio', { name: 'Wrong' }).check();
+  await expect.poll(first).toBe('Wrong');
+
+  try {
+    await workerApp.stopBackend();
+    // Changed with the server gone, and the page reloaded before it is back.
+    await page.getByRole('radio', { name: 'Right' }).check();
+    await expect(page.getByText('Saved on this device · 1 answer not on the server yet')).toBeVisible();
+    await page.reload();
+    await expect(page.getByText(/Question 1 of 3/)).toHaveCount(0);
+  } finally {
+    await workerApp.startBackendAgain();
+  }
+  expect(await first()).toBe('Wrong');
+  await page.reload();
+  await expect(page.getByRole('radio', { name: 'Right' })).toBeChecked();
+  await expect.poll(first).toBe('Right');
+
+  // Stopped once more, and back while the page stays open: what is sent is the newest pick, and only then submitted.
+  try {
+    await workerApp.stopBackend();
+    await page.getByRole('radio', { name: 'Wrong' }).check();
+    await expect(page.getByText('Saved on this device · 1 answer not on the server yet')).toBeVisible();
+    await page.getByRole('radio', { name: 'Right' }).check();
+    await page.getByRole('button', { name: 'Finish' }).click();
+    await page.getByRole('button', { name: 'Yes, submit' }).click();
+    await expect(page.getByText(/kept on this device but not on the server yet, so the paper was not submitted/)).toBeVisible();
+  } finally {
+    await workerApp.startBackendAgain();
+  }
+  await expect(page.getByText('Saved · every answer is on the server')).toBeVisible({ timeout: 20_000 });
+  expect(await first()).toBe('Right');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Finish' }).click();
+  await page.getByRole('button', { name: 'Yes, submit' }).click();
+  await expect(page).toHaveURL(new RegExp(`/exam-review/${sessionId}`));
+  expect(await first()).toBe('Right');
+  await expect(page.getByRole('region', { name: 'Answers not in the score' })).toHaveCount(0);
+});
+
 test('an answer that can no longer be sent is listed with the results until it is removed', async ({ page, request }) => {
   const prep = await createCertification(request, 'Unrecorded');
   for (let i = 0; i < 3; i += 1) await createQuestion(request, prep, `Unrecorded question ${i} ${tag()}`);
@@ -345,8 +406,19 @@ test('an answer that can no longer be sent is listed with the results until it i
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze();
     expect(axe.violations.map((v) => v.id), colorScheme).toEqual([]);
   }
+  // It asks first: this may be the only copy.
   await list.getByRole('button', { name: 'Remove from this device' }).click();
-  await expect(list).toHaveCount(0);
+  const ask = page.getByRole('dialog', { name: 'Remove 1 answer from this device?' });
+  await expect(ask).toBeVisible();
+  const axe = await new AxeBuilder({ page }).include('[role="dialog"]')
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze();
+  expect(axe.violations.map((v) => v.id)).toEqual([]);
+  await ask.getByRole('button', { name: 'Keep it' }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(list).toContainText('Question 1: Right');
+  await list.getByRole('button', { name: 'Remove from this device' }).click();
+  await ask.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(list.getByText('Removed from this device.')).toBeFocused();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Question review' })).toBeVisible();
   await expect(list).toHaveCount(0);

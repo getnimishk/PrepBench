@@ -20,7 +20,7 @@ export const TimeUpConfirm: React.FC<{
   savedOnServer: number;
   /** Answers kept on this device from a visit the server couldn't reach: sent when it is submitted. */
   heldOnDevice: number;
-  /** The pick the server just refused as late: shown, never kept and never sent (audit M11). */
+  /** The pick the server just refused as late: named here, listed with the results, never sent again (audit M11). */
   refusedPick?: boolean;
   submitting: boolean;
   error: string | null;

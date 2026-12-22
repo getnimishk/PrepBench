@@ -41,6 +41,25 @@ const readList = (draftKey: string): SaveAnswerRequest[] => {
 
 export const readKeptAnswers = (sessionId: number): SaveAnswerRequest[] => readList(key(sessionId));
 
+/** The very same save, as it reads after a trip through storage. */
+export const isSameSave = (a: SaveAnswerRequest, b: SaveAnswerRequest) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Put one pick on this device, in place of any earlier one for its question: written before it is
+ * sent, so a page that goes while the save is on its way loses nothing, and brings back no older
+ * pick. Only its own question is touched, because another tab on the same paper may have added
+ * others. False when the browser refuses storage.
+ */
+export const holdAnswer = (sessionId: number, answer: SaveAnswerRequest): boolean =>
+  storeKeptAnswers(sessionId, withAnswer(readKeptAnswers(sessionId), answer));
+
+/** The server has this pick (or refused it): take it off the list, unless a newer one has replaced it. */
+export function releaseAnswer(sessionId: number, answer: SaveAnswerRequest): void {
+  const all = readKeptAnswers(sessionId);
+  const left = all.filter((a) => !isSameSave(a, answer));
+  if (left.length !== all.length) storeKeptAnswers(sessionId, left);
+}
+
 export function clearKeptAnswers(sessionId: number): void {
   clearLocalDraft(key(sessionId));
 }

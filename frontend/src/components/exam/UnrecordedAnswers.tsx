@@ -2,11 +2,11 @@
 // Licensed under the PolyForm Noncommercial License 1.0.0 (see LICENSE).
 // Commercial use requires a separate licence from the copyright holder.
 
-import React, { useMemo, useState } from 'react';
-import { Box, Button } from '@mui/material';
+import React, { useMemo, useRef, useState } from 'react';
+import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from '@mui/material';
 import type { ExamDetail, SaveAnswerRequest } from '../../types/exam';
 import {
-  answersWord, answerText, clearUnrecorded, readUnrecorded, unrecordedIn,
+  answersWord, answerText, clearDeviceCopies, readKeptAnswers, readUnrecorded, unrecordedIn, withAnswer,
 } from '../../services/examOutbox';
 import { Actions, Detail, Panel, PanelHead } from '../ui/primitives';
 
@@ -44,18 +44,58 @@ export const UnrecordedList: React.FC<{
  * time limit is the server's); this says which they were, until the learner removes them.
  */
 export const UnrecordedAnswers: React.FC<{ paper: ExamDetail }> = ({ paper }) => {
+  const [asking, setAsking] = useState(false);
   const [removed, setRemoved] = useState(false);
-  const answers = useMemo(() => unrecordedIn(readUnrecorded(paper.id), paper), [paper]);
-  if (removed || answers.length === 0) return null;
+  const gone = useRef<HTMLParagraphElement>(null);
+  // Answers still waiting to be sent are here too: once the paper is submitted, from another tab
+  // say, nothing can send them. They were kept after any refusal, so theirs is the newer pick.
+  const answers = useMemo(
+    () => unrecordedIn(readKeptAnswers(paper.id).filter((a) => a.selected_option_ids.length > 0)
+      .reduce(withAnswer, readUnrecorded(paper.id)), paper),
+    [paper],
+  );
+  if (answers.length === 0) return null;
+  const one = answers.length === 1;
   return (
     <Panel component="section" aria-label="Answers not in the score" sx={{ mt: '20px', maxWidth: 900 }}>
       <PanelHead title="Answers not in the score" />
-      <UnrecordedList paper={paper} answers={answers} />
-      <Actions sx={{ mt: '14px' }}>
-        <Button variant="outlined" onClick={() => { clearUnrecorded(paper.id); setRemoved(true); }}>
-          Remove from this device
-        </Button>
-      </Actions>
+      {removed ? (
+        <Typography ref={gone} tabIndex={-1} variant="body2" component="p">Removed from this device.</Typography>
+      ) : (
+        <>
+          <UnrecordedList paper={paper} answers={answers} />
+          <Actions sx={{ mt: '14px' }}>
+            <Button variant="outlined" onClick={() => setAsking(true)}>Remove from this device</Button>
+          </Actions>
+        </>
+      )}
+      <Dialog
+        open={asking}
+        onClose={() => setAsking(false)}
+        maxWidth="xs"
+        fullWidth
+        aria-labelledby="remove-unrecorded"
+        // The button it would give focus back to has gone, so focus goes to what happened.
+        slotProps={{ transition: { onExited: () => gone.current?.focus() } }}
+      >
+        <DialogTitle id="remove-unrecorded">{`Remove ${answersWord(answers.length)} from this device?`}</DialogTitle>
+        <DialogContent>
+          <Typography>
+            {`The server doesn't have ${one ? 'it' : 'them'}, so there is no other copy. This can't be undone. `
+              + "It doesn't change the score."}
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button variant="outlined" onClick={() => setAsking(false)}>{one ? 'Keep it' : 'Keep them'}</Button>
+          <Button
+            variant="contained"
+            color="ink"
+            onClick={() => { clearDeviceCopies(paper.id); setRemoved(true); setAsking(false); }}
+          >
+            Remove
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Panel>
   );
 };

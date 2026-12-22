@@ -283,7 +283,13 @@ export const previewExam = async (req: ExamCreateRequest) => {
 
 /** Throw away an unfinished session. A submitted one is refused (409). */
 export const discardExam = async (sessionId: number) => {
-  await api.delete(`/exams/${sessionId}`);
+  try {
+    await api.delete(`/exams/${sessionId}`);
+  } catch (err) {
+    // Already gone, as after a discard whose reply was lost.
+    if (axios.isAxiosError(err) && err.response?.status === 404) clearDeviceCopies(sessionId);
+    throw err;
+  }
   // Its answers on this device go with it: the id can be given to a later paper.
   clearDeviceCopies(sessionId);
 };

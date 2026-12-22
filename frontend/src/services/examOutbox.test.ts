@@ -6,7 +6,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ExamDetail, SaveAnswerRequest } from '../types/exam';
 import type { Question, QuestionType } from '../types/question';
 import {
-  addUnrecorded, answerText, clearDeviceCopies, dropUnrecorded, readKeptAnswers, readUnrecorded, storeKeptAnswers,
+  addUnrecorded, answerText, clearDeviceCopies, dropUnrecorded, holdAnswer, readKeptAnswers, readUnrecorded, releaseAnswer,
+  storeKeptAnswers,
   unrecordedIn,
 } from './examOutbox';
 
@@ -25,6 +26,26 @@ const paper = (answers: { question_id: number; selected_option_ids: number[] }[]
 } as unknown as ExamDetail);
 
 beforeEach(() => localStorage.clear());
+
+describe('answers waiting to be sent', () => {
+  const waiting = () => readKeptAnswers(7).map((a) => [a.question_id, a.selected_option_ids]);
+
+  it("holds the newest pick for its own question, and leaves other questions' alone", () => {
+    storeKeptAnswers(7, [pick(1, [11]), pick(2, [21])]);
+    expect(holdAnswer(7, pick(1, [12]))).toBe(true);
+    expect(waiting()).toEqual([[2, [21]], [1, [12]]]);
+  });
+
+  it('lets go of the pick that was saved, never of a newer one', () => {
+    const older = pick(1, [11]);
+    holdAnswer(7, older);
+    holdAnswer(7, pick(1, [12]));
+    releaseAnswer(7, older);
+    expect(waiting()).toEqual([[1, [12]]]);
+    releaseAnswer(7, pick(1, [12]));
+    expect(waiting()).toEqual([]);
+  });
+});
 
 describe('answers the server did not record', () => {
   it('keeps the latest pick for each question on this device, across visits', () => {

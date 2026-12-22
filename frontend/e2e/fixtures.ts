@@ -53,7 +53,17 @@ let databaseFor: string | undefined;
 // React hooks lint rule takes a call to `use()` for React's hook.
 export const test = base.extend<
   { freshDatabase: 'file' | 'test'; database: void },
-  { frontend: Frontend; workerApp: { baseURL: string; startAgain: () => Promise<void> } }
+  {
+    frontend: Frontend;
+    workerApp: {
+      baseURL: string;
+      startAgain: () => Promise<void>;
+      /** Stop this worker's backend for real, its frontend still up. A test that does this starts it again, even on failure. */
+      stopBackend: () => Promise<void>;
+      /** Start it again on the same database. */
+      startBackendAgain: () => Promise<void>;
+    };
+  }
 >({
   frontend: ['preview', { scope: 'worker', option: true }],
   freshDatabase: ['file', { option: true }],
@@ -74,6 +84,7 @@ export const test = base.extend<
     const logs = path.join(workerInfo.project.outputDir, 'servers');
 
     let copies = 0;
+    let current: Parameters<typeof startBackend>[0];
     /** A backend on a new copy of the template. The copies before it are cleared by the next run. */
     const onNewCopy = () => {
       const id = `${worker}-${copies}`;
@@ -85,19 +96,26 @@ export const test = base.extend<
       if (fs.existsSync(`${TEMPLATE_DB}-wal`)) fs.copyFileSync(`${TEMPLATE_DB}-wal`, `${dbPath}-wal`);
       // Read directly by db.ts, in this worker's process.
       process.env.PREPBENCH_E2E_DB_PATH = dbPath;
-      return startBackend({
+      current = {
         name: `backend ${id}`,
         port: backendPort,
         dbPath,
         recordingsDir: path.join(E2E_DATA_DIR, `e2e_recordings_${id}`),
         secretsDir: path.join(E2E_DATA_DIR, `e2e_secrets_${id}`),
         logFile: path.join(logs, `${id}-backend.log`),
-      });
+      };
+      return startBackend(current);
     };
     let backend = await onNewCopy();
-    const startAgain = async () => {
+    const stopBackend = async () => {
       killTree(backend);
       while (await portInUse(backendPort)) await new Promise((resolve) => setTimeout(resolve, 50));
+    };
+    const startBackendAgain = async () => {
+      if (!await portInUse(backendPort)) backend = await startBackend({ ...current, logFile: current.logFile.replace(/\.log$/, '-again.log') });
+    };
+    const startAgain = async () => {
+      await stopBackend();
       backend = await onNewCopy();
     };
     try {
@@ -113,7 +131,7 @@ export const test = base.extend<
         logFile: path.join(logs, `${worker}-${frontend}.log`),
       });
       try {
-        await provide({ baseURL: `http://127.0.0.1:${frontendPort}`, startAgain });
+        await provide({ baseURL: `http://127.0.0.1:${frontendPort}`, startAgain, stopBackend, startBackendAgain });
       } finally {
         killTree(app);
       }

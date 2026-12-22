@@ -264,10 +264,15 @@ together, so a refresh, Back, a copied link or a new tab opens the same page for
   no countdown, nothing kept on this device sent until the learner submits) and finishes only by **Submit saved answers**. A pick
   the server refused is named as unsaved, never counted among answers kept on this device. Every other way into the runner is unchanged. The runner
   needs no preparation (`/exam/:id` is `global`): a paper naming none opens as no one's, the header unchanged.
-- **Answers only this device holds (2026-12-22, `services/examOutbox.ts`):** a pick leaves the device only when the server has
-  taken it, or the learner removes it. Every submit sends the waiting ones first and never closes the paper while the server
-  hasn't answered for one (`unsent > 0`). A 5xx is no verdict: the answer keeps waiting, and only after time is up, with
-  `TIME_UP_TRIES` failures (past the server's grace), does the paper go in without it. A direct save runs inside the same send
+- **Answers only this device holds (2026-12-22, `services/examOutbox.ts`):** a pick is written to the device when it is made,
+  before it is sent (`holdAnswer`), and leaves only when the server has taken it, or the learner removes it (asked first). Storage is
+  changed one question at a time, never as a whole list, because another tab may be on the same paper; a kept answer that
+  another tab replaced or sent is not sent again, and a submit sends what another tab left waiting. Every submit sends the waiting ones first and never closes the paper while the server
+  hasn't answered for one (`unsent > 0`). A 5xx is no verdict: the answer keeps waiting, and only when a try begun
+  `GIVE_UP_AFTER_MS` (35 s) or more after the deadline, past the server's 30 s grace, still fails does the paper go in without it: in
+  practice about 36 s after time ran out, and that answer isn't scored but is listed. It is a time, never a count of tries: clicks make tries. At a
+  submit the question on screen is saved only if it changed here (`needsSaving`), so an idle tab can't blank another tab's
+  answer; moving between questions in a stale tab still can (known limitation: the last save wins). A direct save runs inside the same send
   chain as the kept ones, or its reply ("the server is back") sends an older pick after it. A refused pick moves to a second list (`exam:<id>:unrecorded`), shown as "Answers not
   in the score" on the time-up dialog, the review and a submitted paper; what is missing is read from the server's own copy
   (`unrecordedIn`), never from the refusal alone. The time limit and its 30 s grace are the server's and unchanged. A stopped

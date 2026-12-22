@@ -9,7 +9,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { ExamReviewPage } from './ExamReviewPage';
 import { ExamDetail } from '../types/exam';
-import { addUnrecorded, readUnrecorded } from '../services/examOutbox';
+import { addUnrecorded, readKeptAnswers, readUnrecorded, storeKeptAnswers } from '../services/examOutbox';
 
 const mockGetExamDetails = vi.fn();
 const mockMarkReviewed = vi.fn();
@@ -476,9 +476,31 @@ describe('ExamReviewPage: answers not in the score', () => {
     expect(list).toHaveTextContent('Question 3: Option B');
     expect(list).not.toHaveTextContent('Question 1:');
     expect(readUnrecorded(1)).toHaveLength(2);
+
+    // They may be the only copy, so it asks first.
     await userEvent.click(screen.getByRole('button', { name: 'Remove from this device' }));
-    expect(screen.queryByRole('region', { name: 'Answers not in the score' })).toBeNull();
+    const ask = await screen.findByRole('dialog', { name: 'Remove 1 answer from this device?' });
+    expect(ask).toHaveTextContent('no other copy');
+    await userEvent.click(screen.getByRole('button', { name: 'Keep it' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(readUnrecorded(1)).toHaveLength(2);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove from this device' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(readUnrecorded(1)).toEqual([]);
+    expect(screen.queryByText(/Question 3: Option B/)).toBeNull();
+    // The button is gone, so focus goes to what happened instead of the page.
+    await waitFor(() => expect(screen.getByText('Removed from this device.')).toHaveFocus());
+  });
+
+  it('lists an answer that was still waiting to be sent when the paper was submitted elsewhere', async () => {
+    storeKeptAnswers(1, [pick(3, [32])]);
+    renderPage();
+    expect(await screen.findByRole('region', { name: 'Answers not in the score' })).toHaveTextContent('Question 3: Option B');
+    await userEvent.click(screen.getByRole('button', { name: 'Remove from this device' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove' }));
+    expect(readKeptAnswers(1)).toEqual([]);
   });
 
   it('says nothing when every answer was recorded', async () => {

@@ -62,6 +62,10 @@ A Domain with no preparations shows a set-up checklist instead of the path; one 
 
 **Timed papers.** Domain Home watches the clock: a timed paper turns into **Submit your timed-out mock** (or **Submit saved answers**) at its deadline, without a reload, and opening one first checks the time left with the server. A paper opened from Domain Home after its time ran out is never submitted by opening it: the page says how many answers the server holds and asks first (**Submit saved answers** or **Not now**). Answers kept on this device and not yet sent go first when you submit, and the server decides by its own time limit whether they still count. Nothing is submitted while the server can't be reached. An answer that came too late stays on this device and is listed with the paper's results as **Answers not in the score**, until you remove it.
 
+**If the server is running but can't save an answer.** Before the time is up, PrepBench keeps the answer on this device and tries again. After the time is up it keeps trying every few seconds until about 36 seconds past the limit, which is just after the server stops taking late answers (30 seconds). Then the paper is submitted without the answers that couldn't be saved. They don't count towards the score, and they are listed as **Answers not in the score**. If you chose **Submit saved answers** yourself, each press is one try, and no answer is left out in those first 35 seconds.
+
+**One paper in two tabs.** Use one tab for a paper. Answers waiting on this device are shared between the tabs, but a tab doesn't show what you picked in the other one, and moving between questions saves what that tab shows.
+
 ## Leaving and deleting
 
 - **Leaving a Domain.** A preparation that leaves its Domain stops (archives) the roadmaps it had only through the Domain. Joining again makes them available again, and Start here brings back the same enrolment with its progress.
