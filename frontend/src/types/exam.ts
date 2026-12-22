@@ -48,7 +48,8 @@ export interface ExamSession {
   time_spent_seconds: number;
   current_question_index: number;
   question_ids_order: number[];
-  start_time: string;
+  /** Null on an old or imported paper with no recorded start: never timed out. */
+  start_time: string | null;
   end_time?: string | null;
   answers: ExamAnswer[];
 }

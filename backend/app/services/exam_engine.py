@@ -550,8 +550,9 @@ class ExamEngine:
         # The time limit is the server's, not the page's. Enforced only in the
         # browser, a paper could be answered after its clock ran out by leaving the
         # tab closed until the time was up and then reopening it -- and a timed
-        # mock is only readiness evidence if the time was real.
-        if session.time_allowed_seconds:
+        # mock is only readiness evidence if the time was real. A paper with no
+        # recorded start has no deadline, as `session_clock` says.
+        if session.time_allowed_seconds and session.start_time is not None:
             deadline = session.start_time + timedelta(
                 seconds=session.time_allowed_seconds + ANSWER_GRACE_SECONDS
             )

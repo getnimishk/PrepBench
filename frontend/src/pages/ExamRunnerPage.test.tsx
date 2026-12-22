@@ -814,6 +814,20 @@ describe('ExamRunnerPage opened from Domain Home after its time ran out', () => 
     expect(mockFinishExam).not.toHaveBeenCalled();
   });
 
+  it('a timed paper with no recorded start opens with no clock and is never timed out here', async () => {
+    // Pick up here lists such a paper (an old or imported row); the server gives it no
+    // deadline, so the page must not run a countdown of its own and submit it.
+    mockGetExamDetails.mockResolvedValue(paper(0, 3600, { start_time: null }));
+    open('/exam/7?timeUp=ask');
+    await flush();
+    expect(screen.getByText('Question: Question 1')).toBeInTheDocument();
+    expect(screen.queryByText('Timer')).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(2 * 3600_000); });
+    await flush();
+    expect(mockFinishExam).not.toHaveBeenCalled();
+    expect(screen.queryByRole('heading', { name: 'Time ran out on this paper' })).toBeNull();
+  });
+
   it('an untimed practice paper with the marker opens as usual', async () => {
     mockGetExamDetails.mockResolvedValue({ ...makeExamDetail(), id: 7 });
     open('/exam/7?timeUp=ask');

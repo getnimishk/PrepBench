@@ -49,7 +49,7 @@ const guardable = (d: ExamDetail): boolean => d.exam_mode !== 'practice' && d.ti
   && (d.status === 'in_progress' || d.status === 'paused');
 
 /** Out of time by the server's word or the browser's clock, whichever says so first (R8). */
-const outOfTime = (d: ExamDetail): boolean => d.time_up || remainingSeconds(d.start_time, d.time_allowed_seconds) === 0;
+const outOfTime = (d: ExamDetail): boolean => d.time_up || remainingSeconds(d.start_time ?? undefined, d.time_allowed_seconds) === 0;
 
 interface SendResult {
   /** Still kept: the server did not answer. */
@@ -351,7 +351,7 @@ export const ExamRunnerPage: React.FC = () => {
       if (keptRef.current.length > 0) void sendKept();
     } catch (err) {
       console.error('Failed to save answer', err);
-      const timeUp = remainingSeconds(examDetail.start_time, examDetail.time_allowed_seconds) === 0;
+      const timeUp = remainingSeconds(examDetail.start_time ?? undefined, examDetail.time_allowed_seconds) === 0;
       // No answer at all: kept rather than undone. The pick on screen is the
       // learner's, and it is sent the moment the server answers.
       if (isUnreachable(err)) {
@@ -631,7 +631,7 @@ export const ExamRunnerPage: React.FC = () => {
     return connection.subscribe((state) => {
       // While the guard asks, the server being back changes nothing: no time-up, no send (§7.3).
       if (state !== 'online' || finishingRef.current || timeUpGuardRef.current === 'ask') return;
-      if (remainingSeconds(examDetail.start_time, examDetail.time_allowed_seconds) === 0) {
+      if (remainingSeconds(examDetail.start_time ?? undefined, examDetail.time_allowed_seconds) === 0) {
         handleTimeUpRef.current?.();
       } else if (keptRef.current.length > 0) {
         void sendKept();
@@ -745,7 +745,9 @@ export const ExamRunnerPage: React.FC = () => {
   const isLast = currentIdx === totalQ - 1;
   const flagged = !!currentQuestion && flaggedSet.has(currentQuestion.id);
   const revealed = isPracticeMode && showExplanation;
-  const timed = !isPracticeMode && examDetail.time_allowed_seconds != null;
+  // A paper with no recorded start (an old or imported row) has no deadline on the
+  // server (`session_clock`), so it gets no countdown here either.
+  const timed = !isPracticeMode && examDetail.time_allowed_seconds != null && examDetail.start_time != null;
   const paletteId = `palette-${sid}`;
 
   // The prototype's runner: the question number is the page's title, and every
@@ -772,7 +774,7 @@ export const ExamRunnerPage: React.FC = () => {
           <>
             {timed && (
               <ExamTimer
-                startTime={examDetail.start_time}
+                startTime={examDetail.start_time ?? undefined}
                 timeAllowedSeconds={examDetail.time_allowed_seconds ?? undefined}
                 onTimeUp={handleTimeUp}
                 soundEnabled={timerSound}

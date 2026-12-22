@@ -5090,11 +5090,8 @@ export interface components {
              * @enum {string}
              */
             session_kind: "mock" | "drill";
-            /**
-             * Start Time
-             * Format: date-time
-             */
-            start_time: string;
+            /** Start Time */
+            start_time?: string | null;
             status: components["schemas"]["ExamStatus"];
             /** Subject Id */
             subject_id?: number | null;
@@ -5184,11 +5181,8 @@ export interface components {
              * @enum {string}
              */
             session_kind: "mock" | "drill";
-            /**
-             * Start Time
-             * Format: date-time
-             */
-            start_time: string;
+            /** Start Time */
+            start_time?: string | null;
             status: components["schemas"]["ExamStatus"];
             /** Subject Id */
             subject_id?: number | null;

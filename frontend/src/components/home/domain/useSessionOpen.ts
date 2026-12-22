@@ -68,7 +68,7 @@ export function useSessionOpen(t: SessionTarget): { state: CheckState; open: () 
         onSubmitted(sessionId);
         return;
       }
-      const out = d.time_up || remainingSeconds(d.start_time, d.time_allowed_seconds ?? undefined) === 0;
+      const out = d.time_up || remainingSeconds(d.start_time ?? undefined, d.time_allowed_seconds ?? undefined) === 0;
       if (out && !timedOut) {
         onExpired(sessionId);
         announce(`Time ran out on ${title}. Nothing was submitted.`);

@@ -170,7 +170,9 @@ class ExamSessionResponse(BaseModel):
     time_spent_seconds: int
     current_question_index: int
     question_ids_order: List[int] = []
-    start_time: datetime
+    # Null on an old or imported row with no recorded start: such a paper is never
+    # timed out (`session_clock`), and opens with no clock.
+    start_time: Optional[datetime] = None
     end_time: Optional[datetime] = None
     answers: List[ExamAnswerResponse] = []
 

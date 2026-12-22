@@ -130,3 +130,33 @@ def test_the_save_grace_is_unchanged(client, paper):
     too_late = client.post(f"/api/v1/exams/{sid}/answer", json=answer)
     assert too_late.status_code == 400, too_late.text
     assert "Time is up" in too_late.json()["detail"]
+
+
+def _no_start(session_id: int) -> None:
+    db = TestingSessionLocal()
+    try:
+        db.get(ExamSession, session_id).start_time = None
+        db.commit()
+    finally:
+        db.close()
+
+
+def test_a_timed_paper_with_no_recorded_start_opens_and_takes_answers(client, paper):
+    """Pick up here lists a paper with no recorded start (an old or imported row): it is
+    never timed out, so it opens with no clock and its answers save, rather than the
+    detail failing validation and the save failing on a missing start."""
+    start, question = paper
+    sid = start(minutes=1)
+    _no_start(sid)
+
+    res = client.get(f"/api/v1/exams/{sid}")
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["start_time"] is None
+    assert (body["seconds_remaining"], body["time_up"]) == (None, False)
+
+    yes = next(o for o in question["options"] if o["is_correct"])
+    saved = client.post(f"/api/v1/exams/{sid}/answer", json={
+        "question_id": question["id"], "selected_option_ids": [yes["id"]],
+    })
+    assert saved.status_code == 200, saved.text
