@@ -406,10 +406,14 @@ export const QuestionBankPage: React.FC = () => {
   const linkedQuestion = Number(searchParams.get('question'));
   // A linked question of another preparation: named, never opened here.
   const [foreign, setForeign] = useState<{ question: number; owner: RecordOwner } | null>(null);
+  // Bumped by the notice's Retry, to read the owner again (Phase 2 minor P2-3).
+  const [ownerRead, setOwnerRead] = useState(0);
   useEffect(() => {
+    // The notice follows the address: with no question named, or another one, there is nothing to name
+    // (P2-2). The same question read again (a refresh of the preparations) keeps it on screen meanwhile.
+    setForeign((f) => (f && f.question === linkedQuestion ? f : null));
     if (!Number.isInteger(linkedQuestion) || linkedQuestion <= 0) return;
     let cancelled = false;
-    setForeign(null);
     getQuestion(linkedQuestion)
       .then(async (q) => {
         if (cancelled) return;
@@ -417,7 +421,7 @@ export const QuestionBankPage: React.FC = () => {
         // is named instead, with the way to open it there.
         if (selectedId == null || q.subject_id == null || q.subject_id === selectedId) { openDetail(q); return; }
         const live = preparations.find((p) => p.id === q.subject_id);
-        setForeign({ question: q.id, owner: undefined });
+        if (!live) setForeign((f) => (f && f.question === q.id && f.owner !== 'unavailable' ? f : { question: q.id, owner: undefined }));
         const owner = live ?? await getSubject(q.subject_id).catch(() => 'unavailable' as const);
         if (!cancelled) setForeign({ question: q.id, owner });
       })
@@ -425,7 +429,7 @@ export const QuestionBankPage: React.FC = () => {
         if (!cancelled) setActionError(apiErrorMessage(err, `Question ${linkedQuestion} could not be opened.`));
       });
     return () => { cancelled = true; };
-  }, [linkedQuestion, selectedId, preparations]);
+  }, [linkedQuestion, selectedId, preparations, ownerRead]);
 
   const closeDetail = () => {
     setDetailOpen(false);
@@ -449,7 +453,9 @@ export const QuestionBankPage: React.FC = () => {
   return (
     <Box>
       {actionError && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setActionError(null)}>{actionError}</Alert>}
-      {foreign && <RecordOwnerCheck inline what="question" owner={foreign.owner}>{null}</RecordOwnerCheck>}
+      {foreign && (
+        <RecordOwnerCheck inline what="question" owner={foreign.owner} onRetry={() => setOwnerRead((n) => n + 1)}>{null}</RecordOwnerCheck>
+      )}
 
       <PageHead
         eyebrow={`Question Bank · ${scopeName}`}

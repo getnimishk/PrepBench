@@ -166,4 +166,11 @@ def exam_sitting_triggers() -> List[str]:
         "OR (NEW.supersedes_id IS NOT NULL "
         "AND EXISTS (SELECT 1 FROM exam_sittings WHERE supersedes_id = NEW.supersedes_id)) "
         "BEGIN SELECT RAISE(ABORT, 'exam_sittings: a sitting is never replaced'); END",
+        # No route changes a kind; this keeps a direct UPDATE from leaving a skill holding
+        # sittings (audit N4).
+        "CREATE TRIGGER IF NOT EXISTS trg_exam_sittings_keep_certification "
+        "BEFORE UPDATE OF kind ON subjects "
+        "WHEN NEW.kind <> 'CERTIFICATION' AND EXISTS (SELECT 1 FROM exam_sittings WHERE subject_id = OLD.id) "
+        "BEGIN SELECT RAISE(ABORT, "
+        "'exam_sittings: a preparation with exam sittings stays a certification'); END",
     ]

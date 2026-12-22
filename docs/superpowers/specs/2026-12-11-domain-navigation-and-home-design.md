@@ -101,8 +101,8 @@ if prep is present:
                                                       home context and keeps the address. Wording:
                                                         prep in a Domain: "This page is for <prep>, in <Domain>.
                                                           [Open it in <Domain>]"
-                                                        prep standalone:  "This page is for <prep>, which you work on
-                                                          on its own. [Open <prep>]"
+                                                        prep standalone:  "This page is for <prep>, which stands on
+                                                          its own. [Open <prep>]"
 else if header is a standalone preparation         -> active = header, prepState 'ok'
 else if header is a Domain:
     page needs a preparation (5.4)                 -> prepState 'none': "Which preparation?" with the switcher
@@ -342,7 +342,7 @@ Navigation (unit tests on the resolver and helper, plus Playwright):
   it; Back and Forward walk Domain Home → Associate → mock → review and back.
 - `?prep` of a preparation in another Domain shows "This page is for …, in <Domain>. [Open it in <Domain>]" and changes
   nothing until clicked; then the header changes and the requested page opens. A standalone preparation's prompt reads
-  "…, which you work on on its own. [Open <prep>]".
+  "…, which stands on its own. [Open <prep>]".
 - `openPreparation` never changes the header: called for a preparation in the header it opens the page; for one
   elsewhere it shows the prompt.
 - A stored preparation that joined a Domain: reloading `/` opens that Domain's Home; reloading `/?prep=<id>` opens its

@@ -169,6 +169,8 @@ describe('Domain Home, the page', () => {
     const struck = document.querySelector('del');
     expect(struck?.textContent).toBe('Sat 1 Mar 2026: Passed');
     expect(struck?.parentElement?.textContent).toContain('corrected on 17 Dec 2026');
+    // Audit M10: the corrected entry's button is gone, so focus goes to Record a sitting, not the page.
+    await waitFor(() => expect(within(card).getByRole('button', { name: 'Record a sitting' })).toHaveFocus());
   });
 
   it("Domain settings links to the Domain's panel on the Domains screen", async () => {

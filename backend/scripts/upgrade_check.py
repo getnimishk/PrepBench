@@ -11,10 +11,13 @@ schema. This proves it on the real one: the learner's own database, with the
 question banks they imported by hand, copied and upgraded so that the answer to
 "will this install survive the next start?" is a result rather than a hope.
 
-The original is opened read-only and copied with SQLite's backup API. Nothing is
-written to it at any point; every check runs on the copy, in a temporary folder.
+It reads only a file copy that you make first (scripts/rehearsal/snapshot.py), outside every
+git checkout: never the learner's own file, which SQLite would touch even read-only (its -shm).
+There is no default path (Phase 4 minor U1). The copy given is opened read-only and copied again
+with SQLite's backup API into a temporary folder, deleted at the end whatever happens; every
+check runs on that.
 
-    cd backend && ./.venv/Scripts/python.exe scripts/upgrade_check.py [path-to.db]
+    cd backend && ./.venv/Scripts/python.exe scripts/upgrade_check.py <path-to-a-file-copy.db>
 """
 import os
 import shutil
@@ -23,9 +26,31 @@ import sys
 import tempfile
 from pathlib import Path
 
+from upgrade_check_rules import (  # noqa: E402
+    check_order_after_upgrade, divert_app_logs, domain_problems, failure_line, moved_problems, owners_changed,
+)
+
 HERE = Path(__file__).resolve().parent
 BACKEND = HERE.parent
-SOURCE = Path(sys.argv[1]) if len(sys.argv) > 1 else BACKEND / "data" / "exam_simulator.db"
+
+
+def _checkout_holding(path: Path):
+    """The git checkout a path is inside, if any."""
+    for folder in (path, *path.parents):
+        if (folder / ".git").exists():
+            return folder
+    return None
+
+
+if len(sys.argv) < 2:
+    print("Give the path of a file copy of the database (the .db, its -wal beside it), made outside every git "
+          "checkout with scripts/rehearsal/snapshot.py. This script never reads the learner's own file.")
+    sys.exit(2)
+SOURCE = Path(sys.argv[1]).resolve()
+_CHECKOUT = _checkout_holding(SOURCE)
+if _CHECKOUT is not None:
+    print(f"refusing to use {SOURCE}: it is inside the git checkout {_CHECKOUT}. Use a file copy made outside it.")
+    sys.exit(2)
 
 TMP = Path(tempfile.mkdtemp(prefix="prepbench-upgrade-"))
 COPY = TMP / "upgraded.db"
@@ -98,23 +123,6 @@ def owner_rows(path: Path) -> dict:
         db.close()
 
 
-def owners_changed(before: dict, after: dict, skip: tuple = ()) -> dict:
-    """Rows present before whose owner columns differ after (or that are gone), per table.
-
-    Only the owner columns a row had before are compared, so a release that adds an owner
-    column to an existing table is not reported as changing every row of it."""
-    changed = {}
-    for table, rows in before.items():
-        if table in skip:
-            continue
-        now = after.get(table, {})
-        bad = sum(1 for rowid, owner in rows.items()
-                  if rowid not in now or any(now[rowid].get(col) != value for col, value in owner.items()))
-        if bad:
-            changed[table] = bad
-    return changed
-
-
 def domain_members(path: Path) -> dict:
     """Each Domain's members, in the order the previous release showed them (display order,
     then name) and in the order the upgrade's backfill gives (created_at, then id). Ids only."""
@@ -145,58 +153,26 @@ def positions(path: Path) -> dict:
         db.close()
 
 
-def domain_problems(place: dict) -> list:
-    """Each Domain's positions are exactly 1..n, and a preparation with no Domain has none."""
-    problems, by_domain = [], {}
-    for subject_id, (domain_id, position) in place.items():
-        if domain_id is None:
-            if position is not None:
-                problems.append(f"a preparation with no Domain has position {position}")
-        else:
-            by_domain.setdefault(domain_id, []).append(position)
-    for domain_id, got in by_domain.items():
-        if sorted(p for p in got if p is not None) != list(range(1, len(got) + 1)) or None in got:
-            problems.append(f"a Domain's positions are not 1..{len(got)}")
-    return problems
-
-
-def moved_problems(place: dict) -> list:
-    """After a move: members hold distinct positions, and no preparation without a Domain has one.
-    A Domain someone left keeps a gap (by design, plan §6); only the backfill promises 1..n."""
-    problems, by_domain = [], {}
-    for subject_id, (domain_id, position) in place.items():
-        if domain_id is None and position is not None:
-            problems.append(f"a preparation with no Domain has position {position}")
-        elif domain_id is not None:
-            by_domain.setdefault(domain_id, []).append(position)
-    for got in by_domain.values():
-        if None in got or len(set(got)) != len(got):
-            problems.append("a Domain's members do not hold distinct positions")
-    return problems
-
-
-def check_order_after_upgrade(members: dict, place: dict) -> list:
-    """The backfill numbered each Domain by created_at, then id; membership is unchanged.
-    Prints each Domain's order change anonymously: members are labelled by their place in
-    the order the previous release showed, so "2, 1, 3" means the first two swapped."""
-    problems = domain_problems(place)
-    for n, (domain_id, m) in enumerate(members.items(), 1):
-        now = sorted((s for s, (d, _) in place.items() if d == domain_id), key=lambda s: place[s][1] or 0)
-        if set(now) != set(m["shown"]):
-            problems.append(f"Domain D{n}'s membership changed in the upgrade")
-            continue
-        if now != m["created"]:
-            problems.append(f"Domain D{n} is not numbered by created_at, then id")
-        label = {s: i for i, s in enumerate(m["shown"], 1)}
-        shown = ", ".join(str(label[s]) for s in m["shown"])
-        new = ", ".join(str(label[s]) for s in now)
-        state = "deleted" if m["deleted"] else "live"
-        print(f"  D{n} ({state}, {len(now)} members): shown before {shown} -> stored order {new}"
-              f"{'  (CHANGED)' if shown != new else '  (unchanged)'}")
-    return problems
-
-
 def main() -> int:
+    """The check, then the clean-up whatever happened: the temp folder holds a copy of the
+    learner's data and must not outlive a failure halfway either (Phase 4 minor U1)."""
+    try:
+        return check()
+    except Exception as exc:  # noqa: BLE001 -- reported by kind only, never by its text (review M3)
+        print(failure_line(exc))
+        return 1
+    finally:
+        # On Windows a file the engine's pool still holds open can't be deleted, and
+        # ignore_errors hid that: dispose first (if the app was ever imported), then say so.
+        database = sys.modules.get("app.core.database")
+        if database is not None:
+            database.engine.dispose()
+        shutil.rmtree(TMP, ignore_errors=True)
+        if TMP.exists():
+            print(f"WARNING: could not delete {TMP}; it holds a copy of the database. Delete it by hand.")
+
+
+def check() -> int:
     if not SOURCE.exists():
         print(f"No database at {SOURCE}; nothing to upgrade.")
         return 0
@@ -214,7 +190,10 @@ def main() -> int:
     from sqlalchemy import create_engine  # noqa: E402
 
     from app.core.database import Base, apply_lightweight_migrations, engine  # noqa: E402
+    from app.core import logging_config  # noqa: E402,F401  (configures its handlers at import)
     from app.main import app  # noqa: E402
+
+    tally = divert_app_logs()
 
     assert "upgraded.db" in str(engine.url), "refusing to run against anything but the copy"
 
@@ -405,14 +384,8 @@ def main() -> int:
         or not unchanged or bool(missing_steps)
         or bool(order_problems) or bool(upgrade_owner_changes) or bool(move_problems) or bool(move_owner_changes) or bool(delete_owner_changes)
     )
+    print(tally.summary())
     print("\n" + ("FAIL" if failures else "PASS"))
-    # The copy holds the learner's data, so it must not outlive the check. On Windows a
-    # file the engine's pool still holds open can't be deleted, and ignore_errors hid
-    # that: dispose first, then say so if anything is left.
-    engine.dispose()
-    shutil.rmtree(TMP, ignore_errors=True)
-    if TMP.exists():
-        print(f"WARNING: could not delete {TMP}; it holds a copy of the database. Delete it by hand.")
     return 1 if failures else 0
 
 

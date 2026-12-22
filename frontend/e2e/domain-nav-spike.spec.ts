@@ -165,7 +165,7 @@ test('4: a link to a preparation elsewhere asks, and only the click changes the 
   await expect(picker(page, w.d.name)).toBeVisible();
 
   await page.goto(`/?prep=${w.s.id}`);
-  await expect(page.getByText(`This page is for ${w.s.name}, which you work on on its own.`)).toBeVisible();
+  await expect(page.getByText(`This page is for ${w.s.name}, which stands on its own.`)).toBeVisible();
   await expect(page.getByRole('button', { name: `Open ${w.s.name}` })).toBeVisible();
   await expect(picker(page, w.d.name)).toBeVisible();
 });

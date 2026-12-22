@@ -333,7 +333,8 @@ describe('Phase 3 — Unified Home & Certification Readiness Integration', () =>
       <MemoryRouter initialEntries={['/']}><Routes><Route path="/" element={<HomePage />} /><Route path="*" element={<Where />} /></Routes></MemoryRouter>,
     );
     try {
-      for (const [context, address] of [[{ kind: 'domain', id: 2 }, '/exam/42?prep=1'], [{ kind: 'track', id: 1 }, '/exam/42']] as const) {
+      // R6: a timed paper (seconds_remaining set) carries the time-up guard.
+      for (const [context, address] of [[{ kind: 'domain', id: 2 }, '/exam/42?timeUp=ask&prep=1'], [{ kind: 'track', id: 1 }, '/exam/42?timeUp=ask']] as const) {
         Object.assign(mockContext, { context });
         const { unmount } = home();
         expect((await screen.findAllByRole('link', { name: 'Continue' })).map((l) => l.getAttribute('href'))).toContain(address);

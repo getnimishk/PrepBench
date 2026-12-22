@@ -57,6 +57,7 @@ from app.schemas.learning_domain import (
 )
 
 TOMBSTONED = "This Domain was deleted and is kept read-only."
+ORDER_CHANGED = "This Domain's preparations changed while you were ordering them. Reload and try again."
 
 
 # A Domain's members in the learner's order: positioned first, by position, then any
@@ -263,24 +264,31 @@ class LearningDomainService:
         """The learner's order of the Domain's members: exactly its members, each once,
         numbered 1..n in one transaction."""
         domain = self._require_live(domain_id)
-        members = {
-            sid for (sid,) in self.db.query(Subject.id).filter(Subject.learning_domain_id == domain.id)
-        }
+        members = self._members(domain.id)
         if len(subject_ids) != len(set(subject_ids)) or set(subject_ids) != members:
             raise UnprocessableException(
                 "The order must list each of this Domain's preparations exactly once, and nothing else."
             )
         try:
+            # Checked again inside the write (CP1 M1): the first update takes SQLite's write
+            # lock, so a join or leave can't land between these checks and the commit.
             for position, sid in enumerate(subject_ids, start=1):
-                self.db.query(Subject).filter(Subject.id == sid).update(
-                    {Subject.learning_domain_position: position}, synchronize_session=False
-                )
+                changed = self.db.query(Subject).filter(
+                    Subject.id == sid, Subject.learning_domain_id == domain.id
+                ).update({Subject.learning_domain_position: position}, synchronize_session=False)
+                if changed != 1:
+                    raise ConflictException(ORDER_CHANGED)
+            if self._members(domain.id) != set(subject_ids):
+                raise ConflictException(ORDER_CHANGED)
             self.db.commit()
         except Exception:
             self.db.rollback()
             raise
         self.db.expire_all()
         return self._to_response(domain)
+
+    def _members(self, domain_id: int) -> set:
+        return {sid for (sid,) in self.db.query(Subject.id).filter(Subject.learning_domain_id == domain_id)}
 
     # ---- delete ----------------------------------------------------------
 

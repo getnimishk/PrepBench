@@ -319,3 +319,22 @@ def test_home_resumable_is_unchanged(client, rows):
                             "seconds_remaining", "started_at"}
     # ...while the unfinished read keeps the real subject_id's decision.
     assert filed_under_b not in _by_id(_unfinished(client, a))
+
+
+def test_a_session_with_no_start_time_is_listed_with_no_clock_not_a_500(client, rows):
+    """CP1 M2: no app path writes a NULL start_time, but an old or imported row can hold one.
+    The read lists it (D18: none dropped), says nothing about its age or clock, and never fails."""
+    subject, session = rows
+    cert = subject()
+    timed = session(subject_id=cert, minutes=60)
+    db = TestingSessionLocal()
+    try:
+        db.get(ExamSession, timed).start_time = None
+        db.commit()
+    finally:
+        db.close()
+
+    row = _by_id(_unfinished(client, cert))[timed]
+    assert row["started_at"] is None
+    assert row["resumable"] is False
+    assert row["time_up"] is False and row["seconds_remaining"] is None

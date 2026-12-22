@@ -219,6 +219,9 @@ test("a roadmap linked to no context is never the Domain's own; each step shows 
   await expect(step(page, d.name).getByText('1 of 2 topics completed', { exact: true })).toBeVisible();
   await expect(step(page, platform.name).getByText('1 of 3 topics completed', { exact: true })).toBeVisible();
   await expect(step(page, kafka.name).getByText('2 of 4 topics completed', { exact: true })).toBeVisible();
+  // Still no total once the Domain has a roadmap of its own (I1/I2 review M5): 1+1+2 of 2+3+4, nowhere.
+  await expect(path(page).getByText(/topics demonstrated|3 of 7|4 of 9/)).toHaveCount(0);
+  await expect(page.getByRole('main').getByText(/\d+%/)).toHaveCount(0);
 });
 
 test('a started roadmap with no topics reads "No topics yet"; a roadmap whose detail fails to load never shows zero or "No topics yet"', async ({ page, request }) => {

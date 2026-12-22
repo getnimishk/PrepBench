@@ -328,6 +328,8 @@ def test_a_move_that_fails_before_commit_leaves_the_preparation_where_it_was(cle
     enrolment_id = started.json()["id"]
 
     def fails(self, subject, domain_id):
+        # Flushed first, so the leave's changes are in the transaction the failure must undo (CP1 M6).
+        self.db.flush()
         raise RuntimeError("the join failed")
 
     monkeypatch.setattr(LearningDomainService, "_join", fails)
@@ -449,8 +451,25 @@ def test_a_member_with_no_position_sorts_after_the_positioned_ones(cleanup):
 
 def test_two_joins_at_once_take_different_positions(tmp_path, monkeypatch):
     """Each join takes MAX + 1 in one statement under SQLite's single writer lock, so two
-    joins arriving together never share a number."""
+    joins arriving together never share a number.
+
+    The overlap is forced, not left to chance (CP1 M5): the first join holds its transaction
+    open, uncommitted, until the second has started. A join that read MAX in one statement and
+    wrote in another would read the committed MAX there and take the same number."""
+    import time
+
     from app.services.learning_domain_service import LearningDomainService
+
+    real_join = LearningDomainService._join
+    first_in = threading.Event()
+
+    def join_and_hold(self, subject, domain_id):
+        real_join(self, subject, domain_id)
+        if not first_in.is_set():
+            first_in.set()
+            time.sleep(0.5)
+
+    monkeypatch.setattr(LearningDomainService, "_join", join_and_hold)
 
     path = tmp_path / "data" / "exam_simulator.db"
     path.parent.mkdir()
@@ -468,20 +487,20 @@ def test_two_joins_at_once_take_different_positions(tmp_path, monkeypatch):
     domain_id, racer_ids = domain.id, [r.id for r in racers]
     db.close()
 
-    barrier = threading.Barrier(2)
     errors = []
 
-    def join(subject_id):
+    def join(subject_id, after_first):
         session = make()
         try:
-            barrier.wait()
+            if after_first:
+                assert first_in.wait(10), "the first join never started"
             LearningDomainService(session).set_track_domain(subject_id, domain_id)
         except Exception as exc:  # reported below
             errors.append(exc)
         finally:
             session.close()
 
-    threads = [threading.Thread(target=join, args=(sid,)) for sid in racer_ids]
+    threads = [threading.Thread(target=join, args=(sid, i == 1)) for i, sid in enumerate(racer_ids)]
     for t in threads:
         t.start()
     for t in threads:
@@ -494,3 +513,51 @@ def test_two_joins_at_once_take_different_positions(tmp_path, monkeypatch):
         assert positions == [1, 2, 3]
     finally:
         engine.dispose()
+
+
+def _stale_members_once(monkeypatch, stale: set) -> None:
+    """The membership check sees `stale` the first time, as if another write landed just after it."""
+    from app.services.learning_domain_service import LearningDomainService
+
+    real = LearningDomainService._members
+    calls = {"n": 0}
+
+    def members(self, domain_id):
+        calls["n"] += 1
+        return set(stale) if calls["n"] == 1 else real(self, domain_id)
+
+    monkeypatch.setattr(LearningDomainService, "_members", members)
+
+
+def test_an_order_naming_a_preparation_that_left_meanwhile_is_a_409_and_changes_nothing(cleanup, monkeypatch):
+    """CP1 M1: membership was checked outside the write, so a leave landing between the check
+    and the write kept a stray position on a preparation no longer in the Domain."""
+    subjects, domains = cleanup
+    domain = _domain()
+    domains.append(domain)
+    a, b = _skill("Order A"), _skill("Order B")
+    subjects.extend([a, b])
+    _join(a["id"], domain["id"])
+    _join(b["id"], domain["id"])
+    _join(b["id"], None)
+    _stale_members_once(monkeypatch, {a["id"], b["id"]})
+
+    res = client.put(f"{API}/{domain['id']}/order", json={"subject_ids": [b["id"], a["id"]]})
+    assert res.status_code == 409, res.text
+    assert _position(b["id"]) is None
+    assert _position(a["id"]) == 1
+
+
+def test_an_order_missing_a_preparation_that_joined_meanwhile_is_a_409_and_changes_nothing(cleanup, monkeypatch):
+    subjects, domains = cleanup
+    domain = _domain()
+    domains.append(domain)
+    a, b, c = _skill("Order A"), _skill("Order B"), _skill("Order C")
+    subjects.extend([a, b, c])
+    for s in (a, b, c):
+        _join(s["id"], domain["id"])
+    _stale_members_once(monkeypatch, {a["id"], b["id"]})
+
+    res = client.put(f"{API}/{domain['id']}/order", json={"subject_ids": [b["id"], a["id"]]})
+    assert res.status_code == 409, res.text
+    assert _tracks(domain["id"]) == [(a["id"], 1), (b["id"], 2), (c["id"], 3)]

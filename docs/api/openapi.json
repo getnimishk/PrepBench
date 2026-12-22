@@ -15259,9 +15259,16 @@
             "type": "string"
           },
           "started_at": {
-            "format": "date-time",
-            "title": "Started At",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
           },
           "status": {
             "enum": [
@@ -15315,7 +15322,6 @@
           "status",
           "answered",
           "total",
-          "started_at",
           "resumable",
           "time_up"
         ],

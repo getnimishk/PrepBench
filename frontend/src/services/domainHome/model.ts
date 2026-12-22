@@ -23,6 +23,7 @@ import { serverTimeMs } from '../examClock';
 import { KAFKA_LAB } from '../kafkaLab/lab';
 import { chooseRoadmap } from '../roadmapChoice';
 import { nextRoadmapTopic } from '../roadmapNext';
+import { titleOf } from '../portfolio';
 import { parseSayItSource } from '../scenarios/scenarioAttempts';
 import { currentPass, expiredPass } from '../sittings';
 import { timedOut } from './clock';
@@ -92,7 +93,7 @@ interface RoadmapRule {
  * demonstration. A summary with no topics has no count to show (null).
  */
 const progressLine = (r: RoadmapSummary): string | null => (r.progress.total_topics > 0
-  ? `${r.progress.completed_count} of ${r.progress.total_topics} topics completed`
+  ? `${r.progress.completed_count} of ${r.progress.total_topics} ${r.progress.total_topics === 1 ? 'topic' : 'topics'} completed`
   : null);
 
 /** A skill's (or the Domain's own) progress and next step, from the roadmap it works from. */
@@ -154,7 +155,10 @@ function certificationRule(m: Subject, reads: MemberReads, today: string, now: n
   const halt = (read: Read<unknown>, what: string) =>
     ({ action: null, actionKey: null, lines: [...lines, unknownLine(read, what)], passed: false });
   if (!known(reads.unfinished)) return halt(reads.unfinished, 'its unfinished papers');
-  const mock = reads.unfinished.find((s) => s.ownership !== 'uncertain' && s.session_kind === 'mock' && s.resumable);
+  // The newest by its start, whatever order the read came in (CP2 M3).
+  const mock = reads.unfinished
+    .filter((s) => s.ownership !== 'uncertain' && s.session_kind === 'mock' && s.resumable)
+    .sort((a, b) => (b.started_at ? serverTimeMs(b.started_at) : -Infinity) - (a.started_at ? serverTimeMs(a.started_at) : -Infinity))[0];
   if (mock) {
     const action: Action = {
       ...link(timedOut(mock, now) ? 'Submit your timed-out mock' : 'Finish your mock', sessionTo(mock)),
@@ -190,6 +194,12 @@ function buildSteps(input: DomainHomeInput, today: string, now: number): Step[] 
   if (known(domainRoadmaps) && chooseRoadmap(domainRoadmaps, domainOwner.ref)?.linked) {
     const rule = roadmapRule(input.domainReads, domainOwner);
     steps.push({ kind: 'domain-roadmap', id: input.domain.id, name: input.domain.name, ...rule, youAreHere: false });
+  } else if (domainRoadmaps === 'failed') {
+    // Whether the Domain has a roadmap of its own is unknown: said, not dropped (CP2 M1).
+    steps.push({
+      kind: 'domain-roadmap', id: input.domain.id, name: input.domain.name, action: null, actionKey: null,
+      lines: [unknownLine(domainRoadmaps, 'its roadmaps')], youAreHere: false,
+    });
   }
   // You are here: the first certification without a current pass. One whose sittings
   // aren't known yet can't be judged, and the marker never jumps past it.
@@ -292,10 +302,17 @@ function labRunItems(attempts: WireLearningAttempt[], owner: Owner): PickUpItem[
   }));
 }
 
-/** Lakehouse challenges still open: an `lk:` attempt with no `completed_at` (D7). */
+/** An open Lakehouse challenge by its own title, from the lab's registry (CP2 M5). */
+function lakehouseTitle(challengeId: string): string {
+  const named = titleOf({ title: '', ref: { challenge_id: challengeId } });
+  return named ? `Lakehouse Lab: ${named}` : 'Lakehouse Lab challenge';
+}
+
+/** Lakehouse challenges still open: an `lk:` attempt with no `completed_at` (D7). The lab has one page to open. */
 function lakehouseItems(attempts: WireLearningAttempt[], owner: Owner): PickUpItem[] {
   return attempts.filter((a) => a.attempt_uid.startsWith('lk:') && !a.completed_at).map((a) => ({
-    key: `lk:${a.attempt_uid}`, kind: 'lakehouse' as const, title: 'Lakehouse Lab challenge', owner: owner.name,
+    key: `lk:${a.attempt_uid}`, kind: 'lakehouse' as const, owner: owner.name,
+    title: lakehouseTitle(a.challenge_id),
     actionLabel: 'Continue', since: a.started_at, lines: [], to: '/databricks-sandbox', prepId: owner.prepId,
   }));
 }
@@ -316,7 +333,7 @@ function versionsInEffect(owner: Owner, input: DomainHomeInput): Map<string, num
   return new Map(packs.map((p) => [p.pack_id, p.pack_version]));
 }
 
-function scenarioItems(attempts: WireLearningAttempt[], owner: Owner, input: DomainHomeInput): PickUpItem[] {
+function scenarioItems(attempts: WireLearningAttempt[], owner: Owner, input: DomainHomeInput): { items: PickUpItem[]; uncertain: boolean } {
   // Checks are answered afresh per pack version, and the scenario page shows only the
   // version this context reads: work in any other version is history, not unfinished.
   const inEffect = versionsInEffect(owner, input);
@@ -335,8 +352,11 @@ function scenarioItems(attempts: WireLearningAttempt[], owner: Owner, input: Dom
     byScenario.set(key, entry);
   }
   const items: PickUpItem[] = [];
+  // Answered checks under a pack that can't be read may be a half-finished scenario (audit M3).
+  let uncertain = false;
   for (const [key, e] of byScenario) {
     const detail = input.packDetails[`${e.pack}@${e.version}`];
+    if (!known(detail) && !e.open && e.answered.size > 0) uncertain = true;
     const scenario = known(detail)
       ? detail.scenario_levels.flatMap((l) => l.scenarios).find((s) => s.id === e.id)
       : undefined;
@@ -349,7 +369,7 @@ function scenarioItems(attempts: WireLearningAttempt[], owner: Owner, input: Dom
       to: `/scenarios/${e.pack}/${e.id}`, prepId: owner.prepId,
     });
   }
-  return items;
+  return { items, uncertain };
 }
 
 /** "It could be A's or B's (archived)": the possible owners of an uncertain paper, by name. */
@@ -373,7 +393,7 @@ function sessionItem(s: UnfinishedSession, owner: Subject | null, input: DomainH
   const out = timedOut(s, now);
   const lines: string[] = [];
   if (owner === null) lines.push(possibleOwners(s, input));
-  if (!s.resumable) lines.push(`Started ${localDayLabel(s.started_at)}`);
+  if (!s.resumable && s.started_at) lines.push(`Started ${localDayLabel(s.started_at)}`);
   if (out) {
     lines.push(`Time ran out: opening it asks before it submits the ${answersWord(s.answered)} already saved on the server`
       + `${s.session_kind === 'mock' ? ', and it counts as a mock' : ''}.`);
@@ -408,7 +428,9 @@ function buildPickUp(input: DomainHomeInput, steps: Step[], now: number): { pick
     }
     if (known(reads.attempts)) {
       const own = reads.attempts.filter((a) => ownedBy(a, owner));
-      items.push(...labRunItems(own, owner), ...lakehouseItems(own, owner), ...scenarioItems(own, owner, input));
+      const scenarios = scenarioItems(own, owner, input);
+      items.push(...labRunItems(own, owner), ...lakehouseItems(own, owner), ...scenarios.items);
+      if (scenarios.uncertain) missing = true;
     }
     if (owner.prepId !== null && !known((reads as MemberReads).unfinished)) missing = true;
     if (missing) unknown.push(owner.name);
@@ -528,6 +550,11 @@ function owners(input: DomainHomeInput): { owner: Owner; reads: ContextReads & P
 
 const atMs = (at: string | null | undefined) => (at ? serverTimeMs(at) : -Infinity);
 
+/** Whose reads, among those given, failed: named so a section can say it may be missing some. */
+function failedOwners(input: DomainHomeInput, pick: (reads: ContextReads & Partial<MemberReads>) => Read<unknown>[]): string[] {
+  return owners(input).filter(({ reads }) => pick(reads).some((r) => r === 'failed')).map(({ owner }) => owner.name);
+}
+
 /** D10: only what the service labels demonstrated or evidenced, strongest then newest; top five. */
 function provenItems(input: DomainHomeInput): ProvenItem[] {
   const items: ProvenItem[] = [];
@@ -616,10 +643,9 @@ function pathChecklistOf(input: DomainHomeInput): PathChecklist | null {
 function studyChecklistOf(input: DomainHomeInput, guides: GuideInEffect[], header: HeaderCounts): StudyChecklist | null {
   if (guides.length > 0 || header.roadmaps !== 0) return null;
   return {
-    guides: known(input.catalogue)
-      ? input.catalogue.filter((p) => p.chapter_count > 0)
-        .map((p) => ({ packId: p.pack_id, title: p.title, to: `/learn/guides/${p.pack_id}`, prepId: null }))
-      : null,
+    guides: input.catalogue === 'failed' ? 'failed' : !known(input.catalogue) ? 'loading'
+      : input.catalogue.filter((p) => p.chapter_count > 0)
+        .map((p) => ({ packId: p.pack_id, title: p.title, to: `/learn/guides/${p.pack_id}`, prepId: null })),
     note: `If none of these is about ${input.domain.name}, PrepBench has no guide for it yet.`,
     to: `/domains#domain-${input.domain.id}`, prepId: null,
   };
@@ -636,8 +662,11 @@ export function buildDomainHome(input: DomainHomeInput, today: string, now: numb
     study: studyItems(input, guides),
     gaps: gapsOf(input, guides),
     proven: provenItems(input),
+    provenUnknown: failedOwners(input, (r) => [r.evidence]),
     allEvidence: owners(input).map(({ owner }) => ({ label: `All evidence: ${owner.name}`, to: '/evidence', prepId: owner.prepId })),
     recent: recentItems(input),
+    recentUnknown: failedOwners(input, (r) => [r.mocks, r.roadmaps, r.evidence, r.sayIt, r.attempts, r.sittings,
+      ...Object.values(r.details ?? {})]),
     pathChecklist: pathChecklistOf(input),
     studyChecklist: studyChecklistOf(input, guides, header),
   };

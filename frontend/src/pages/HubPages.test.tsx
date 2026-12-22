@@ -149,6 +149,16 @@ beforeEach(() => {
 // ---- continue ----------------------------------------------------------
 
 describe('Practice — continue', () => {
+  // Review of the deferred fixes, M2 (R6): a timed paper continued from Practice asks before a timed-out
+  // paper is submitted, as Home's Continue does.
+  it('a timed paper is continued with the time-up guard', async () => {
+    const timed = { ...RESUMABLE, session_kind: 'mock', seconds_remaining: 300 };
+    mockGetHome.mockResolvedValue(summary({ resumable: timed, per_subject: [{ subject_id: 1, unreviewed: 0, resumable: timed }] }));
+    renderPractice();
+    const panel = await recommended();
+    expect(within(panel).getByRole('link', { name: 'Continue' })).toHaveAttribute('href', '/exam/42?timeUp=ask');
+  });
+
   it('leads with the unfinished session when there is one', async () => {
     mockGetHome.mockResolvedValue(summary({
       resumable: RESUMABLE, per_subject: [{ subject_id: 1, unreviewed: 0, resumable: RESUMABLE }],

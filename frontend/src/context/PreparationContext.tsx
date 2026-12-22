@@ -106,6 +106,8 @@ export interface PreparationContextValue {
    * can't be read.
    */
   elsewhere: { prep: Subject; domain: LearningDomain | null; inDomain: boolean } | null;
+  /** The address's preparation when it is archived (prepState 'unknown'): it exists, and can be restored. */
+  archivedPrep: Subject | null;
   /** The one way to open a preparation: navigates to withPrep(path, id). Never changes the header. */
   openPreparation: (id: number, path?: string) => void;
   /** The 'elsewhere' prompt's button: the header becomes the address's preparation's home; the address is kept. */
@@ -131,6 +133,7 @@ const PreparationContext = createContext<PreparationContextValue>({
   provided: false,
   prepState: 'none',
   elsewhere: null,
+  archivedPrep: null,
   openPreparation: () => {},
   confirmElsewhere: () => {},
 });
@@ -203,6 +206,8 @@ const sameRef = (a: ContextRef | null, b: ContextRef | null) =>
 
 export const PreparationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [preparations, setPreparations] = useState<Subject[]>([]);
+  // Archived preparations: never selectable, read only so an address naming one can say so.
+  const [archived, setArchived] = useState<Subject[]>([]);
   const [domains, setDomains] = useState<LearningDomain[]>([]);
   // Whether the last read of the Domains succeeded: while it hasn't, a stored Domain is kept.
   const [domainsRead, setDomainsRead] = useState(false);
@@ -226,13 +231,14 @@ export const PreparationProvider: React.FC<{ children: React.ReactNode }> = ({ c
       // only the Domains: the preparations still load, and a Domain chosen before is
       // kept (not cleared) until they can be read again.
       const [list, domainList] = await Promise.all([
-        getSubjects({ includeArchived: false }),
+        getSubjects({ includeArchived: true }),
         Promise.resolve().then(() => getLearningDomains(false)).catch(() => null),
       ]);
       // Live Domains only: a deleted one is history, never a context to work in.
       const live = domainList?.filter((d) => !d.deleted_at) ?? null;
       failedRef.current = live === null;
-      setPreparations(list);
+      setPreparations(list.filter((p) => !p.is_archived));
+      setArchived(list.filter((p) => p.is_archived));
       setListRead(true);
       if (live !== null) setDomains(live);
       setDomainsRead(live !== null);
@@ -360,6 +366,11 @@ export const PreparationProvider: React.FC<{ children: React.ReactNode }> = ({ c
     return { prep, inDomain, domain: inDomain ? domains.find((d) => d.id === home.id) ?? null : null };
   }, [resolution.elsewhere, domains]);
 
+  const archivedPrep = useMemo(
+    () => (prepState === 'unknown' && prepParam !== null ? archived.find((p) => p.id === prepParam) ?? null : null),
+    [prepState, prepParam, archived],
+  );
+
   // The active preparation's, when there is one; else the header Domain's.
   // Never computed from a bare id: while resolving there is none, and nothing is offered.
   const capabilities = useMemo<SubjectCapabilityProfile>(() => {
@@ -412,11 +423,12 @@ export const PreparationProvider: React.FC<{ children: React.ReactNode }> = ({ c
     provided: true,
     prepState,
     elsewhere,
+    archivedPrep,
     openPreparation,
     confirmElsewhere,
   }), [preparations, domains, domainsRead, selected, selectedId, context, selectContext, selectCreatedPreparation,
     active, domain, scope,
-    load, loading, error, capabilities, prepState, elsewhere, openPreparation, confirmElsewhere]);
+    load, loading, error, capabilities, prepState, elsewhere, archivedPrep, openPreparation, confirmElsewhere]);
 
   return (
     <PreparationContext.Provider value={value}>

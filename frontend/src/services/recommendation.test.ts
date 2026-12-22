@@ -48,6 +48,14 @@ describe('the next action', () => {
     expect(next.evidence).toEqual(['30 of 80 questions answered']);
   });
 
+  // R6: a timed paper picked up from Home asks before it submits, as Domain Home's links do.
+  it('a timed paper is picked up with the time-up guard; an untimed one without', () => {
+    const timed = nextAction({ subject: subject(), unreviewed: 0, resumable: { ...RESUMABLE, seconds_remaining: 0 } });
+    expect(timed.to).toBe('/exam/9?timeUp=ask');
+    const untimed = nextAction({ subject: subject(), unreviewed: 0, resumable: { ...RESUMABLE, seconds_remaining: null } });
+    expect(untimed.to).toBe('/exam/9');
+  });
+
   it('puts out-of-date evidence ahead of reading misses', () => {
     const next = nextAction({ subject: subject({ blockers: [WEAK, STALE] }), unreviewed: 5, resumable: null });
     expect(next).toMatchObject({ label: 'Out of date', cta: 'Take a mock', to: '/exam-setup?kind=mock' });

@@ -14,7 +14,7 @@ import {
 } from '../components/practice/PracticeModes';
 import { WhyThis } from '../components/common/WhyThis';
 import {
-  explainBlocker, explainResumable, explainVerdict,
+  explainBlocker, explainResumable, explainVerdict, resumeTo,
 } from '../services/recommendation';
 import { LoadingState } from '../components/common/States';
 import {
@@ -237,7 +237,7 @@ const RecommendedPractice: React.FC<{
         </Sub>
         <WhyThis explanation={explainResumable(resumable)} sx={{ mt: 1 }} />
         <Actions sx={{ mt: '15px' }}>
-          <Button variant="contained" component={RouterLink} to={prepLink(`/exam/${resumable.session_id}`)}>Continue</Button>
+          <Button variant="contained" component={RouterLink} to={prepLink(resumeTo(resumable))}>Continue</Button>
         </Actions>
       </>
     );

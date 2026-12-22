@@ -629,7 +629,9 @@ describe('ExamRunnerPage opened from Domain Home after its time ran out', () => 
     await act(async () => { await vi.advanceTimersByTimeAsync(600); });
     await flush();
     expect(screen.getByText('2 answers are already saved on the server.')).toBeInTheDocument();
-    expect(screen.getByText(/^1 answer kept on this device/)).toBeInTheDocument();
+    // Audit M11: the refused pick was never kept on this device, so it isn't counted as kept.
+    expect(screen.getByText("Your last answer wasn't saved: the server had already called time.")).toBeInTheDocument();
+    expect(screen.queryByText(/kept on this device/)).toBeNull();
     expect(mockFinishExam).not.toHaveBeenCalled();
   });
 
@@ -650,7 +652,7 @@ describe('ExamRunnerPage opened from Domain Home after its time ran out', () => 
     expect(heading).toHaveFocus();
     // Announced with what changed: what the server holds, and that the refused pick won't be sent.
     expect(heading).toHaveAccessibleDescription(
-      "2 answers are already saved on the server. 1 answer kept on this device isn't saved on the server, and this page won't send them.",
+      "2 answers are already saved on the server. Your last answer wasn't saved: the server had already called time.",
     );
     // The heading is focusable by script only, so Tab goes on to the panel's controls in order.
     expect(heading).toHaveAttribute('tabindex', '-1');
@@ -742,7 +744,10 @@ describe('ExamRunnerPage opened from Domain Home after its time ran out', () => 
     await flush();
     expect(mockFinishExam).toHaveBeenCalledTimes(1);
     expect(mockSaveExamAnswer.mock.calls.length).toBe(before);
-    expect(screen.getByRole('dialog', { name: 'Time is up' })).toBeInTheDocument();
+    const dialog = screen.getByRole('dialog', { name: 'Time is up' });
+    // Audit M11: it says what this submit did, not the countdown's "every answer saved in time".
+    expect(dialog).toHaveTextContent('The paper was submitted with the answers already saved on the server.');
+    expect(dialog).not.toHaveTextContent('saved in time');
   });
 
   it('while it asks, the server coming back sends nothing and submits nothing', async () => {

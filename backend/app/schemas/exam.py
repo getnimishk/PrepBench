@@ -202,7 +202,8 @@ class UnfinishedSession(BaseModel):
     status: Literal["in_progress", "paused"]
     answered: int
     total: int
-    started_at: datetime
+    # None only for an old or imported row that never recorded its start.
+    started_at: Optional[datetime] = None
     time_allowed_seconds: Optional[int] = None
     resumable: bool
     time_up: bool

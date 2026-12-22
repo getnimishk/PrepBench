@@ -19,7 +19,10 @@ export const UncertainSessionButton: React.FC<SessionTarget & {
   const [show, setShow] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
   // Out of time or not, the runner asks before it submits a marked paper: open it either way.
-  const { state, open } = useSessionOpen({ ...target, timedOut: true });
+  // A paper found already submitted closes the dialog: there is nothing left to open (audit M10).
+  const { state, open } = useSessionOpen({
+    ...target, timedOut: true, onSubmitted: (id) => { setShow(false); target.onSubmitted(id); },
+  });
   const titleId = `uncertain-${target.sessionId}-title`;
   const wasOpen = useRef(false);
   useEffect(() => {

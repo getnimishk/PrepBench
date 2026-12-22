@@ -225,6 +225,24 @@ export const PreparationPicker: React.FC = () => {
             All contexts at a glance
           </MenuItem>
         )}
+        {/* The Domains unread: their preparations are left out (never offered alone), so say why. */}
+        {!loading && !unread && !domainsRead && [
+          <MenuItem key="domains-unread" disabled sx={{ whiteSpace: 'normal' }}>
+            <Typography variant="body2" color="text.secondary">
+              Couldn&apos;t read your Domains, so this list may be missing some.
+            </Typography>
+          </MenuItem>,
+          <MenuItem
+            key="domains-retry"
+            onClick={() => {
+              close();
+              void refresh();
+            }}
+            sx={{ fontWeight: 700 }}
+          >
+            Try again
+          </MenuItem>,
+        ]}
         {renderDomains()}
         {renderGroup(`${prefix}Certifications`, certifications)}
         {renderGroup(`${prefix}Skills`, skills)}

@@ -158,7 +158,10 @@ is stored as `prepbench.selectedContext` (`t:<id>` / `d:<id>`).
   Evidence, roadmaps, guides, section and chapter reads and pins. Roadmap titles and shared sections carry a
   definition marker (a Domain's roadmap is meant to be available to its Tracks); work never crosses.
 - `scripts/upgrade_check.py` also calls the Domains list and every preparation's roadmaps, Workspace and Evidence on the
-  upgraded copy. Rehearse on a **file copy** of the `.db` and `-wal`, never the learner's file. Since Domain navigation
+  upgraded copy. Rehearse on a **file copy** of the `.db` and `-wal`, never the learner's file: the script takes the
+  copy's path as its argument, and refuses to run with no path or with one inside a git checkout; its checks are in
+  `upgrade_check_rules.py` (tested in `test_upgrade_check_script.py`), the app's log is counted, never printed (it can
+  name a preparation), a failure is printed by its kind alone (`failure_line`), and its temporary folder is removed even on failure. Since Domain navigation
   phase 4 it also prints each Domain's order before and after the upgrade (numbered, no names), checks that every
   record's owner is unchanged, and moves and deletes Domains on the copy. `scripts/rehearsal/` makes the file copy
   (`snapshot.py`), the baseline (`baseline.py`) and the recovery rehearsal (`recovery.py`, real starts through
@@ -167,16 +170,16 @@ is stored as `prepbench.selectedContext` (`t:<id>` / `d:<id>`).
 - The backup taken before the data steps is `backups/pre-<first pending step>-<time>.db`: an install upgrading from before
   Domains gets `pre-domains-pins-v1-...`, one upgrading to Domain navigation phase 3 gets `pre-domains-order-v1-...`.
   Recovery restores the **first** backup **the upgrade being undone took** (named by its first step) in the current
-  attempt, never a later retry's (a failed step is logged and the start goes on, so a retry's backup can hold that
-  start's changes) and never another step's (an older one undoes every upgrade since); with the first one unclear,
+  attempt, never a later retry's (a failed step is logged and the remaining steps still run before startup refuses,
+  so a retry's backup can hold that start's changes, as can an interrupted start's) and never another step's (an older one undoes every upgrade since); with the first one unclear,
   stop rather than guess. Then it starts the previous release (`docs/wiki/Domains.md`, `docs/releases/domains.md`;
   the learner's decision, 2026-12-18).
 - The legacy columns and `subject_content_packs` stay, unread, until a later clean-up release (spec §4.1, principle 5).
 
 **Domain navigation (phases 0-4, 2026-12-11 to 19).** Spec: `docs/superpowers/specs/2026-12-11-domain-navigation-and-home-design.md`.
 **Phases 0-4 are merged into `main` as PR #135** (merge commit f7b88a0, 2026-12-20; one PR, at the learner's choice).
-Phase 1 was signed off on 2026-12-16. Phase 2 (2026-12-16; plan `docs/superpowers/plans/2026-12-16-domain-navigation-phase2.md`,
-decisions D1-D8) adds the `owned` pages, one link rule for every page, Search's owner and the focus bar.
+Phase 1 was signed off on 2026-12-16. Phase 2 (2026-12-16; decisions D1-D8, recorded in its plan, which was never committed: the repo holds only the
+phase 3 plan, `docs/superpowers/plans/2026-12-17-domain-navigation-phase3.md`) adds the `owned` pages, one link rule for every page, Search's owner and the focus bar.
 The header is where the learner works (a Domain or a standalone preparation); the address is the page, and inside a
 Domain it names the open preparation as `?prep=<id>`. One resolver (`context/resolvePreparation.ts`) decides both
 together, so a refresh, Back, a copied link or a new tab opens the same page for the same preparation.
@@ -192,7 +195,9 @@ together, so a refresh, Back, a copied link or a new tab opens the same page for
   The Question Bank uses the same check, `inline`, for a linked question (`?question=<id>`) of another preparation.
 - One gate (`components/common/PrepGate.tsx`, in both layouts) decides what a page shows while the address is checked,
   for an unknown or elsewhere preparation, and for a page that needs a preparation with none open ("Which
-  preparation?" in a Domain, the focus-area list otherwise). Pages don't render their own pickers for this. A `global`
+  preparation?" in a Domain, in the learner's order; the focus-area list otherwise). An address naming an archived
+  preparation says it is archived (`archivedPrep`, from a read that includes archived ones; `PrepStateNotice` adds a
+  link to My Preparations), never "unknown". Pages don't render their own pickers for this. A `global`
   page is shown even when the address's preparation is unknown or elsewhere, so archiving it there never swaps the page out.
 - "All contexts at a glance" is a choice, stored as `none`: an address naming a preparation then asks. Only a profile
   where nothing was ever chosen, or whose choice no longer exists, takes its header from an address.
@@ -208,13 +213,15 @@ together, so a refresh, Back, a copied link or a new tab opens the same page for
   preparation?". `services/prepDestinations.test.ts` checks this from the route table. It reads a link's whole target
   over lines, every ternary arm, a `const` it names in the same file and the overview's `open(…)`; its `PLAIN` list holds
   the plain-on-purpose ones (just created or deleted the open preparation). It can't see targets built in `.ts` helpers
-  or held in data: `e2e/domain-prep-links.spec.ts`, `domain-prep-flows.spec.ts` and `preparation-home-walk.spec.ts`
-  follow the rendered links and check through the API whose record the work becomes.
+  or held in data: `e2e/domain-prep-links.spec.ts` and `domain-prep-flows.spec.ts` follow the rendered links and check
+  through the API whose record the work becomes; `preparation-home-walk.spec.ts` follows every link and button on
+  Preparation Home and checks only where each lands (`?prep` kept, nothing asks which preparation).
 - No internal link writes `?subject=` (`services/noSubjectLinks.test.ts`). The provider still reads it from an old
   bookmark and rewrites it to `?prep=` (decision D4, until a later release).
 - Search's question results carry `subject_id`: ownership only, so the link can name the preparation. Which questions
   are found is unchanged (phase 2, D8; `test_a_question_result_names_its_own_preparation`).
-  `openPreparation(id, path)` is the one way to open a preparation; `selectContext` is called only by the header picker
+  `openPreparation(id, path)` is the one way to open a preparation, and never changes the header (spec decision 9: a
+  cross-Domain Switch to takes two clicks, the second on the prompt); `selectContext` is called only by the header picker
   and the focus-area list (`selectContextCallers.test.ts`).
 - A focus page (`FocusLayout`, not `bare`: the exam runner, the system design answer, a recording) shows `<PrepBar plain />`:
   Domain, preparation and page as text, with nothing to click.
@@ -231,13 +238,15 @@ together, so a refresh, Back, a copied link or a new tab opens the same page for
 `docs/superpowers/plans/2026-12-17-domain-navigation-phase3.md` (revision 6); merged with phase 4 in PR #135.
 - **Order.** `subjects.learning_domain_position` (1..n, null exactly without a Domain) is the learner's order; joining
   puts a preparation last, leaving clears it, and `PUT /learning-domains/{id}/order` takes every member once (archived
-  included) or is a 422. Readers sort by position (ties, and any member without one, by `created_at`, then id). The data
+  included) or is a 422; a membership change between the screen's read and the save is a 409 (`ORDER_CHANGED`), and the
+  membership is checked again inside the write. Readers sort by position (ties, and any member without one, by `created_at`, then id). The data
   step `domains_order_v1` numbers existing members by `created_at`, then id, after `domains_plans_v1`.
 - **Exam sittings** (`exam_sittings`, `/subjects/{id}/sittings`, list and record only): a certification's real exam,
   passed or not, with `valid_until` only on a pass. Append-only in the database: never updated, never deleted while
   its preparation exists (the only delete is the preparation's own `ON DELETE CASCADE`), a mistake is fixed by a
   correction naming the entry (`supersedes_id`, once per entry, same preparation; a second is a 409). `sat_on` may not
-  be after tomorrow UTC (the dialog's `max` is the learner's own today). Sittings never feed readiness or evidence.
+  be after tomorrow UTC (the dialog's `max` is the learner's own today). A trigger keeps sittings on certifications: a
+  preparation holding sittings can't stop being one. Sittings never feed readiness or evidence.
   `Subject` has no relationship to them on purpose. A reset empties them through `CASCADED_ON_RESET`
   (`settings_repository.py`): a table its own delete trigger guards is emptied by its parent's cascade, never by a row
   delete; add any such table there.
@@ -246,12 +255,14 @@ together, so a refresh, Back, a copied link or a new tab opens the same page for
   and its newest-only choice; the read marks the rows inside that window (`resumable`). Ownership: `recorded` (the row's own
   `subject_id`), `certification` (no `subject_id`, and exactly one preparation, archived included, claims its string,
   which isn't `General`), else `uncertain`, listed for each claimant. `session_belongs_to` (readiness, review, Home) is
-  unchanged. `session_clock` in `exam_engine.py` is the one server clock: `time_up` on the exam detail, the read and
+  unchanged. A session with no recorded start is listed (`started_at` null), never resumable and never timed out.
+  `session_clock` in `exam_engine.py` is the one server clock: `time_up` on the exam detail, the read and
   Home all come from it; the save grace is unchanged.
-- **The runner's time-up guard:** only a link from Domain Home carries `?timeUp=ask`. With it, a timed paper that is out
+- **The runner's time-up guard:** a link from Domain Home, and Home's own Continue on a timed paper (`resumeTo` in
+  `services/recommendation.ts`), carry `?timeUp=ask`. With it, a timed paper that is out
   of time when it loads, or whose refused save the server confirms is out of time, shows `TimeUpConfirm` (no question,
-  no countdown, nothing kept on this device sent) and finishes only by **Submit saved answers**. Every other way into
-  the runner is unchanged, including Home's own Continue on a timed-out mock (R6, a follow-up candidate). The runner
+  no countdown, nothing kept on this device sent) and finishes only by **Submit saved answers**. A pick the server refused is
+  named as unsaved, never counted among answers kept on this device. Every other way into the runner is unchanged. The runner
   needs no preparation (`/exam/:id` is `global`): a paper naming none opens as no one's, the header unchanged.
 - **Domain Home** (`components/home/domain/`): `buildDomainHome(input, today, now)` in `services/domainHome/model.ts`
   is pure; `hooks/useDomainHomeData.ts` composes the reads that already exist, each part `undefined` while loading

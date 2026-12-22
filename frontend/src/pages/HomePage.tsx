@@ -28,7 +28,7 @@ import {
 import type { RoadmapDetail, RoadmapSummary } from '../types/roadmap';
 import { nextRoadmapTopic } from '../services/roadmapNext';
 import { blockerSentence, pct, plateauSentence, readySentence } from '../services/readinessText';
-import { nextAction } from '../services/recommendation';
+import { nextAction, resumeTo } from '../services/recommendation';
 import { WhyThis } from '../components/common/WhyThis';
 import { LoadingState } from '../components/common/States';
 import {
@@ -393,7 +393,7 @@ const InMotion: React.FC<{
         title={resumable.title}
         detail={`${remaining} ${remaining === 1 ? 'question' : 'questions'} remaining${when ? ` · started ${when}` : ''}`}
         middle={<Pill>In progress</Pill>}
-        action={<Button variant="outlined" component={RouterLink} to={prepLink(`/exam/${resumable.session_id}`)}>Continue</Button>}
+        action={<Button variant="outlined" component={RouterLink} to={prepLink(resumeTo(resumable))}>Continue</Button>}
       />,
     );
   }

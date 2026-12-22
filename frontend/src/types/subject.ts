@@ -494,7 +494,8 @@ export interface UnfinishedSession {
   status: 'in_progress' | 'paused';
   answered: number;
   total: number;
-  started_at: string;
+  /** Null only for an old or imported row that never recorded its start. */
+  started_at: string | null;
   time_allowed_seconds: number | null;
   /** Within Home's 3-day rule. */
   resumable: boolean;

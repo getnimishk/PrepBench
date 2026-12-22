@@ -88,6 +88,8 @@ export const ExamRunnerPage: React.FC = () => {
   const [showExplanation, setShowExplanation] = useState(false);
   const [confirmFinish, setConfirmFinish] = useState(false);
   const [timeUpDialog, setTimeUpDialog] = useState(false);
+  // Submitted from the time-up panel: only what the server held went in (audit M11).
+  const [submittedSaved, setSubmittedSaved] = useState(false);
   const [finishing, setFinishing] = useState(false);
   // The prototype keeps the palette folded away behind "Questions": the
   // question is what the screen is for.
@@ -613,6 +615,7 @@ export const ExamRunnerPage: React.FC = () => {
       keptRef.current = [];
       setKept({ count: 0, what: '', onDevice: true });
       setRefusedPick(false);
+      setSubmittedSaved(true);
       setTimeUpDialog(true);
     } catch (err) {
       finishingRef.current = false;
@@ -694,7 +697,9 @@ export const ExamRunnerPage: React.FC = () => {
       <DialogTitle>Time is up</DialogTitle>
       <DialogContent>
         <Typography>
-          Your time for this exam session has expired. The paper has been submitted with every answer saved in time.
+          {submittedSaved
+            ? 'The paper was submitted with the answers already saved on the server.'
+            : 'Your time for this exam session has expired. The paper has been submitted with every answer saved in time.'}
         </Typography>
         {notRecorded && (
           <Typography variant="body2" sx={{ mt: 1.5, color: 'warning.main' }}>{notRecorded}</Typography>
@@ -716,7 +721,8 @@ export const ExamRunnerPage: React.FC = () => {
           title={examDetail.title}
           kind={examDetail.session_kind === 'mock' ? 'mock' : 'drill'}
           savedOnServer={savedOnServer}
-          heldOnDevice={kept.count + (refusedPick ? 1 : 0)}
+          heldOnDevice={kept.count}
+          refusedPick={refusedPick}
           submitting={finishing}
           error={submitError}
           onSubmit={() => { void submitSavedAnswers(); }}

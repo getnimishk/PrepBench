@@ -36,6 +36,14 @@ describe('DailyGoals: where its buttons go', () => {
     expect(screen.getByTestId('where').textContent).toBe('/exam-setup?kind=mock&prep=8');
   });
 
+  // Phase 2 minor P2-12: the review button too, so the queue opened is the goal's.
+  it("a goal for another certification opens that one's review", async () => {
+    mockPrep = { provided: true, selectedId: 7, context: { kind: 'domain', id: 2 }, prepState: 'ok' };
+    show(8);
+    await userEvent.click(screen.getByRole('button', { name: /review$/ }));
+    expect(screen.getByTestId('where').textContent).toBe('/review?start=1&prep=8');
+  });
+
   it("the open preparation's goal keeps it inside a Domain, review included", async () => {
     mockPrep = { provided: true, selectedId: 7, context: { kind: 'domain', id: 2 }, prepState: 'ok' };
     show(7);

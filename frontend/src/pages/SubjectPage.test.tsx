@@ -144,6 +144,15 @@ describe('SubjectPage', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'PSM I' })).toBeInTheDocument();
   });
 
+  // Phase 2 plan item (P2-6): a preparation deleted since the link was made is said plainly; Retry can't bring it back.
+  it('says a preparation that no longer exists is gone, with a way back and no Retry', async () => {
+    mockGetSubject.mockRejectedValue({ response: { status: 404, data: { detail: 'Subject 99 not found' } } });
+    renderAt('/subjects/99');
+    expect(await screen.findByText('This preparation no longer exists.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'My Preparations' })).toHaveAttribute('href', '/preparations');
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+
   it('keeps the new preparation when the previous one\'s answer arrives after it', async () => {
     // Opened on preparation 1, whose answer is held back; moved on to
     // preparation 2, whose answer comes straight away. When preparation 1's

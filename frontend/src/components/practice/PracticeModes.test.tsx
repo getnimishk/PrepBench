@@ -14,7 +14,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { CustomPractice, FullMock, SpacedRepetition, WeakTopicFocus } from './PracticeModes';
 import type { Subject } from '../../types/subject';
 import type { ExamPreview } from '../../types/exam';
@@ -24,6 +24,13 @@ const mockStart = vi.fn();
 const mockFocus = vi.fn();
 const mockFilters = vi.fn();
 const mockDeck = vi.fn();
+
+// A provider stand-in, set by the "inside a Domain" tests; null leaves the panels outside any provider.
+const prep = vi.hoisted(() => ({ value: null as null | Record<string, unknown> }));
+vi.mock('../../context/PreparationContext', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../context/PreparationContext')>();
+  return { ...real, usePreparation: () => prep.value ?? real.usePreparation() };
+});
 
 vi.mock('../../services/api', () => ({
   previewExam: (...a: any[]) => mockPreview(...a),
@@ -67,18 +74,23 @@ const refusal = (reason: string): ExamPreview => preview({
   previously_missed: 0, due_for_review: 0, never_attempted: 0, answered_correctly: 0,
 });
 
-const renderIn = (ui: React.ReactElement) =>
+const Where: React.FC<{ label: string }> = ({ label }) => {
+  const l = useLocation();
+  return <div>{label}<output data-testid="where">{l.pathname + l.search}</output></div>;
+};
+const renderIn = (ui: React.ReactElement, at = '/practice') =>
   render(
-    <MemoryRouter initialEntries={['/practice']}>
+    <MemoryRouter initialEntries={[at]}>
       <Routes>
         <Route path="/practice" element={ui} />
-        <Route path="/exam/:sessionId" element={<div>exam runner</div>} />
-        <Route path="/practice/spaced" element={<div>card runner</div>} />
+        <Route path="/exam/:sessionId" element={<Where label="exam runner" />} />
+        <Route path="/practice/spaced" element={<Where label="card runner" />} />
       </Routes>
     </MemoryRouter>
   );
 
 beforeEach(() => {
+  prep.value = null;
   vi.clearAllMocks();
   mockPreview.mockResolvedValue(preview());
   mockStart.mockResolvedValue({ id: 321 });
@@ -223,6 +235,27 @@ describe('Custom', () => {
         subject_id: PSM.id,
       });
     });
+  });
+});
+
+// Phase 2 minor P2-9: inside a Domain, a session started here stays this preparation's.
+describe('inside a Domain', () => {
+  const inDomain = () => { prep.value = { provided: true, selectedId: PSM.id, context: { kind: 'domain', id: 2 }, prepState: 'ok' }; };
+
+  it('the session it starts opens with the preparation named', async () => {
+    inDomain();
+    const user = userEvent.setup();
+    mockFocus.mockResolvedValue([{ topic: 'Sprint Review', answered: 6, correct: 2, accuracy_percentage: 33.3 }]);
+    renderIn(<WeakTopicFocus subject={PSM} />, `/practice?prep=${PSM.id}`);
+    await user.click(await screen.findByRole('button', { name: 'Start 8 questions' }));
+    await screen.findByText('exam runner');
+    expect(screen.getByTestId('where')).toHaveTextContent(`/exam/321?prep=${PSM.id}`);
+  });
+
+  it("the mock's Exam setup link names the preparation", () => {
+    inDomain();
+    renderIn(<FullMock subject={PSM} />, `/practice?prep=${PSM.id}`);
+    expect(screen.getByRole('link', { name: 'Exam setup' })).toHaveAttribute('href', `/exam-setup?kind=mock&prep=${PSM.id}`);
   });
 });
 

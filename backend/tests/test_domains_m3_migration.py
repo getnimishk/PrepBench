@@ -437,15 +437,15 @@ def test_the_stopped_step_says_which_backup_takes_you_back(install):
         "domains_m3_v1 stopped before changing anything: roadmap 3 ('Loose') has progress, "
         "demonstrations, reads or sections you wrote, but belongs to no preparation, so there "
         "is no context to move them to. To link it, go back to the previous release as the "
-        "Recovery steps in docs/wiki/Domains.md say: restore to exam_simulator.db this upgrade's "
-        "first backup, the earliest in backups/ from the current upgrade attempt whose name "
-        "matches the first data step of the entire upgrade, not this step itself. For this stop "
-        "that is pre-domains-pins-v1-<UTC timestamp>.db, or pre-domains-m3-v1-<UTC timestamp>.db "
-        "only if the release you upgraded from had already run the pins step; never "
-        "pre-domains-order-v1, since that step runs after this one. Do not select a later backup "
-        "with the same prefix merely because it is newer; a backup made by a retry may contain "
-        "partial changes from the failed start. If you can't identify the first backup, stop and do not "
-        "guess. Start the release you had before this upgrade, link the roadmap to its "
+        "Recovery steps in docs/wiki/Domains.md say: stop PrepBench and restore to "
+        "exam_simulator.db the first backup this upgrade took, from backups/ (the folder next to "
+        "it). That is the earliest backup of the current upgrade attempt named "
+        "pre-domains-pins-v1-<UTC timestamp>.db; if backups/ holds none of that name from this "
+        "attempt, the earliest named pre-domains-m3-v1-<UTC timestamp>.db. Never a backup named "
+        "after another step (pre-domains-order-v1 runs after this one), and never a later backup "
+        "with the same prefix merely because it is newer: a backup made by a retry may contain "
+        "partial changes from the failed start. If you can't identify that backup, stop and do "
+        "not guess. Start the release you had before this upgrade, link the roadmap to its "
         "preparation there, then upgrade again."
     ) in message
 
@@ -527,3 +527,16 @@ def test_an_upgraded_install_refuses_a_domain_and_a_preparation_sharing_a_name(i
     finally:
         con.close()
 
+
+
+def test_the_stop_names_several_roadmaps_in_the_plural():
+    """Two stranded roadmaps: "have", "belong", "them" and "their" (222f0f7 minor)."""
+    from app.core.database import _m3_stranded_message
+
+    one = _m3_stranded_message([(3, "Loose")])
+    assert "roadmap 3 ('Loose') has progress" in one and "but belongs to no preparation" in one
+    assert "To link it," in one and "link the roadmap to its preparation" in one
+    two = _m3_stranded_message([(3, "Loose"), (5, "Other")])
+    assert "roadmap 3 ('Loose'); roadmap 5 ('Other') have progress" in two
+    assert "but belong to no preparation" in two
+    assert "To link them," in two and "link the roadmaps to their preparations" in two

@@ -332,6 +332,17 @@ describe('Sidebar in a Domain (navigation design, Phase 1)', () => {
     expect(screen.getByRole('button', { name: 'Mock Exam (No preparation in Agents has this page)' })).toHaveAttribute('aria-disabled', 'true');
   });
 
+  // Phase 0 minor S2: with no record to hand, nothing is decided from a bare id (id 1 once meant PSM I).
+  it('never decides a page from a bare id when the record is not to hand', () => {
+    Object.assign(preparation, {
+      selectedId: 1, selected: null, prepState: 'ok', context: { kind: 'track', id: 1 },
+      domain: null, domains: NAV_DOMAINS, preparations: preps,
+      capabilities: getSubjectCapabilities(AGENTIC as unknown as Subject),
+    });
+    renderAt('/');
+    expect(screen.queryByRole('link', { name: /Agile Metrics/ })).toBeNull();
+  });
+
   it("a standalone preparation's links carry no prep", () => {
     Object.assign(preparation, {
       selectedId: 5, selected: AGENTIC as unknown as Subject, prepState: 'ok', context: { kind: 'track', id: 5 },

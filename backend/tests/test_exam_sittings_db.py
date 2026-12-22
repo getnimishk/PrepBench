@@ -33,6 +33,7 @@ SITTING_TRIGGERS = {
     "trg_exam_sittings_supersedes_existing",
     "trg_exam_sittings_certification_only",
     "trg_exam_sittings_never_replaced",
+    "trg_exam_sittings_keep_certification",
 }
 
 
@@ -199,6 +200,19 @@ def test_insert_or_replace_cannot_rewrite_or_replace_a_sitting(db_file, session)
     assert [tuple(r) for r in rows] == [(1, "passed", None), (2, "failed", 1)]
 
 
+def test_a_certification_with_sittings_cannot_become_a_skill(db_file, session):
+    """Audit N4: no route changes a preparation's kind, but a direct UPDATE could have left a
+    skill holding sittings, which only a certification may have."""
+    cert = _preparation(session, "Cert Keep Kind")
+    bare = _preparation(session, "Cert No Sittings")
+    _sit(db_file, cert)
+    with pytest.raises(IntegrityError, match="a preparation with exam sittings stays a certification"):
+        _sql(db_file, "UPDATE subjects SET kind = 'SKILL' WHERE id = :id", id=cert)
+    _sql(db_file, "UPDATE subjects SET kind = 'SKILL' WHERE id = :id", id=bare)
+    kinds = dict(_sql(db_file, "SELECT id, kind FROM subjects WHERE id IN (:a, :b)", a=cert, b=bare).fetchall())
+    assert kinds == {cert: "CERTIFICATION", bare: "SKILL"}
+
+
 def test_a_skills_sitting_is_refused(db_file, session):
     skill = _preparation(session, "Skill Sitting", kind="skill")
     with pytest.raises(IntegrityError, match="only a certification has exam sittings"):
@@ -308,7 +322,7 @@ def test_the_upgrade_creates_the_triggers_on_an_existing_install(tmp_path, monke
     con = sqlite3.connect(path)
     try:
         triggers = {n for (n,) in con.execute(
-            "SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'exam_sittings'"
+            "SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'trg\\_exam\\_sittings\\_%' ESCAPE '\\'"
         )}
     finally:
         con.close()
@@ -316,10 +330,12 @@ def test_the_upgrade_creates_the_triggers_on_an_existing_install(tmp_path, monke
 
 
 def _sitting_schema(engine) -> list:
-    """Every trigger and index on exam_sittings, and the table itself, as SQLite stores them."""
+    """Every trigger and index on exam_sittings, and the table itself, as SQLite stores them, with
+    the sittings trigger kept on `subjects` (it guards a preparation's kind)."""
     return _sql(
         engine,
-        "SELECT type, name, sql FROM sqlite_master WHERE tbl_name = 'exam_sittings' ORDER BY type, name",
+        "SELECT type, name, sql FROM sqlite_master WHERE tbl_name = 'exam_sittings' "
+        "OR name = 'trg_exam_sittings_keep_certification' ORDER BY type, name",
     ).fetchall()
 
 

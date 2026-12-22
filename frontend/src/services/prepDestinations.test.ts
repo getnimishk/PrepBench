@@ -26,20 +26,29 @@ import { routeFor } from './routeContext';
  */
 const sources = import.meta.glob<string>(['../**/*.tsx', '!../**/*.test.tsx'], { query: '?raw', import: 'default', eager: true });
 
-const EXEMPT: Record<string, string> = {
-  '../App.tsx': 'the routes themselves',
-  '../pages/DomainSayItPage.tsx': "the Domain's own answers, and the Domain's own scenarios",
-  '../pages/RolePreparationPage.tsx': 'a role page is about no preparation; its one link opens the shared library',
+// Each with the exact links it may write plainly (Phase 2 minor P2-9): a new link in one of these
+// files is checked like any other, never let through by the file's name.
+const EXEMPT: Record<string, { why: string; links: string[] }> = {
+  '../App.tsx': { why: 'the routes themselves', links: ['"/review"', '"/review"'] },
+  '../pages/DomainSayItPage.tsx': {
+    why: "the Domain's own answers, and the Domain's own scenarios",
+    links: ['"/scenarios"', '`/scenarios/${source.packId}/${source.scenarioId}`'],
+  },
+  '../pages/RolePreparationPage.tsx': {
+    why: 'a role page is about no preparation; its one link opens the shared library',
+    links: ['"/interview-practice/library"'],
+  },
 };
 
 /** Links that still drop the preparation. None since Phase 2 (Task 4); kept so a new one is listed
  *  here with its reason, never left unseen. */
 const KNOWN_GAPS: string[] = [];
 /** Plain on purpose: the open preparation is not the one to name any more. */
+// Each the whole target, matched exactly (P2-9): a longer address in the same file is checked.
 const PLAIN = [
   "../pages/PreparationNewPage.tsx: '/preparations'", // after creating one, which becomes the header
-  '../pages/DomainsPage.tsx: guidePreviewPath(cp.pack_id', // a preview of the Domain's own pin
-  '../pages/SearchPage.tsx: `/recordings/', // a take names no preparation (recordings are unscoped, an open product decision)
+  '../pages/DomainsPage.tsx: guidePreviewPath(cp.pack_id, cp.latest_version)', // a preview of the Domain's own pin
+  '../pages/SearchPage.tsx: `/recordings/${r.id}`', // a take names no preparation (recordings are unscoped, an open product decision)
   "../pages/PreparationEditPage.tsx: '/preparations'", // after deleting the open preparation: there is none to name
 ];
 
@@ -131,17 +140,35 @@ function unkept(source: string): string[] {
 describe('every internal link keeps the open preparation', () => {
   it('every one written as an address goes through prepLink', () => {
     const dropped = Object.entries(sources)
-      .filter(([file]) => !(file in EXEMPT))
-      .flatMap(([file, source]) => unkept(source).map((target) => `${file}: ${target}`))
-      .filter((link) => ![...KNOWN_GAPS, ...PLAIN].some((known) => link.startsWith(known)));
+      .flatMap(([file, source]) => {
+        const allowed = [...(EXEMPT[file]?.links ?? [])];
+        return unkept(source).filter((target) => {
+          const at = allowed.indexOf(target);
+          if (at === -1) return true;
+          allowed.splice(at, 1); // each allowed link once
+          return false;
+        }).map((target) => `${file}: ${target}`);
+      })
+      .filter((link) => ![...KNOWN_GAPS, ...PLAIN].includes(link));
     expect(dropped).toEqual([]);
   });
 
+  it('an exempt file or a plain link lets through only its own exact target', () => {
+    const plainFile = '../pages/SearchPage.tsx';
+    expect(PLAIN.includes(`${plainFile}: \`/recordings/\${r.id}/edit\``)).toBe(false);
+    expect(EXEMPT['../pages/RolePreparationPage.tsx'].links).not.toContain('"/interview-practice"');
+  });
+
   it('lists no exemption that no longer applies', () => {
-    for (const file of Object.keys(EXEMPT)) expect(sources[file], file).toBeDefined();
+    for (const [file, { links }] of Object.entries(EXEMPT)) {
+      expect(sources[file], file).toBeDefined();
+      const found = unkept(sources[file]);
+      for (const link of links) expect(found, `${file}: ${link}`).toContain(link);
+    }
     for (const gap of [...KNOWN_GAPS, ...PLAIN]) {
-      const [file, target] = gap.split(': ');
-      expect(unkept(sources[file]).some((t) => t.startsWith(target)), gap).toBe(true);
+      const at = gap.indexOf(': ');
+      const [file, target] = [gap.slice(0, at), gap.slice(at + 2)];
+      expect(unkept(sources[file]), gap).toContain(target);
     }
   });
 

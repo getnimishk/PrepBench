@@ -9214,11 +9214,8 @@ export interface components {
              * @enum {string}
              */
             session_kind: "mock" | "drill";
-            /**
-             * Started At
-             * Format: date-time
-             */
-            started_at: string;
+            /** Started At */
+            started_at?: string | null;
             /**
              * Status
              * @enum {string}

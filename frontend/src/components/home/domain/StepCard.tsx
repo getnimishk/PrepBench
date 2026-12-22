@@ -2,7 +2,7 @@
 // Licensed under the PolyForm Noncommercial License 1.0.0 (see LICENSE).
 // Commercial use requires a separate licence from the copyright holder.
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { Box, Button, Typography } from '@mui/material';
 import { usePrepLink } from '../../../context/usePrepLink';
@@ -61,6 +61,27 @@ export const StepCard: React.FC<{
 } & StepHandlers> = ({ step, member, sittings, today, onExpired, onSubmitted, announce, onSittingSaved }) => {
   const prepLink = usePrepLink();
   const [dialog, setDialog] = useState<{ corrects: ExamSitting | null } | null>(null);
+  // Focus once the sitting dialog closes (audit M10): after a save, to Record a sitting (a corrected
+  // entry loses its own button); after Cancel, back to what opened it. Never the page.
+  const opener = useRef<HTMLElement | null>(null);
+  const recordButton = useRef<HTMLButtonElement>(null);
+  const saved = useRef(false);
+  const [refocus, setRefocus] = useState<'none' | 'record' | 'opener'>('none');
+  const openDialog = (corrects: ExamSitting | null) => {
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    saved.current = false;
+    setDialog({ corrects });
+  };
+  useEffect(() => {
+    if (refocus === 'none') return undefined;
+    const frame = requestAnimationFrame(() => {
+      const back = opener.current;
+      const target = refocus === 'opener' && back && back.isConnected && back !== document.body ? back : recordButton.current;
+      target?.focus();
+      setRefocus('none');
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [refocus]);
   const titleId = `domain-step-${step.kind}-${step.id}`;
   const lineId = `${titleId}-line`;
   const v = member?.kind === 'certification' ? verdict(member) : null;
@@ -131,9 +152,9 @@ export const StepCard: React.FC<{
         <Box sx={{ mt: '10px' }}>
           {sittings === 'failed' ? <Detail>Couldn&apos;t read its recorded sittings.</Detail>
             : sittings !== undefined && (
-              <SittingHistory name={member.name} sittings={sittings} onCorrect={(s) => setDialog({ corrects: s })} />
+              <SittingHistory name={member.name} sittings={sittings} onCorrect={openDialog} />
             )}
-          <Button size="small" variant="text" onClick={() => setDialog({ corrects: null })} sx={{ mt: '4px' }}>
+          <Button ref={recordButton} size="small" variant="text" onClick={() => openDialog(null)} sx={{ mt: '4px' }}>
             Record a sitting
           </Button>
           <SittingDialog
@@ -142,8 +163,9 @@ export const StepCard: React.FC<{
             name={member.name}
             today={today}
             corrects={dialog?.corrects ?? null}
-            onClose={() => setDialog(null)}
-            onSaved={onSittingSaved}
+            onClose={() => { setDialog(null); setRefocus(saved.current ? 'record' : 'opener'); }}
+            onSaved={() => { saved.current = true; onSittingSaved(); }}
+            disableRestoreFocus
           />
         </Box>
       )}

@@ -24,7 +24,7 @@ import { sectionFor } from './navigation';
  * refresh that keeps the resolution never swaps out a page that has mounted.
  */
 export const PrepGate: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { provided, prepState, error, refresh, context } = usePreparation();
+  const { provided, prepState, error, refresh, context, archivedPrep } = usePreparation();
   const { pathname, search } = useLocation();
   const confirmed = useRef(false);
 
@@ -61,7 +61,11 @@ export const PrepGate: React.FC<{ children: React.ReactNode }> = ({ children }) 
     return (
       <>
         {head}
-        <Typography sx={{ fontWeight: 700, mb: 2 }}>This preparation no longer exists. Choose where you work.</Typography>
+        <Typography sx={{ fontWeight: 700, mb: 2 }}>
+          {archivedPrep
+            ? `${archivedPrep.name} is archived. Choose where you work.`
+            : 'This preparation no longer exists. Choose where you work.'}
+        </Typography>
         <FocusAreaList />
       </>
     );
