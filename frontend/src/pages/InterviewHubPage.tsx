@@ -54,6 +54,7 @@ const countOr = (n: number | null, noun: string, nounPlural = `${noun}s`): strin
 export const InterviewHubPage: React.FC = () => {
   // Inside a Domain, the rounds open with this preparation (navigation design, Phase 1).
   const prepLink = usePrepLink();
+  const { selected, selectedId } = usePreparation();
 
   // Each source is held as what was read, or null when the read failed, so a
   // failure is shown as a failure rather than as zero or as a guess.
@@ -102,7 +103,7 @@ export const InterviewHubPage: React.FC = () => {
     };
   }, []);
 
-  const { targetSubject, targetCapabilities } = useHubSubject(usePreparation(), subjects);
+  const { targetSubject, targetCapabilities } = useHubSubject({ selected, selectedId }, subjects);
 
   const targetId = targetSubject?.id ?? null;
   useEffect(() => {

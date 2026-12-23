@@ -44,6 +44,7 @@ import { useHubSubject } from '../hooks/useHubSubject';
 
 export const CertificationHubPage: React.FC = () => {
   const prepLink = usePrepLink();
+  const { selected, selectedId } = usePreparation();
   const theme = useTheme();
 
   const [subjects, setSubjects] = useState<Subject[]>([]);
@@ -74,7 +75,7 @@ export const CertificationHubPage: React.FC = () => {
     };
   }, []);
 
-  const { targetSubject, targetCapabilities } = useHubSubject(usePreparation(), subjects);
+  const { targetSubject, targetCapabilities } = useHubSubject({ selected, selectedId }, subjects);
 
   const targetId = targetSubject?.id ?? null;
 
