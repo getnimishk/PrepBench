@@ -80,7 +80,10 @@ def _dummy_value(column):
     if isinstance(type_, SAEnum):
         members = list(type_.enums or [])
         return members[0] if members else "probe"
-    return "probe"
+    # Named after its table: a Domain and a preparation never share a name (a trigger), and with
+    # one word for every table both were "probe" whenever this file ran before anything had
+    # made a preparation.
+    return f"probe {column.table.name}"
 
 
 def _parent_table(column) -> str:
