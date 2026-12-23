@@ -81,6 +81,7 @@ test('a chapter is marked read in the version read, a newer version is previewed
   // The chapter's own h1. The address changes before the page does, so the chapter list can still be on
   // screen here, and its headings (h3) hold "1 · ", "11 · " and "21 · " together.
   await expect(page.getByRole('heading', { level: 1, name: /^1 · / })).toBeVisible();
+  await expect(page.getByText(/Preview of version 3, read-only/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Mark read here' })).toHaveCount(0);
 
   // The update asks first; afterwards version 3's chapters are unread, and version 2's mark is history.
