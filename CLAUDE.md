@@ -614,7 +614,7 @@ teardown hung for hours. `performance.spec.ts` runs in its own `performance`
 project, after the other two finish, with the machine to itself; its budgets were measured
 that way (2× the slower of two full-suite runs) — re-measure that way if you change them.
 A failure elsewhere skips it; `--project=performance --no-deps` runs it alone. The navigation
-crawl opens a fresh tab every 10 screens: one dev-server tab taking ~60 screens exhausted
+crawl runs in three parts and opens a fresh tab every 3 screens: a dev-server tab taking more (~60, later 10) exhausted
 this machine's commit memory and Chrome failed a module load (`ERR_INSUFFICIENT_RESOURCES`).
 
 **Backlog -- low priority, pick up when there's free time** (assessed 2026-10-02: none is
