@@ -678,7 +678,7 @@ Vitest 4, Playwright 1.63, axe-core (accessibility), lucide-react (icons).
 
 **Backend** (`backend/`): Python 3.14, FastAPI 0.141, SQLAlchemy 2.0, Pydantic 2.13,
 pydantic-settings, uvicorn, pytest 9.1. SQLite, no Alembic — migrations are idempotent
-`ALTER TABLE` steps in `app/core/database.py`, each wrapped so one failing step can't
+`ALTER TABLE` steps in `app/core/schema_steps.py`, run by `database.py`, each wrapped so one failing step can't
 crash startup.
 
 **Environment**: `backend/.venv/Scripts/python.exe` for all Python — never a bare `python`
