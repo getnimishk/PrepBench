@@ -46,10 +46,26 @@ function isRequestFailure(error: ErrorShape | undefined): boolean {
   return error.isAxiosError === true || Boolean(error.code) || 'request' in error;
 }
 
+/**
+ * The proxy answering for a server that isn't there. The app reaches its server through
+ * Vite's proxy (dev and preview), which replies 502 with no body when it is stopped.
+ * PrepBench's own errors always carry a `detail`, so theirs is never mistaken for this.
+ */
+function isGatewayFailure(error: ErrorShape | undefined): boolean {
+  const status = error?.response?.status;
+  return (status === 502 || status === 504) && !error?.response?.data?.detail;
+}
+
+/** The server answered with an error of its own: no verdict on what was sent, so it is worth sending again. */
+export function isServerFailure(err: unknown): boolean {
+  const status = (typeof err === 'object' && err !== null ? (err as ErrorShape) : undefined)?.response?.status;
+  return status !== undefined && status >= 500;
+}
+
 /** A request that never got an answer: the server is not there, or not reachable. */
 export function isUnreachable(err: unknown): boolean {
   const error = (typeof err === 'object' && err !== null ? err : undefined) as ErrorShape | undefined;
-  return !error?.response && isRequestFailure(error);
+  return isGatewayFailure(error) || (!error?.response && isRequestFailure(error));
 }
 
 /**
@@ -114,7 +130,7 @@ export function apiErrorMessage(err: unknown, fallback: string): string {
   // No response at all means the request never landed -- the backend being
   // down is by far the most common cause, and it is worth saying so rather
   // than blaming whatever the user just clicked.
-  if (!error?.response && isRequestFailure(error)) {
+  if (isUnreachable(err)) {
     return 'Could not reach the PrepBench server. Check that the backend is running, then try again.';
   }
 

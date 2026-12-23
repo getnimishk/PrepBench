@@ -59,6 +59,18 @@ export function clearLocalDraft(key: string): void {
   }
 }
 
+/** Remove every copy whose key starts with this. */
+export function clearLocalDrafts(keyPrefix: string): void {
+  const ls = storage();
+  if (!ls) return;
+  const keys: string[] = [];
+  for (let i = 0; i < ls.length; i += 1) {
+    const key = ls.key(i);
+    if (key?.startsWith(PREFIX + keyPrefix)) keys.push(key.slice(PREFIX.length));
+  }
+  keys.forEach(clearLocalDraft);
+}
+
 /** How many pieces of work are waiting on this device. */
 export function countLocalDrafts(): number {
   const ls = storage();
