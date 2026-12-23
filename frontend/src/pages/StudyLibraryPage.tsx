@@ -7,6 +7,7 @@ import { Link as RouterLink } from 'react-router-dom';
 import { Box, Button, Link, Typography } from '@mui/material';
 import { getContentPack, getDomainDetail, getReferenceSheets, getRoadmap, getScopedRoadmaps } from '../services/api';
 import { apiErrorMessage } from '../services/apiError';
+import { hours } from '../services/format';
 import { usePreparation } from '../context/PreparationContext';
 import type { Scope } from '../services/scope';
 import type { SubjectCapabilityProfile } from '../types/capabilities';
@@ -50,8 +51,6 @@ const STATUS_LABEL: Record<RoadmapTopicStatus, string> = {
 };
 
 /** Whole hours as whole numbers, anything else to one place. */
-const hours = (h: number) => (Number.isInteger(h) ? `${h}h` : `${h.toFixed(1)}h`);
-
 /** The first `max` characters, cut at a word, with an ellipsis only when cut. */
 function excerpt(text: string, max = 120): string {
   const clean = text.trim();

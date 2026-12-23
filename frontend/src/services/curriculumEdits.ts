@@ -3,8 +3,7 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import type { CurriculumContextLosses } from '../types/roadmap';
-
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+import { plural } from './format';
 
 /** Does a save of the shared definition ask first (Domains spec §6.5)? Only when two or more preparations use it. */
 export const needsSharedConfirm = (usedBy: string[] | undefined): boolean => (usedBy?.length ?? 0) >= 2;

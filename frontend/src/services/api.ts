@@ -78,7 +78,7 @@ import { CheckResult, ReviewCounts, ReviewQueue } from '../types/review';
 import type { SearchResponse } from '../types/search';
 import type { Profile, ProfileUpdate } from '../types/profile';
 import type { EvidenceResponse, WorkspaceResponse } from '../types/portfolio';
-import { PracticeRecording, RecordingAnalysis, ProviderInfo, RecordingAnalytics } from '../types/recording';
+import { PracticeRecording, RecordingAnalysis, RecordingAnalytics } from '../types/recording';
 import type {
   InterviewSession, InterviewSessionCreate, InterviewSessionReport, PlannedQuestion,
 } from '../types/interviewSession';
@@ -573,11 +573,6 @@ export const getSystemDesignPrompts = async (params?: {
   return res.data;
 };
 
-export const getSystemDesignPromptCategories = async () => {
-  const res = await api.get<string[]>(`/system-design/prompts/categories`);
-  return res.data;
-};
-
 export const getSystemDesignPrompt = async (id: number) => {
   const res = await api.get<SystemDesignPrompt>(`/system-design/prompts/${id}`);
   return res.data;
@@ -655,11 +650,6 @@ export const deleteRecording = async (id: number) => {
 };
 
 export const getRecordingAudioUrl = (id: number) => `${API_BASE}/recordings/${id}/audio`;
-
-export const getRecordingProviders = async () => {
-  const res = await api.get<ProviderInfo[]>(`/recordings/providers`);
-  return res.data;
-};
 
 export const analyzeRecording = async (id: number, provider?: string) => {
   // Real synchronous LLM audio-analysis call -- give it real headroom.
@@ -1571,13 +1561,6 @@ export const getSubjectCoverage = async (subjectId: number) => {
   return res.data;
 };
 
-export const getUnreviewedAnswers = async (sessionId: number) => {
-  const res = await api.get<{ session_id: number; count: number; question_ids: number[] }>(
-    `/exams/${sessionId}/unreviewed`
-  );
-  return res.data;
-};
-
 export const markAnswerReviewed = async (sessionId: number, questionId: number) => {
   const res = await api.post(`/exams/${sessionId}/answers/${questionId}/reviewed`);
   return res.data;
@@ -1624,11 +1607,6 @@ export const getRole = async (roleId: number) => {
 /** A role with the requirements -- and Skill links -- the learner confirmed. */
 export const createRole = async (body: RoleCreate) => {
   const res = await api.post<Role>('/roles', body);
-  return res.data;
-};
-
-export const updateRole = async (roleId: number, body: Partial<Pick<Role, 'name' | 'interview_date' | 'job_description' | 'lens' | 'is_archived'>>) => {
-  const res = await api.put<Role>(`/roles/${roleId}`, body);
   return res.data;
 };
 

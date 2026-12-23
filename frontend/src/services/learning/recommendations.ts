@@ -4,7 +4,7 @@
 
 import type { Attempt, Challenge, ChallengeType, ConceptId, Difficulty } from '../../types/learning';
 import { CONCEPTS, conceptOrder } from './concepts';
-import { CHALLENGES, challengesForConcept } from './challenges';
+import { challengesForConcept } from './challenges';
 import { masteryMap, type ConceptMastery } from './mastery';
 import { inferPlacement, placementGap, reachableConcepts } from './placement';
 
@@ -160,9 +160,4 @@ function evidenceFrom(challenge: Challenge): string[] {
   }
   if (challenge.transferOf) evidence.push('transfer, which mastery requires');
   return evidence;
-}
-
-/** Every challenge, for the "explore freely" surface. Nothing is ever locked. */
-export function allChallenges(): Challenge[] {
-  return orderChallenges(CHALLENGES);
 }

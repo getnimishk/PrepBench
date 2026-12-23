@@ -3,8 +3,7 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import type { SubjectDeleteCounts } from '../types/subject';
-
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+import { plural } from './format';
 
 /**
  * What deleting a preparation would do, in the words the confirmation shows, from

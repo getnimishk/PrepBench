@@ -93,14 +93,6 @@ export function completeAttempt(attempt: Attempt, challenge: Challenge): Attempt
   };
 }
 
-/** Structured reasoning coverage. Binary only, and never sourced from speech. */
-export function withRubricCoverage(
-  attempt: Attempt,
-  coverage: Record<string, boolean>,
-): Attempt {
-  return { ...attempt, rubricCoverage: { ...attempt.rubricCoverage, ...coverage } };
-}
-
 // ---------------------------------------------------------------------------
 // Storage
 // ---------------------------------------------------------------------------

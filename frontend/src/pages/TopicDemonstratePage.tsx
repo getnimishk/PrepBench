@@ -4,15 +4,17 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link as RouterLink, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Alert, Box, Button, Link, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, TextField, Typography } from '@mui/material';
 import { demonstrateTopic, getQuestions, getRoadmap, getTopicDemonstrations } from '../services/api';
 import { roadmapOwner } from '../services/scope';
 import { apiErrorMessage, loadFailed } from '../services/apiError';
+import { dayMonthYear } from '../services/format';
 import { usePreparation } from '../context/PreparationContext';
 import type { DemonstrationGrade, RoadmapDetail, RoadmapTopicStatus, TopicDemonstration } from '../types/roadmap';
 import type { Question } from '../types/question';
 import { RoadmapOwnerNotice } from '../components/roadmap/RoadmapOwnerNotice';
 import { LoadingState } from '../components/common/States';
+import { RoadmapBreadcrumb } from '../components/roadmap/RoadmapBreadcrumb';
 import {
   Actions, Bar, BigFigure, Detail, Eyebrow, Good, Grid, Note, PageHead, Panel, Row, Section, Sub,
 } from '../components/ui/primitives';
@@ -71,9 +73,6 @@ export function questionsTouching(title: string, questions: Question[]): Questio
     return words.filter((w) => topic.includes(w)).length >= 2;
   });
 }
-
-const shortDate = (iso: string) =>
-  new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
 export const TopicDemonstratePage: React.FC = () => {
   const prepLink = usePrepLink();
@@ -172,66 +171,7 @@ export const TopicDemonstratePage: React.FC = () => {
 
   return (
     <Box>
-      <Box
-        component="nav"
-        aria-label="Breadcrumb"
-        sx={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: '6px',
-          mb: '8px',
-          fontSize: (t) => t.typography.pxToRem(12),
-          color: 'text.secondary',
-          flexWrap: 'wrap',
-        }}
-      >
-        <Link
-          component={RouterLink}
-          to={prepLink('/roadmaps')}
-          sx={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            minHeight: '24px',
-            color: 'inherit',
-            textDecoration: 'none',
-            '&:hover': { textDecoration: 'underline', color: 'text.primary' },
-          }}
-        >
-          Roadmaps
-        </Link>
-        <Box component="span" aria-hidden sx={{ opacity: 0.5 }}>›</Box>
-        <Link
-          component={RouterLink}
-          to={prepLink(`/roadmaps/${rid}`)}
-          sx={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            minHeight: '24px',
-            color: 'inherit',
-            textDecoration: 'none',
-            '&:hover': { textDecoration: 'underline', color: 'text.primary' },
-          }}
-        >
-          {roadmap.title}
-        </Link>
-        <Box component="span" aria-hidden sx={{ opacity: 0.5 }}>›</Box>
-        <Link
-          component={RouterLink}
-          to={prepLink(`/roadmaps/${rid}/topics/${tid}`)}
-          sx={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            minHeight: '24px',
-            color: 'inherit',
-            textDecoration: 'none',
-            '&:hover': { textDecoration: 'underline', color: 'text.primary' },
-          }}
-        >
-          {topic.title}
-        </Link>
-        <Box component="span" aria-hidden sx={{ opacity: 0.5 }}>›</Box>
-        <Box component="span">Demonstrate</Box>
-      </Box>
+      <RoadmapBreadcrumb roadmap={{ id: rid, title: roadmap.title }} topic={{ id: tid, title: topic.title }} here="Demonstrate" />
 
       <PageHead
         eyebrow={`Demonstrate · ${phase.name}`}
@@ -332,7 +272,7 @@ export const TopicDemonstratePage: React.FC = () => {
               </Detail>
               {latest && (recheckDue
                 ? <Note sx={{ mt: '12px' }}>Due for a recheck</Note>
-                : <Good sx={{ mt: '12px' }}>Next recheck {shortDate(latest.next_recheck_at)}</Good>)}
+                : <Good sx={{ mt: '12px' }}>Next recheck {dayMonthYear(latest.next_recheck_at)}</Good>)}
             </Panel>
 
             <Panel component="section" aria-labelledby="demonstrate-questions">

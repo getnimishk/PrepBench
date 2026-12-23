@@ -2,35 +2,20 @@
 // Licensed under the PolyForm Noncommercial License 1.0.0 (see LICENSE).
 // Commercial use requires a separate licence from the copyright holder.
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import {
   Alert,
   Box,
   Button,
-  Chip,
-  LinearProgress,
   Stack,
   Typography,
   useTheme,
 } from '@mui/material';
-import {
-  ArrowRight,
-  BookOpen,
-  CheckCircle2,
-  FileCheck2,
-  History,
-  Library,
-  PlayCircle,
-  Route as RouteIcon,
-  ShieldAlert,
-  ShieldCheck,
-  XCircle,
-} from 'lucide-react';
+import { CheckCircle2, XCircle } from 'lucide-react';
 import {
   Actions,
   Bar,
-  BigFigure,
   Detail,
   Eyebrow,
   Grid,
@@ -40,40 +25,28 @@ import {
   PanelHead,
   Pill,
   Row,
-  Section,
-  Sub,
   type Tone,
 } from '../components/ui/primitives';
-import { usePreparation } from '../context/PreparationContext';
 import {
   getHomeSummary,
   getMockHistory,
   getReviewCounts,
   getSubjects,
 } from '../services/api';
-import {
-  getSubjectCapabilities,
-  KNOWN_PRODUCTION_SUBJECTS,
-  UNASSIGNED_CAPABILITIES,
-} from '../services/capabilities';
 import { CapabilityUnavailablePage } from '../components/common/CapabilityUnavailablePage';
 import { LoadingState } from '../components/common/States';
 import type { MockHistoryItem } from '../types/exam';
-import type { HomeSummary, Subject } from '../types/subject';
+import type { Subject } from '../types/subject';
 import { usePrepLink } from '../context/usePrepLink';
+import { usePreparation } from '../context/PreparationContext';
+import { useHubSubject } from '../hooks/useHubSubject';
 
 
 export const CertificationHubPage: React.FC = () => {
   const prepLink = usePrepLink();
   const theme = useTheme();
-  const {
-    selected: ctxSelected,
-    selectedId: ctxSelectedId,
-    capabilities: ctxCapabilities,
-  } = usePreparation();
 
   const [subjects, setSubjects] = useState<Subject[]>([]);
-  const [summary, setSummary] = useState<HomeSummary | null>(null);
   const [history, setHistory] = useState<MockHistoryItem[] | null>(null);
   const [spacedDue, setSpacedDue] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
@@ -85,12 +58,11 @@ export const CertificationHubPage: React.FC = () => {
     setLoadError(null);
 
     Promise.all([getSubjects(), getHomeSummary()])
-      .then(([subjs, home]) => {
+      .then(([subjs]) => {
         if (cancelled) return;
         setSubjects(subjs);
-        setSummary(home);
       })
-      .catch((err) => {
+      .catch(() => {
         if (!cancelled) setLoadError('Could not load certification data.');
       })
       .finally(() => {
@@ -102,18 +74,7 @@ export const CertificationHubPage: React.FC = () => {
     };
   }, []);
 
-  // The preparation is the one the provider resolved (navigation design §5.1). An old
-  // `?subject=` link -- an id or, here, a slug -- is read and rewritten to `?prep=` there;
-  // this page reads no parameter of its own, so it can never show another preparation.
-  const targetSubject = useMemo(() => {
-    if (ctxSelectedId == null) return null;
-    return subjects.find((s) => s.id === ctxSelectedId) ?? ctxSelected ?? null;
-  }, [ctxSelectedId, ctxSelected, subjects]);
-
-  const targetCapabilities = useMemo(() => {
-    if (!targetSubject) return UNASSIGNED_CAPABILITIES;
-    return getSubjectCapabilities(targetSubject);
-  }, [targetSubject]);
+  const { targetSubject, targetCapabilities } = useHubSubject(usePreparation(), subjects);
 
   const targetId = targetSubject?.id ?? null;
 
@@ -192,7 +153,6 @@ export const CertificationHubPage: React.FC = () => {
   const rules = readiness?.rules ?? null;
   const mockCount = readiness?.mock_count ?? 0;
   const recentScores = readiness?.recent_scores ?? [];
-  const latestScore = recentScores.length > 0 ? recentScores[recentScores.length - 1] : null;
   const streakNeeded = rules?.consecutive_mocks_at_pass ?? null;
   const streak = streakNeeded != null ? recentScores.slice(-streakNeeded) : [];
   const atPass = passMark != null ? streak.filter((sc) => sc >= passMark).length : null;

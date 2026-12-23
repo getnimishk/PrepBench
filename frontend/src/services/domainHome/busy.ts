@@ -5,7 +5,8 @@
 import type { Subject, SubjectContentPack } from '../../types/subject';
 import type { ContextReads, DomainHomeInput } from './types';
 
-const pinKey = (p: SubjectContentPack) => `${p.pack_id}@${p.pack_version}`;
+/** One guide version a context reads, as a key. */
+export const pinKey = (p: SubjectContentPack) => `${p.pack_id}@${p.pack_version}`;
 
 /** A context's roadmap details are pending until its list has answered and every active one's detail has. */
 function detailsPending(c: ContextReads): boolean {

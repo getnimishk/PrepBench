@@ -14,6 +14,7 @@ import { Detail, Eyebrow, Panel, PanelHead, Pill, Section, type Tone } from '../
 import { NARROW_QUERY } from '../../theme/tokens';
 import { VISUALLY_HIDDEN } from '../ui/visuallyHidden';
 import { usePrepLink } from '../../context/usePrepLink';
+import { hours } from '../../services/format';
 
 /** Read by screen readers, not drawn. */
 export type StatusFilter = 'all' | RoadmapTopicStatus;
@@ -49,8 +50,6 @@ const STATUS_TONE: Record<RoadmapTopicStatus, Tone> = {
   completed: 'success',
   skipped: 'neutral',
 };
-
-const hours = (h: number) => (Number.isInteger(h) ? `${h}h` : `${h.toFixed(1)}h`);
 
 /** A phase's own state: complete when every counted topic is, started when any is. */
 export function phaseState(topics: RoadmapTopic[]): RoadmapTopicStatus {

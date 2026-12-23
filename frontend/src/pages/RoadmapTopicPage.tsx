@@ -11,6 +11,7 @@ import {
 } from '../services/api';
 import { usePreparation } from '../context/PreparationContext';
 import { apiErrorMessage, loadFailed } from '../services/apiError';
+import { dayMonthYear } from '../services/format';
 import { roadmapOwner } from '../services/scope';
 import { evidenceForTopic, topicLinks } from '../services/curriculumLinks';
 import { guideChapterPath } from '../services/topicContext';
@@ -23,6 +24,7 @@ import type {
 import { nextRoadmapTopic } from '../services/roadmapNext';
 import { RoadmapOwnerNotice } from '../components/roadmap/RoadmapOwnerNotice';
 import { LoadingState } from '../components/common/States';
+import { RoadmapBreadcrumb } from '../components/roadmap/RoadmapBreadcrumb';
 import {
   Actions, Bar, Detail, Eyebrow, Good, Grid, Metric, MetricRow, Note, PageHead, Panel, Pill, Row, Section, Sub,
 } from '../components/ui/primitives';
@@ -51,9 +53,6 @@ const GRADE_LABEL: Record<string, string> = {
   partial: 'Partially',
   not_yet: 'Not yet',
 };
-
-const shortDate = (iso: string) =>
-  new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
 export const RoadmapTopicPage: React.FC = () => {
   const prepLink = usePrepLink();
@@ -247,55 +246,11 @@ export const RoadmapTopicPage: React.FC = () => {
   const misses = practised.filter((i) => i.correct === false);
   const rightCount = practised.filter((i) => i.correct === true).length;
 
-  const started = topic.started_at ? shortDate(topic.started_at) : null;
+  const started = topic.started_at ? dayMonthYear(topic.started_at) : null;
 
   return (
     <Box>
-      <Box
-        component="nav"
-        aria-label="Breadcrumb"
-        sx={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: '6px',
-          mb: '8px',
-          fontSize: (t) => t.typography.pxToRem(12),
-          color: 'text.secondary',
-          flexWrap: 'wrap',
-        }}
-      >
-        <Link
-          component={RouterLink}
-          to={prepLink('/roadmaps')}
-          sx={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            minHeight: '24px',
-            color: 'inherit',
-            textDecoration: 'none',
-            '&:hover': { textDecoration: 'underline', color: 'text.primary' },
-          }}
-        >
-          Roadmaps
-        </Link>
-        <Box component="span" aria-hidden sx={{ opacity: 0.5 }}>›</Box>
-        <Link
-          component={RouterLink}
-          to={prepLink(`/roadmaps/${rid}`)}
-          sx={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            minHeight: '24px',
-            color: 'inherit',
-            textDecoration: 'none',
-            '&:hover': { textDecoration: 'underline', color: 'text.primary' },
-          }}
-        >
-          {roadmap.title}
-        </Link>
-        <Box component="span" aria-hidden sx={{ opacity: 0.5 }}>›</Box>
-        <Box component="span">{current.phase.name}</Box>
-      </Box>
+      <RoadmapBreadcrumb roadmap={{ id: rid, title: roadmap.title }} here={current.phase.name} />
 
       <PageHead
         eyebrow={`Mastery Definition · ${current.phase.name}`}
@@ -546,7 +501,7 @@ export const RoadmapTopicPage: React.FC = () => {
             )}
             {latest && (recheckDue
               ? <Note sx={{ mt: '14px' }}>Due for a recheck — demonstrate it again to keep it.</Note>
-              : <Good sx={{ mt: '14px' }}>Next recheck {shortDate(latest.next_recheck_at)}.</Good>)}
+              : <Good sx={{ mt: '14px' }}>Next recheck {dayMonthYear(latest.next_recheck_at)}.</Good>)}
 
             <Section>
               <Eyebrow id="topic-notes-label" sx={{ mb: '6px' }}>Evidence notes</Eyebrow>
@@ -603,7 +558,7 @@ export const RoadmapTopicPage: React.FC = () => {
                     {GRADE_LABEL[d.self_grade] ?? d.self_grade}
                   </Pill>
                   <Detail component="span">
-                    {shortDate(d.created_at)} · next recheck in {d.interval_days} day{d.interval_days === 1 ? '' : 's'}
+                    {dayMonthYear(d.created_at)} · next recheck in {d.interval_days} day{d.interval_days === 1 ? '' : 's'}
                   </Detail>
                 </Actions>
                 <Typography variant="body1" sx={{ mt: 1, whiteSpace: 'pre-wrap' }}>{d.response_text}</Typography>

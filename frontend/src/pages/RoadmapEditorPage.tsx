@@ -15,6 +15,7 @@ import { usePreparation } from '../context/PreparationContext';
 import { ErrorState, LoadingState } from '../components/common/States';
 import { SharedEditConfirm } from '../components/roadmap/SharedEditConfirm';
 import { needsSharedConfirm } from '../services/curriculumEdits';
+import { plural } from '../services/format';
 import {
   Detail, Eyebrow, Grid, Metric, MetricRow, Note, PageHead, Panel, PanelHead, Section,
 } from '../components/ui/primitives';
@@ -75,10 +76,6 @@ function phasesOf(roadmap: RoadmapDetail): DraftPhase[] {
 
 function hoursText(hours: number): string {
   return `${Number.isInteger(hours) ? hours : hours.toFixed(1)}h`;
-}
-
-function plural(n: number, one: string, many: string): string {
-  return `${n} ${n === 1 ? one : many}`;
 }
 
 function localDate(iso: string): Date {

@@ -13,7 +13,8 @@ import {
   setSubjectLearningDomain, updateLearningDomain, upgradeDomainContentPack,
 } from '../services/api';
 import { apiErrorMessage, loadFailed } from '../services/apiError';
-import { deletePreviewLines, plural } from '../services/domainDelete';
+import { deletePreviewLines } from '../services/domainDelete';
+import { plural } from '../services/format';
 import { guidePreviewPath } from '../services/packSource';
 import { PackVersionDialog, type PackChange } from '../components/preparation/PackVersionDialog';
 import { usePreparation } from '../context/PreparationContext';

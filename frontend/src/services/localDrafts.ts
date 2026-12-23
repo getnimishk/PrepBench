@@ -70,14 +70,3 @@ export function clearLocalDrafts(keyPrefix: string): void {
   }
   keys.forEach(clearLocalDraft);
 }
-
-/** How many pieces of work are waiting on this device. */
-export function countLocalDrafts(): number {
-  const ls = storage();
-  if (!ls) return 0;
-  let n = 0;
-  for (let i = 0; i < ls.length; i += 1) {
-    if (ls.key(i)?.startsWith(PREFIX)) n += 1;
-  }
-  return n;
-}

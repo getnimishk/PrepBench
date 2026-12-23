@@ -7,6 +7,7 @@ import { Link as RouterLink } from 'react-router-dom';
 import { Box, Button, Typography } from '@mui/material';
 import { usePrepLink } from '../../../context/usePrepLink';
 import { getSubjectCapabilities } from '../../../services/capabilities';
+import { plural } from '../../../services/format';
 import { isNavKeySupported, type NavKey } from '../../common/navigation';
 import { Detail, Panel, Pill } from '../../ui/primitives';
 import { SessionAction } from './SessionAction';
@@ -42,8 +43,6 @@ function verdict(track: Subject): { label: string; tone: 'success' | 'warning' |
     ? { label: 'Verdict: READY', tone: 'success' }
     : { label: 'Verdict: NOT READY', tone: 'warning' };
 }
-
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export interface StepHandlers {
   today: string;

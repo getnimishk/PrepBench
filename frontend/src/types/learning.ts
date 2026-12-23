@@ -362,13 +362,3 @@ export interface InterviewReadiness {
   /** Why not. Always non-empty in Phase 1. */
   blockedBy: string[];
 }
-
-export const MASTERY_ORDER: MasteryState[] = [
-  'notStarted',
-  'introduced',
-  'practiced',
-  'developing',
-  'demonstrated',
-  'transferDemonstrated',
-  'mastered',
-];

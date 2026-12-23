@@ -20,6 +20,8 @@
 //
 // Everything it assumes is a typed entry in pipelineCouplings.ts, and shown on screen.
 
+import { isObj, num } from './parse';
+
 export type LoadKind = 'incremental' | 'full';
 export type WatermarkTiming = 'before' | 'success' | 'completion';
 export type Sink = 'append' | 'upsert';
@@ -70,9 +72,6 @@ export interface AdfConfig {
 
 export type ParsedAdf = { ok: true; config: AdfConfig } | { ok: false; reason: string };
 
-type Raw = Record<string, unknown>;
-const isObj = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v);
-const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const OWNERS: Owner[] = ['adf', 'lakeflow'];
 
 /** The pack's ADF content, checked. A pack without it gets a reason, not a guessed model. */

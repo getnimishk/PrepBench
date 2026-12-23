@@ -17,6 +17,7 @@ import { RoadmapSummary } from '../types/roadmap';
 import { RoadmapImportModal } from '../components/roadmap/RoadmapImportModal';
 import { formatPercentage } from '../components/roadmap/progressDisplay';
 import { apiErrorMessage, loadFailed } from '../services/apiError';
+import { hours } from '../services/format';
 import { CurriculumDeleteDialog } from '../components/roadmap/CurriculumDeleteDialog';
 import { usePreparation } from '../context/PreparationContext';
 import { LoadingState } from '../components/common/States';
@@ -25,8 +26,6 @@ import {
 } from '../components/ui/primitives';
 import { chooseRoadmap, isUnassociated } from '../services/roadmapChoice';
 import { usePrepLink } from '../context/usePrepLink';
-
-const hours = (h: number) => (Number.isInteger(h) ? `${h}h` : `${h.toFixed(1)}h`);
 
 /**
  * Roadmaps: every plan this preparation works from, as the prototype lays them

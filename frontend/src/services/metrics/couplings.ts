@@ -384,10 +384,6 @@ export const COUPLINGS: Coupling[] = [
 
 export const COUPLING_BY_ID = new Map(COUPLINGS.map((c) => [c.id, c]));
 
-export function couplingsOfType(type: Coupling['type']): Coupling[] {
-  return COUPLINGS.filter((c) => c.type === type);
-}
-
 /** The edges whose state crosses a sprint boundary. */
 export function laggedCouplings(): Coupling[] {
   return COUPLINGS.filter((c) => c.lagSprints === 1);

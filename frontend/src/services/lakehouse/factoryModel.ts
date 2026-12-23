@@ -23,6 +23,8 @@
 // a fixed schedule of events. Both plans meet the same reality, so the gap
 // between what each promised and what happened is the lesson.
 
+import { isObj, num, type Raw } from './parse';
+
 /** Station F's one prediction, the tiering. Its attempt is told apart by the `lakehouse.f.` id. */
 export const TIERING_CHALLENGE = { id: 'lakehouse.f.tiering', conceptId: 'lakehouse.f.tiering' } as const;
 
@@ -78,9 +80,6 @@ export type ParsedFactory = { ok: true; config: FactoryConfig } | { ok: false; r
 
 const TIERS: Tier[] = [1, 2, 3];
 
-type Raw = Record<string, unknown>;
-const isObj = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v);
-const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
 /**
  * The pack's factory content, checked. A stub or a malformed pack gives a reason

@@ -7,11 +7,7 @@ import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import { KAFKA_LAB, hasKafkaPack } from '../services/kafkaLab/lab';
 import { DATABRICKS_LAB, hasDatabricksPack } from '../services/databricksLab/lab';
 import { Alert, Box, Button, Stack, Typography, useTheme } from '@mui/material';
-import {
-  Activity, ArrowRight, Award, BookOpen, ChevronRight, Database, FileCheck2, FlaskConical,
-  FolderGit2, History, Layers, Library, Map as RouteMap, Mic, Network,
-  PlayCircle, ShieldCheck, Workflow,
-} from 'lucide-react';
+import { ChevronRight, FlaskConical, Map as RouteMap } from 'lucide-react';
 import {
   getSubjects, getHomeSummary, getOtherPreparation, getFocusTopics, getDailyGoals, getScopedRoadmaps,
   getEvidence, getRoles, getRole, getRoadmap,
@@ -29,6 +25,7 @@ import type { RoadmapDetail, RoadmapSummary } from '../types/roadmap';
 import { nextRoadmapTopic } from '../services/roadmapNext';
 import { blockerSentence, pct, plateauSentence, readySentence } from '../services/readinessText';
 import { nextAction, resumeTo } from '../services/recommendation';
+import { dayMonth, hours, lastWorked } from '../services/format';
 import { WhyThis } from '../components/common/WhyThis';
 import { LoadingState } from '../components/common/States';
 import {
@@ -57,26 +54,6 @@ import { getSubjectCapabilities, UNASSIGNED_CAPABILITIES } from '../services/cap
  * - All actions and CTAs are subject- and capability-aware.
  * - When no subject is selected, renders the Unassigned view without defaulting silently.
  */
-
-const shortDate = (iso?: string | null): string | null => {
-  if (!iso) return null;
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime())
-    ? null
-    : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-};
-
-const worked = (iso?: string | null): string | null => {
-  if (!iso) return null;
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return null;
-  const today = new Date();
-  const sameDay = d.getFullYear() === today.getFullYear()
-    && d.getMonth() === today.getMonth() && d.getDate() === today.getDate();
-  return sameDay ? 'today' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-};
-
-const hours = (h: number) => (Number.isInteger(h) ? `${h}h` : `${h.toFixed(1)}h`);
 
 /**
  * Trend chart: qualifying mock exam scores drawn against the pass mark line.
@@ -184,7 +161,7 @@ const CurrentEvidence: React.FC<{ subject: Subject; topicsProgressed: number | n
   const scores = r.recent_scores ?? [];
   const latest = scores.length > 0 ? scores[scores.length - 1] : null;
   const weakest = r.weakest_domain ? r.domains.find((d) => d.domain === r.weakest_domain) : null;
-  const last = shortDate(r.latest_taken_at);
+  const last = dayMonth(r.latest_taken_at);
   const moved = r.points_per_mock != null && r.points_per_mock !== 0
     ? `${r.points_per_mock > 0 ? '+' : ''}${r.points_per_mock} a mock`
     : null;
@@ -386,7 +363,7 @@ const InMotion: React.FC<{
 
   if (resumable) {
     const remaining = resumable.total - resumable.answered;
-    const when = worked(resumable.started_at);
+    const when = lastWorked(resumable.started_at);
     rows.push(
       <Row
         key="session"
@@ -618,7 +595,6 @@ export const HomePage: React.FC = () => {
   const navigate = useNavigate();
   const t = usePb();
   const {
-    selected,
     selectedId: ctxSelectedId,
     capabilities: ctxCapabilities,
     selectContext,

@@ -2,9 +2,11 @@
 // Licensed under the PolyForm Noncommercial License 1.0.0 (see LICENSE).
 // Commercial use requires a separate licence from the copyright holder.
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { usePrepLink } from '../context/usePrepLink';
+import { usePreparation } from '../context/PreparationContext';
+import { useHubSubject } from '../hooks/useHubSubject';
 import {
   Box,
   Button,
@@ -23,7 +25,6 @@ import {
   Pill,
   Row,
 } from '../components/ui/primitives';
-import { usePreparation } from '../context/PreparationContext';
 import {
   getDesignReviews,
   getInterviewQuestions,
@@ -32,10 +33,6 @@ import {
   getSystemDesignAttempts,
   getSystemDesignPrompts,
 } from '../services/api';
-import {
-  getSubjectCapabilities,
-  UNASSIGNED_CAPABILITIES,
-} from '../services/capabilities';
 import { CapabilityUnavailablePage } from '../components/common/CapabilityUnavailablePage';
 import { LoadingState } from '../components/common/States';
 import type { PracticeRecording } from '../types/recording';
@@ -55,11 +52,6 @@ const countOr = (n: number | null, noun: string, nounPlural = `${noun}s`): strin
   n == null ? `${noun[0].toUpperCase()}${nounPlural.slice(1)} unavailable` : `${n} ${n === 1 ? noun : nounPlural}`;
 
 export const InterviewHubPage: React.FC = () => {
-  const {
-    selected: ctxSelected,
-    selectedId: ctxSelectedId,
-    capabilities: ctxCapabilities,
-  } = usePreparation();
   // Inside a Domain, the rounds open with this preparation (navigation design, Phase 1).
   const prepLink = usePrepLink();
 
@@ -110,18 +102,7 @@ export const InterviewHubPage: React.FC = () => {
     };
   }, []);
 
-  // The preparation is the one the provider resolved (navigation design §5.1). An old
-  // `?subject=` link -- an id or, here, a slug -- is read and rewritten to `?prep=` there;
-  // this page reads no parameter of its own, so it can never show another preparation.
-  const targetSubject = useMemo(() => {
-    if (ctxSelectedId == null) return null;
-    return subjects.find((s) => s.id === ctxSelectedId) ?? ctxSelected ?? null;
-  }, [ctxSelectedId, ctxSelected, subjects]);
-
-  const targetCapabilities = useMemo(() => {
-    if (!targetSubject) return UNASSIGNED_CAPABILITIES;
-    return getSubjectCapabilities(targetSubject);
-  }, [targetSubject]);
+  const { targetSubject, targetCapabilities } = useHubSubject(usePreparation(), subjects);
 
   const targetId = targetSubject?.id ?? null;
   useEffect(() => {

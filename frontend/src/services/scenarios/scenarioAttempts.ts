@@ -7,6 +7,7 @@ import type { WireLearningAttempt } from '../../types/learning';
 import { getLearningAttempts, patchLearningAttempt, startLearningAttempt } from '../api';
 import { plainScope, scopeParams, type ContextRef, type Scope } from '../scope';
 import { isAttemptIdTaken } from '../apiError';
+import { fnv1a } from '../fnv1a';
 
 // A scenario's progress, kept as learning attempts (skills plan D7).
 //
@@ -88,16 +89,6 @@ export function parseSayItSource(ref: string | null | undefined) {
   const m = ref ? /^([a-z0-9][a-z0-9_-]*)@(\d+)\/scenario\/([^/]+)\/lens\/([a-z]+)$/.exec(ref) : null;
   if (!m) return null;
   return { packId: m[1], version: Number(m[2]), scenarioId: m[3], role: m[4] };
-}
-
-/** 32-bit FNV-1a, as hex: short, stable, and only used when a readable id won't fit. */
-function fnv1a(input: string): string {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < input.length; i += 1) {
-    hash ^= input.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return (hash >>> 0).toString(16).padStart(8, '0');
 }
 
 /**

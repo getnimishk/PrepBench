@@ -7,6 +7,7 @@ import { Link as RouterLink } from 'react-router-dom';
 import { Box, Button } from '@mui/material';
 import { RoadmapPhase } from '../../types/roadmap';
 import { nextRoadmapTopic } from '../../services/roadmapNext';
+import { hours } from '../../services/format';
 import { Bar, Detail, Panel, PanelHead, Pill, Row, Section } from '../ui/primitives';
 import { usePrepLink } from '../../context/usePrepLink';
 
@@ -16,8 +17,6 @@ interface Props {
   /** Opens the syllabus on one phase. */
   onOpenPhase: (phaseId: number) => void;
 }
-
-const hours = (h: number) => (Number.isInteger(h) ? `${h}h` : `${h.toFixed(1)}h`);
 
 /**
  * Phase by phase: the prototype's phase overview. One row per phase with its
