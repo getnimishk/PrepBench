@@ -264,22 +264,36 @@ together, so a refresh, Back, a copied link or a new tab opens the same page for
   no countdown, nothing kept on this device sent until the learner submits) and finishes only by **Submit saved answers**. A pick
   the server refused is named as unsaved, never counted among answers kept on this device. Every other way into the runner is unchanged. The runner
   needs no preparation (`/exam/:id` is `global`): a paper naming none opens as no one's, the header unchanged.
-- **Answers only this device holds (2026-12-22, `services/examOutbox.ts`):** a pick is written to the device when it is made,
-  before it is sent (`holdAnswer`), and leaves only when the server has taken it, or the learner removes it (asked first). Storage is
-  changed one question at a time, never as a whole list, because another tab may be on the same paper; of a kept answer that
-  another tab replaced, the newer one is sent, never dropped for someone else to send (a submit may be waiting on it); one another tab sent is
-  not sent again; a submit sends what another tab left waiting. The clock and its retries fire once and give way to a submit under
-  way, so every submit that doesn't go through hands back to `handleTimeUp` (`stopFinishing`). Every submit sends the waiting ones first and never closes the paper while the server
-  hasn't answered for one (`unsent > 0`). A 5xx is no verdict: the answer keeps waiting, and only when a try begun
-  `GIVE_UP_AFTER_MS` (35 s) or more after the deadline, past the server's 30 s grace, still fails does the paper go in without it: in
-  practice about 36 s after time ran out, and that answer isn't scored but is listed. It is a time, never a count of tries: clicks make tries. At a
-  submit the question on screen is saved only if it changed here (`needsSaving`), so an idle tab can't blank another tab's
-  answer; moving between questions in a stale tab still can (known limitation: the last save wins). A direct save runs inside the same send
-  chain as the kept ones, or its reply ("the server is back") sends an older pick after it. A refused pick moves to a second list (`exam:<id>:unrecorded`), shown as "Answers not
-  in the score" on the time-up dialog, the review and a submitted paper; what is missing is read from the server's own copy
-  (`unrecordedIn`), never from the refusal alone. The time limit and its 30 s grace are the server's and unchanged. A stopped
-  server reaches the page as the proxy's bare 502, which `isUnreachable` counts as no answer; a test that only aborts requests
-  in the browser doesn't cover that.
+- **Answers only this device holds (2026-12-22, redesigned 2026-12-23; `services/examOutbox.ts`):** there is one waiting entry per
+  question, and it is the newest pick. It is written to the device when the pick is made, before it is sent (`holdAnswer`), and
+  leaves only when the server has taken or refused it, the paper goes in without it, or the learner removes it (asked first). One
+  exception: if the server refuses a pick with time left, the older one a save had failed on goes back as the entry (`olderRef`).
+  - **Every send reads the entry when its turn comes** (`heldAnswer` inside `inTurn`), never a copy taken earlier. If the entry has gone,
+    nothing is sent; a failed save whose entry has gone doesn't come back. Apart from `olderRef`, never keep a second copy of the waiting
+    answers in the page. Storage is changed one question at a time, because another tab may be on the same paper. Where the browser
+    refuses storage, the tab's memory holds the entry and the page says so.
+  - **One send queue per paper in each tab** (`inTurn`, at module level): a visit that was left and the one opened after it share it, so
+    neither overtakes the other. A page that was left never submits the paper or starts a retry (`watchVisit`, checked right before
+    `finishExam`); its saves may still run, sending only the newest entries.
+  - **A submit** sends everything on the device first, another tab's and picks made meanwhile too, and never closes the paper while the
+    server hasn't answered for one (`unsent > 0`), except under the 36-second rule. The question on screen is saved by itself only if its
+    pick is untried or was refused here (`needsSaving`), so an idle tab can't blank another tab's answer. The clock and its retries fire
+    once and give way to a submit under way, so a learner's submit that doesn't go through hands back to `handleTimeUp` if the time is
+    up (`stopFinishing`).
+  - **The 36-second rule:** a 5xx is no verdict, so the answer keeps waiting. Only when a try begun `GIVE_UP_AFTER_MS` (35 s) or more
+    after the deadline, past the server's 30 s grace, still fails does the paper go in without it: in practice about 36 s after time ran
+    out (later when the errors are slow, and on the time-up panel only when the learner submits), and that answer isn't scored but is
+    listed. It is a time, never a count of tries: clicks make tries. The time limit and its 30 s grace are the server's and unchanged. A
+    stopped server reaches the page as the proxy's bare 502, which `isUnreachable` counts as no answer, so the paper waits; a test that
+    only aborts requests in the browser doesn't cover that.
+  - **"Answers not in the score"** (`exam:<id>:unrecorded`, shown on the time-up dialog, the review and a submitted paper) holds refused
+    and given-up picks. A listed pick goes only when the learner picks another answer (clearing it doesn't count), the server takes that
+    very pick later, or the learner removes it; an older one never replaces it. What is missing is read from the server's own copy
+    (`unrecordedIn`), never from the refusal alone.
+  - **Known limitation, one paper in two tabs:** the tabs share the entries, but each has its own queue, and moving between questions
+    saves what that tab shows. The last save wins.
+  - **After any change to how answers are saved,** run the random sittings over a wider range than the default 1-60, for example
+    `EXAM_RANDOM_SEEDS=1000-1600` with `ExamRunnerPage.random.test.tsx`: seed 1006 found a real fault that 1-200 had missed.
 - **Domain Home** (`components/home/domain/`): `buildDomainHome(input, today, now)` in `services/domainHome/model.ts`
   is pure; `hooks/useDomainHomeData.ts` composes the reads that already exist, each part `undefined` while loading
   and `'failed'` on failure, so one failure marks only its own part unknown; an archived member is named, never read.
