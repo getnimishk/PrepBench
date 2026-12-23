@@ -103,7 +103,7 @@ export default defineConfig({
     // The floor is about three points under what was measured on 2026-10-01
     // (statements 83.1, branches 75.3, functions 77.0, lines 85.1): it stops a
     // slide without failing on noise. Raise it as coverage rises; never lower it
-    // to let a change through. services/api.ts reads low (~32%) by design --
+    // to let a change through. services/api/ reads low by design --
     // unit tests mock it; the browser suite exercises it.
     coverage: {
       enabled: Boolean(process.env.CI),

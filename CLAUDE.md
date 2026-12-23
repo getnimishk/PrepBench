@@ -877,7 +877,7 @@ frontend/src/
   components/<feature>/  feature-scoped components (exam/, interview/, question_bank/, sandbox/, roadmap/…)
   theme/                 tokens.ts, theme.ts, usePb.ts, fontSizes.test.ts
   context/               PreparationContext.tsx (provides selected preparation and capabilities), ThemeContext.tsx
-  services/              API client, per-domain helpers (capabilities.ts, api.ts, lakehouse/, metrics/…)
+  services/              API client, per-domain helpers (capabilities.ts, api/, lakehouse/, metrics/…)
   types/                 TS interfaces (capabilities.ts, subject.ts, exam.ts, lakehouse/…)
 e2e/                     Playwright specs + helpers.ts + a throwaway-DB config
 
