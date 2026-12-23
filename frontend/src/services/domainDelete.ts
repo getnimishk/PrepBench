@@ -6,7 +6,6 @@ import { listNames } from './curriculumEdits';
 import { plural } from './format';
 import type { LearningDomainDeletePreview } from '../types/subject';
 
-/** "1 roadmap", "2 roadmaps". */
 /** What a delete preview says will happen, one sentence per effect. */
 export function deletePreviewLines(p: LearningDomainDeletePreview): string[] {
   const lines: string[] = [];

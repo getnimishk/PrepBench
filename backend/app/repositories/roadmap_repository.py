@@ -153,5 +153,3 @@ class RoadmapRepository:
                       RoadmapResource.order_index, RoadmapResource.id)
             .all()
         )
-
-    # ------------------------------------------------------------ bulk add

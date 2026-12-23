@@ -249,5 +249,3 @@ class ReviewService:
         # hard this question is for this learner, built over every previous
         # encounter; one failed check about a neighbouring question is not
         # grounds to throw that away.
-
-    # ---- what has been verified --------------------------------------
