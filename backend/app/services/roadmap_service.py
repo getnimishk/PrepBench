@@ -704,14 +704,6 @@ class RoadmapService:
             out.append((roadmap, enrolment, status))
         return out
 
-    def active_enrolments(self, ctx: Optional[ContextRef] = None) -> List[RoadmapEnrolment]:
-        """Active enrolments: the context's, or with none given, every context's (for
-        all-preparations views such as Home's overview and the Profile)."""
-        query = self.db.query(RoadmapEnrolment).filter(RoadmapEnrolment.archived_at.is_(None))
-        if ctx is not None:
-            query = query.filter(owned_by(RoadmapEnrolment, ctx))
-        return query.order_by(RoadmapEnrolment.id).all()
-
     def get_roadmap_or_404(self, roadmap_id: int) -> Roadmap:
         roadmap = self.repo.get_roadmap(roadmap_id)
         if not roadmap:

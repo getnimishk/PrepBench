@@ -4,7 +4,7 @@
 
 import enum
 from datetime import datetime, UTC
-from sqlalchemy import Column, Integer, Boolean, String, Text, DateTime, ForeignKey, Enum, JSON, UniqueConstraint
+from sqlalchemy import Column, Integer, Boolean, Text, DateTime, ForeignKey, Enum, JSON, UniqueConstraint
 from sqlalchemy.orm import relationship
 from app.core.database import Base
 

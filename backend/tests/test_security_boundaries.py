@@ -12,7 +12,6 @@ their own data straight, covered by test_preparation_isolation.py. What is real
 here is everything that crosses a boundary: files arriving, files leaving, text
 from a file reaching the database, and text reaching an AI provider.
 """
-import io
 import uuid
 
 import pytest

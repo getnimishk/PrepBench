@@ -24,10 +24,6 @@ class ScoreTrendPoint(BaseModel):
     rolling_avg: float
     exam_title: str
 
-class ActivityHeatmapItem(BaseModel):
-    date: str
-    count: int
-
 class DashboardOverview(BaseModel):
     total_exams: int
     total_questions_attempted: int

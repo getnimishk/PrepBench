@@ -7,7 +7,6 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.services import recording_analysis_providers as providers_module
 from app.services.recording_analysis_providers import DEFAULT_PROVIDER_NAME
-from app.core.config import DATA_DIR
 
 client = TestClient(app)
 from app.core.config import RECORDINGS_DIR

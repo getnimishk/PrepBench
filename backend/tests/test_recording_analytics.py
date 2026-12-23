@@ -6,7 +6,6 @@ from datetime import datetime
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.services import recording_analysis_service as ras_module
 from app.models.practice_recording import PracticeRecording
 from app.models.recording_analysis import RecordingAnalysis
 from app.models.interview_question import InterviewQuestion, InterviewRoundType

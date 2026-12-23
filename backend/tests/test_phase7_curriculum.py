@@ -24,7 +24,6 @@ Every test builds its own rows in the suite's throwaway database.
 import io
 import json
 import uuid
-from datetime import datetime
 from pathlib import Path
 
 import openpyxl
@@ -32,7 +31,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.models.roadmap import RoadmapTopic, RoadmapTopicStatus
 from tests.conftest import TestingSessionLocal
 from tests.roadmap_helpers import demonstrate, set_progress, start_here
 

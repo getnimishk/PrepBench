@@ -2,7 +2,6 @@
 # Licensed under the PolyForm Noncommercial License 1.0.0 (see LICENSE).
 # Commercial use requires a separate licence from the copyright holder.
 
-import pytest
 from app.core.database import SessionLocal
 from app.schemas.question import QuestionCreate, QuestionOptionCreate
 from app.models.question import QuestionType, QuestionDifficulty

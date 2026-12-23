@@ -3,7 +3,6 @@
 # Commercial use requires a separate licence from the copyright holder.
 
 import re
-import os
 
 def parse_study_guide_markdown(md_text: str):
     # 1. Separate Questions part and Answer Key part

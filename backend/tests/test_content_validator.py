@@ -6,7 +6,7 @@ from app.core.database import SessionLocal
 from app.schemas.question import QuestionCreate, QuestionOptionCreate
 from app.models.question import QuestionType, QuestionDifficulty
 from app.services.question_validator import QuestionValidator
-from app.schemas.question_validation import ContentJudgment, ValidationErrorItem
+from app.schemas.question_validation import ContentJudgment
 
 def test_content_judgment_schema_integration():
     judgment = ContentJudgment(

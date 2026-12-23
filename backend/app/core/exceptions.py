@@ -4,11 +4,6 @@
 
 from fastapi import HTTPException, status
 
-class ExamSimulatorException(Exception):
-    def __init__(self, message: str):
-        self.message = message
-        super().__init__(self.message)
-
 class ResourceNotFoundException(HTTPException):
     def __init__(self, resource_name: str, resource_id: str | int):
         super().__init__(

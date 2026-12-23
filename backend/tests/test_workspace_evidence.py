@@ -18,7 +18,7 @@ already keep (docs/implementation/PHASE-6-CONTRACT.md). These tests hold:
   * read only -- neither endpoint writes.
 """
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime
 
 import pytest
 from fastapi.testclient import TestClient

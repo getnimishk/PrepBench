@@ -6,7 +6,7 @@ from typing import List, Optional
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import InvalidExamStateException, ResourceNotFoundException
-from app.core.config import RECORDINGS_DIR, recording_file
+from app.core.config import recording_file
 from app.core.logging_config import logger
 from app.repositories.recording_repository import PracticeRecordingRepository, RecordingAnalysisRepository
 from app.repositories.interview_question_repository import InterviewQuestionRepository

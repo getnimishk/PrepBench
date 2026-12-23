@@ -36,7 +36,7 @@ Three rules shape a check, and each is a decision worth arguing with:
 from datetime import datetime, timedelta, UTC
 from typing import List, Optional
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
 from app.models.exam_answer import ConfidenceLevel, ExamAnswer
@@ -251,11 +251,3 @@ class ReviewService:
         # grounds to throw that away.
 
     # ---- what has been verified --------------------------------------
-
-    def verified_count(self, answer_ids: Optional[List[int]] = None) -> int:
-        q = self.db.query(func.count(func.distinct(ReviewCheck.answer_id))).filter(
-            ReviewCheck.passed.is_(True)
-        )
-        if answer_ids is not None:
-            q = q.filter(ReviewCheck.answer_id.in_(answer_ids))
-        return q.scalar() or 0

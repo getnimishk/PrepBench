@@ -15,7 +15,6 @@ Lakehouse Lab P1-1: interview questions saved from lab results.
 """
 
 import uuid
-import pytest
 
 
 def _create_skill(client, name=None, slug=None):

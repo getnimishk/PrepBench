@@ -3,7 +3,6 @@
 # Commercial use requires a separate licence from the copyright holder.
 
 import re
-from datetime import datetime
 from typing import List, Dict, Optional
 from sqlalchemy.orm import Session
 from sqlalchemy import func, case

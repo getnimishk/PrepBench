@@ -14,10 +14,8 @@ This module implements the "Do the Needful" pipeline:
 """
 import json
 import re
-from pathlib import Path
-from typing import Dict, List, Optional, Set, Tuple
+from typing import List, Set, Tuple
 
-from app.core.config import DATA_DIR
 from app.core.logging_config import logger
 from app.llm import local_setup
 from app.llm.transport import get_shared_client, get_text

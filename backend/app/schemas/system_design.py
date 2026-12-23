@@ -4,7 +4,7 @@
 
 from typing import List, Optional, Dict
 from datetime import datetime
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, field_validator
 from app.models.question import QuestionDifficulty
 from app.schemas.analytics import ScoreTrendPoint
 

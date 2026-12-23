@@ -3,7 +3,7 @@
 # Commercial use requires a separate licence from the copyright holder.
 
 from typing import List
-from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException, status
+from fastapi import APIRouter, Depends, UploadFile, File, HTTPException, status
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.schemas.import_export import ImportResult
