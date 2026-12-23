@@ -56,7 +56,7 @@ export default defineConfig<object, { frontend: Frontend }>({
   globalSetup: './e2e/global-setup.ts',
   workers,
   // Spec files are spread across workers; the tests inside a file run in order
-  // on one, unless the file opts in (the chunked crawls do).
+  // on one, unless the file opts in (accessibility and responsive do).
   fullyParallel: false,
   retries: process.env.CI ? 1 : 0,
   timeout: 45_000,
@@ -80,7 +80,7 @@ export default defineConfig<object, { frontend: Frontend }>({
   },
 
   // chromium-dev first: Playwright hands out tests in project order, and its one
-  // test -- the three-minute navigation crawl -- listed second started only once
+  // file -- the navigation crawl, minutes long -- listed second started only once
   // every other test had been handed out, and ran on alone at the end of the run.
   projects: [
     {
