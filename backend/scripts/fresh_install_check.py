@@ -26,8 +26,11 @@ work = Path(tempfile.mkdtemp(prefix="prepbench-fresh-"))
 db = work / "exam_simulator.db"
 os.environ["SQLALCHEMY_DATABASE_URI"] = f"sqlite:///{db}"
 os.environ["DATABASE_PATH"] = str(db)
+os.environ["PREPBENCH_RECORDINGS_DIR"] = str(work / "recordings")
+os.environ["PREPBENCH_SECRETS_DIR"] = str(work / "secrets")
 
-sys.path.insert(0, r"E:\workspace\PrepBench\backend")
+# The backend of the checkout this script is in, never another one's.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from fastapi.testclient import TestClient          # noqa: E402
 from app.core.config import settings               # noqa: E402
@@ -51,9 +54,10 @@ with TestClient(app) as client:                    # startup events run here
         "/api/v1/review/queue": lambda r: r["items"] == [] and r["total_unreviewed"] == 0,
         # The dead "Exam Defaults" columns must not reappear on a fresh
         # database either -- they were dropped from the model, not just the
-        # existing table.
-        "/api/v1/settings": lambda r: set(r) == {
-            "theme", "timer_sound_enabled", "default_target_role",
+        # existing table. Named one by one, so a new setting is no failure.
+        "/api/v1/settings": lambda r: "theme" in r and not set(r) & {
+            "shuffle_options", "daily_practice_goal", "default_exam_mode",
+            "default_questions_count", "default_passing_percentage", "shuffle_questions",
         },
         "/api/v1/questions": lambda r: "total" in r,
     }
