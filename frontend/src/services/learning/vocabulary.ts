@@ -18,16 +18,6 @@ import { CONCEPTS, CONCEPT_LIST, prerequisitesOf } from './concepts';
 // fine, and the leak is only visible when you know what the learner has and
 // has not been told yet.
 
-/** Terms a learner may see when working on `conceptId`. */
-export function allowedVocabulary(conceptId: ConceptId): Set<string> {
-  const allowed = new Set<string>();
-  const available: ConceptId[] = [conceptId, ...prerequisitesOf(conceptId)];
-  for (const id of available) {
-    for (const term of CONCEPTS[id].introducedVocabulary) allowed.add(term);
-  }
-  return allowed;
-}
-
 /** Concepts whose vocabulary is NOT yet available at `conceptId`. */
 function unavailableConcepts(conceptId: ConceptId): ConceptId[] {
   const available = new Set<ConceptId>([conceptId, ...prerequisitesOf(conceptId)]);

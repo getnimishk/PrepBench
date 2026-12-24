@@ -678,7 +678,7 @@ Vitest 4, Playwright 1.63, axe-core (accessibility), lucide-react (icons).
 
 **Backend** (`backend/`): Python 3.14, FastAPI 0.141, SQLAlchemy 2.0, Pydantic 2.13,
 pydantic-settings, uvicorn, pytest 9.1. SQLite, no Alembic — migrations are idempotent
-`ALTER TABLE` steps in `app/core/database.py`, each wrapped so one failing step can't
+`ALTER TABLE` steps in `app/core/schema_steps.py`, run by `database.py`, each wrapped so one failing step can't
 crash startup.
 
 **Environment**: `backend/.venv/Scripts/python.exe` for all Python — never a bare `python`
@@ -877,7 +877,7 @@ frontend/src/
   components/<feature>/  feature-scoped components (exam/, interview/, question_bank/, sandbox/, roadmap/…)
   theme/                 tokens.ts, theme.ts, usePb.ts, fontSizes.test.ts
   context/               PreparationContext.tsx (provides selected preparation and capabilities), ThemeContext.tsx
-  services/              API client, per-domain helpers (capabilities.ts, api.ts, lakehouse/, metrics/…)
+  services/              API client, per-domain helpers (capabilities.ts, api/, lakehouse/, metrics/…)
   types/                 TS interfaces (capabilities.ts, subject.ts, exam.ts, lakehouse/…)
 e2e/                     Playwright specs + helpers.ts + a throwaway-DB config
 

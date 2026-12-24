@@ -4,9 +4,8 @@
 
 from typing import Optional
 from sqlalchemy.orm import Session, joinedload
-from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
-from app.models.exam_session import ExamSession, ExamStatus
+from app.models.exam_session import ExamSession
 from app.models.exam_answer import ExamAnswer
 
 

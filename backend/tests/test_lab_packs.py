@@ -15,7 +15,6 @@ Without the engine. The same pack on the real engine is in test_lab_engine.py.
 """
 import json
 import re
-import uuid
 
 import pytest
 from fastapi.testclient import TestClient

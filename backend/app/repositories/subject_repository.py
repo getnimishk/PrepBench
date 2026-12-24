@@ -63,9 +63,6 @@ class SubjectRepository:
     def get_by_id(self, subject_id: int) -> Optional[Subject]:
         return self.db.query(Subject).filter(Subject.id == subject_id).first()
 
-    def get_by_slug(self, slug: str) -> Optional[Subject]:
-        return self.db.query(Subject).filter(Subject.slug == slug).first()
-
     def get_existing_names(self) -> Set[str]:
         return {r[0] for r in self.db.query(Subject.name).all() if r[0]}
 

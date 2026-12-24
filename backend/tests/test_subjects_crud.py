@@ -24,7 +24,6 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.models.roadmap import Roadmap
-from app.models.subject import Subject
 from tests.roadmap_helpers import delete_subject, delete_roadmap
 
 client = TestClient(app)

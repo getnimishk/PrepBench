@@ -29,7 +29,6 @@ from app.models.exam_session import ExamSession, ExamStatus
 from app.models.practice_recording import PracticeRecording
 from app.models.recording_analysis import RecordingAnalysis
 from app.models.roadmap import Roadmap, RoadmapEnrolment, RoadmapTopic, RoadmapTopicStatus, TopicProgress
-from app.models.spaced_repetition import SpacedRepetition
 from app.models.subject import Subject
 from app.models.system_design_attempt import SystemDesignAttempt
 from app.models.system_design_prompt import SystemDesignPrompt

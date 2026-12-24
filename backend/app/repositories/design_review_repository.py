@@ -86,9 +86,6 @@ class DesignReviewRepository:
         self.db.refresh(review)
         return review
 
-    def get_existing_titles(self) -> Set[str]:
-        return {r[0] for r in self.db.query(DesignReview.title).all() if r[0]}
-
     def get_distinct_axes(self) -> List[str]:
         rows = self.db.query(DesignReview.axis_label).distinct().all()
         return sorted({r[0] for r in rows if r[0]})

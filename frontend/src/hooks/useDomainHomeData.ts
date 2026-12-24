@@ -18,6 +18,7 @@ import {
   getMockHistory, getReviewCounts, getRoadmap, getScopedRoadmaps, getSittings, getUnfinishedSessions,
 } from '../services/api';
 import type { ContextRef } from '../services/scope';
+import { pinKey } from '../services/domainHome/busy';
 import type {
   ContextReads, DomainHomeInput, KnownPreparation, MemberReads, Read,
 } from '../services/domainHome/types';
@@ -43,7 +44,6 @@ const empty = (key: string, members: Subject[]): Loaded => ({
 });
 
 const ownPins = (m: Subject) => (m.content_packs ?? []).filter((p) => (p.source ?? 'own') === 'own');
-const pinKey = (p: SubjectContentPack) => `${p.pack_id}@${p.pack_version}`;
 const CHECK = /^([^/]+)\/[^/]+\/check\/\d+$/;
 const VERSION = /pack_version=(\d+)/;
 

@@ -4,6 +4,7 @@
 
 import type { CompareData, LabOpName, LabOperation, LabOperationResult } from '../../types/lakehouse';
 import { leversKey, ranges, type AdfLevers, type BatchManifest } from './adfModel';
+import { fnv1a } from '../fnv1a';
 
 // Station C's challenges: a prediction, the operation that settles it, and how
 // the engine's REAL result is read back as one of the prediction's options.
@@ -312,16 +313,6 @@ export function isSameOperation(a: OpTemplate, b: OpTemplate): boolean {
 
 // ---- the downstream challenge: Station A's batch, written for real ------------------------------
 
-/** 32-bit FNV-1a as hex: short and stable, to tell one upstream's attempt from another's. */
-function fnv1a(input: string): string {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < input.length; i += 1) {
-    hash ^= input.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return (hash >>> 0).toString(16).padStart(8, '0');
-}
-
 export const DOWNSTREAM_SLUG = 'downstream-batch';
 export const DOWNSTREAM_PARAM = DOWNSTREAM_SLUG;
 
@@ -338,8 +329,6 @@ export function describeUpstream(l: AdfLevers): string {
   ];
   return parts.filter(Boolean).join(', ');
 }
-
-export type DownstreamOutcome = 'clean' | 'missing' | 'duplicated' | 'both';
 
 /** Station C's fifth challenge: write what Station A produced, and let the real engine measure it. */
 export function downstreamChallenge(manifest: BatchManifest, levers: AdfLevers, isDefault: boolean): StationCChallenge {

@@ -6,9 +6,8 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link as RouterLink, useNavigate, useParams } from 'react-router-dom';
 import { guideChapterPath } from '../services/topicContext';
 import {
-  Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent,
-  DialogTitle, Link, Stack, TextField, Typography,
-  Checkbox, FormControlLabel,
+  Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Stack,
+  TextField, Typography, Checkbox, FormControlLabel,
 } from '@mui/material';
 import { Plus, Sparkles } from 'lucide-react';
 import {
@@ -23,6 +22,7 @@ import type {
   RoadmapDetail, TopicGuide, TopicGuideSection, TopicGuideSectionWrite,
 } from '../types/roadmap';
 import { LoadingState } from '../components/common/States';
+import { RoadmapBreadcrumb } from '../components/roadmap/RoadmapBreadcrumb';
 import {
   Actions, Bar, Detail, Eyebrow, Good, Grid, Note, PageHead, Panel, PanelHead, Pill, Row, Section, Sub,
 } from '../components/ui/primitives';
@@ -280,66 +280,7 @@ export const TopicGuidePage: React.FC = () => {
 
   return (
     <Box>
-      <Box
-        component="nav"
-        aria-label="Breadcrumb"
-        sx={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: '6px',
-          mb: '8px',
-          fontSize: (t) => t.typography.pxToRem(12),
-          color: 'text.secondary',
-          flexWrap: 'wrap',
-        }}
-      >
-        <Link
-          component={RouterLink}
-          to={prepLink('/roadmaps')}
-          sx={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            minHeight: '24px',
-            color: 'inherit',
-            textDecoration: 'none',
-            '&:hover': { textDecoration: 'underline', color: 'text.primary' },
-          }}
-        >
-          Roadmaps
-        </Link>
-        <Box component="span" aria-hidden sx={{ opacity: 0.5 }}>›</Box>
-        <Link
-          component={RouterLink}
-          to={prepLink(`/roadmaps/${rid}`)}
-          sx={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            minHeight: '24px',
-            color: 'inherit',
-            textDecoration: 'none',
-            '&:hover': { textDecoration: 'underline', color: 'text.primary' },
-          }}
-        >
-          {roadmap.title}
-        </Link>
-        <Box component="span" aria-hidden sx={{ opacity: 0.5 }}>›</Box>
-        <Link
-          component={RouterLink}
-          to={prepLink(`/roadmaps/${rid}/topics/${tid}`)}
-          sx={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            minHeight: '24px',
-            color: 'inherit',
-            textDecoration: 'none',
-            '&:hover': { textDecoration: 'underline', color: 'text.primary' },
-          }}
-        >
-          {topic.title}
-        </Link>
-        <Box component="span" aria-hidden sx={{ opacity: 0.5 }}>›</Box>
-        <Box component="span">Study Guide</Box>
-      </Box>
+      <RoadmapBreadcrumb roadmap={{ id: rid, title: roadmap.title }} topic={{ id: tid, title: topic.title }} here="Study Guide" />
 
       <PageHead
         eyebrow={`Study Library · Guide · ${roadmap.title}`}

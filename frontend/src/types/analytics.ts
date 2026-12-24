@@ -4,7 +4,7 @@
 
 // The dashboard overview's types (DashboardOverview, RecentExamItem,
 // TopicMasteryItem) were removed with their last reader: the client stopped
-// fetching /analytics/dashboard when Home did (see services/api.ts). The
+// fetching /analytics/dashboard when Home did (see services/api/analytics.ts). The
 // declaration had also drifted -- three fields the endpoint never sends.
 
 export interface DomainMasteryItem {

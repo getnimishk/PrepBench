@@ -132,13 +132,6 @@ class RoadmapPhaseResponse(BaseModel):
 ResourcePurpose = Literal["reference", "plan"]
 
 
-class RoadmapResourceCreate(BaseModel):
-    title: str
-    columns: List[str] = []
-    rows: List[List[str]] = []
-    order_index: Optional[int] = None
-
-
 class RoadmapResourceUpdate(BaseModel):
     purpose: ResourcePurpose
 

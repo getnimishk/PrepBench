@@ -2,7 +2,7 @@
 # Licensed under the PolyForm Noncommercial License 1.0.0 (see LICENSE).
 # Commercial use requires a separate licence from the copyright holder.
 
-from typing import List, Optional
+from typing import List
 from pydantic import BaseModel
 
 class ImportResult(BaseModel):
@@ -10,7 +10,3 @@ class ImportResult(BaseModel):
     failed_count: int
     total_processed: int
     errors: List[str] = []
-
-class ExportRequest(BaseModel):
-    format: str # "pdf", "excel", "csv"
-    session_id: Optional[int] = None

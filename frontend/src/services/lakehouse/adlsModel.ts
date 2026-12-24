@@ -18,6 +18,8 @@
 //
 // Every figure is a teaching constant from the pack, labelled as one. None is a price.
 
+import { isObj, num, type Raw } from './parse';
+
 export type Layout = 'hdfs-copy' | 'redesigned';
 export type StorageTier = 'hot' | 'cool';
 export type Grant = 'rbac-container' | 'directory-acl';
@@ -64,9 +66,6 @@ export function defaultAdlsLevers(config: AdlsConfig): AdlsLevers {
 
 export type ParsedAdls = { ok: true; config: AdlsConfig } | { ok: false; reason: string };
 
-type Raw = Record<string, unknown>;
-const isObj = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v);
-const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
 function parseTree(v: unknown): TreeNode | null {
   if (!isObj(v) || typeof v.name !== 'string' || !Array.isArray(v.children)) return null;

@@ -3,10 +3,8 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import { listNames } from './curriculumEdits';
+import { plural } from './format';
 import type { LearningDomainDeletePreview } from '../types/subject';
-
-/** "1 roadmap", "2 roadmaps". */
-export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** What a delete preview says will happen, one sentence per effect. */
 export function deletePreviewLines(p: LearningDomainDeletePreview): string[] {

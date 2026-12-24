@@ -7,7 +7,7 @@ import { Link as RouterLink, useParams, useSearchParams } from 'react-router-dom
 import {
   Alert, Box, Button, Tab, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tabs,
 } from '@mui/material';
-import { getChapterReads, getContentPack, markChapterRead, unmarkChapterRead } from '../services/api';
+import { getChapterReads, markChapterRead, unmarkChapterRead } from '../services/api';
 import { packSourceLabel, readPreviewVersion, withPreview } from '../services/packSource';
 import { apiErrorMessage } from '../services/apiError';
 import { usePreparation } from '../context/PreparationContext';
@@ -16,11 +16,11 @@ import { ChapterTopicContext } from '../components/roadmap/ChapterTopicContext';
 import { ADF_LAB } from '../services/adfLab/lab';
 import { KAFKA_LAB } from '../services/kafkaLab/lab';
 import { DATABRICKS_LAB } from '../services/databricksLab/lab';
-import type { ContentPackDetail } from '../types/contentPack';
 import { Explanation, InlineMarkdown } from '../components/common/Explanation';
 import { ErrorState, LoadingState } from '../components/common/States';
 import { Actions, Detail, Good, Note, PageHead, Panel, PanelHead, Pill, Section } from '../components/ui/primitives';
 import { usePrepLink } from '../context/usePrepLink';
+import { useGuidePack } from '../hooks/useGuidePack';
 
 const ALIGNMENT_HEADING = 'Roadmap alignment';
 
@@ -54,9 +54,7 @@ export const GuideChapterPage: React.FC = () => {
   // A mark is possible only in a preparation that reads this guide, at the version it reads.
   const canMark = preview === null && linkedVersion !== null && subjectId !== null;
 
-  const [pack, setPack] = useState<ContentPackDetail | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
+  const { pack, error, retry } = useGuidePack(packId, shownVersion);
   const [view, setView] = useState<'chapter' | 'alignment'>('chapter');
 
   // A section asked for from the topic strip, scrolled to once the chapter text is showing.
@@ -79,17 +77,6 @@ export const GuideChapterPage: React.FC = () => {
     setView('chapter');
     setPendingSection(anchorId);
   };
-
-  useEffect(() => {
-    if (!packId) return undefined;
-    let cancelled = false;
-    setPack(null);
-    setError(null);
-    getContentPack(packId, shownVersion ?? undefined)
-      .then((result) => { if (!cancelled) setPack(result); })
-      .catch((err) => { if (!cancelled) setError(apiErrorMessage(err, '')); });
-    return () => { cancelled = true; };
-  }, [packId, shownVersion, attempt]);
 
   // Whether this chapter is marked read here: null while unknown. Only the latest
   // request's answer is applied (a slow answer for the last chapter or preparation is dropped).
@@ -126,7 +113,7 @@ export const GuideChapterPage: React.FC = () => {
     return (
       <Box>
         <PageHead eyebrow="Study Library" title="Chapter" />
-        <ErrorState what="Could not load this chapter." saved="nothing_to_save" detail={error} onRetry={() => setAttempt((n) => n + 1)} />
+        <ErrorState what="Could not load this chapter." saved="nothing_to_save" detail={error} onRetry={retry} />
       </Box>
     );
   }

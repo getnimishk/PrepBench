@@ -105,7 +105,7 @@ def test_nothing_in_the_application_reads_a_dead_settings_column():
                 stripped = line.strip()
                 # The migration that drops them must name them, and the model
                 # records why they went. Neither is a read.
-                if stripped.startswith("#") or path.name in ("database.py", "settings.py"):
+                if stripped.startswith("#") or path.name in ("schema_steps.py", "settings.py"):
                     continue
                 offenders.append(f"{path.name}:{lineno} {stripped[:80]}")
     assert not offenders, "dead settings columns referenced: " + "; ".join(offenders)

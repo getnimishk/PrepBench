@@ -16,6 +16,7 @@ import { WhyThis } from '../components/common/WhyThis';
 import {
   explainBlocker, explainResumable, explainVerdict, resumeTo,
 } from '../services/recommendation';
+import { lastWorked } from '../services/format';
 import { LoadingState } from '../components/common/States';
 import {
   Actions, Detail, Eyebrow, Grid, PageHead, Panel, PanelHead, Row, Section, Sub,
@@ -48,17 +49,6 @@ const isPracticeTab = (v: string | null): v is PracticeTab =>
  * dropped, so the one button on the page did not do what it said. The domain
  * now travels with the link, and the setup page starts on it.
  */
-
-/** "today" where that is true, and a date where it is not. */
-const worked = (iso?: string | null): string | null => {
-  if (!iso) return null;
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return null;
-  const today = new Date();
-  const sameDay = d.getFullYear() === today.getFullYear()
-    && d.getMonth() === today.getMonth() && d.getDate() === today.getDate();
-  return sameDay ? 'today' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-};
 
 export const PracticeHubPage: React.FC = () => {
   const { selectedId } = usePreparation();
@@ -227,7 +217,7 @@ const RecommendedPractice: React.FC<{
   let recommended: React.ReactNode;
   if (resumable) {
     const remaining = resumable.total - resumable.answered;
-    const when = worked(resumable.started_at);
+    const when = lastWorked(resumable.started_at);
     recommended = (
       <>
         <Typography variant="h5" component="h2" id="recommended-now">{resumable.title}</Typography>

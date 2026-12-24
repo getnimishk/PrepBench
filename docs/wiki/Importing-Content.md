@@ -28,7 +28,7 @@ This exists so you see what a file *will* do before it touches your database. A 
 
 ## Markdown, three ways
 
-`parse_questions_from_markdown` dispatches across three shapes, because study material in the wild does not arrive in one:
+`parse_questions_from_markdown` (in `app/services/question_markdown.py`) dispatches across three shapes, because study material in the wild does not arrive in one:
 
 | Parser | Handles |
 |---|---|

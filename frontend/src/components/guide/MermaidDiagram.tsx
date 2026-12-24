@@ -4,8 +4,8 @@
 
 import React, { useEffect, useState } from 'react';
 import { Box, Typography } from '@mui/material';
-import { Note } from '../ui/primitives';
 import { MONO_STACK } from '../../theme/tokens';
+import { DiagramError, DiagramFigure } from './DiagramFrame';
 import { useDiagramTheme } from './useDiagramTheme';
 import {
   diagramMaxWidth, diagramMinWidth, extractMermaidAlt, getNextMermaidId, queueMermaidRender, validateMermaidSource,
@@ -81,33 +81,7 @@ export const MermaidDiagram: React.FC<{ source: string }> = ({ source }) => {
     };
   }, [source, themeVariables, mode, fontSizePx]);
 
-  if (renderResult.error) {
-    return (
-      <Box sx={{ my: '14px' }}>
-        <Note role="alert">
-          <b>Diagram could not be rendered:</b> {renderResult.error}
-        </Note>
-        <Box
-          component="pre"
-          sx={{
-            mt: '8px',
-            p: '11px 12px',
-            borderRadius: '9px',
-            bgcolor: 'pb.surface2',
-            border: '1px solid',
-            borderColor: 'divider',
-            fontFamily: MONO_STACK,
-            fontSize: (t) => t.typography.pxToRem(12),
-            color: 'text.secondary',
-            overflowX: 'auto',
-            whiteSpace: 'pre-wrap',
-          }}
-        >
-          <code>{source}</code>
-        </Box>
-      </Box>
-    );
-  }
+  if (renderResult.error) return <DiagramError what="Diagram" reason={renderResult.error} source={source} />;
 
   if (renderResult.loading) {
     return (
@@ -134,36 +108,7 @@ export const MermaidDiagram: React.FC<{ source: string }> = ({ source }) => {
   }
 
   return (
-    <Box component="figure" sx={{ m: 0, my: '16px', maxWidth: '100%' }}>
-      <Box
-        tabIndex={0}
-        role="region"
-        aria-label={alt}
-        sx={{
-          overflowX: 'auto',
-          maxWidth: '100%',
-          borderRadius: '8px',
-          '&:focus-visible': {
-            outline: '2px solid',
-            outlineColor: 'pb.accent',
-          },
-        }}
-      >
-        <Box
-          component="img"
-          src={renderResult.dataUri}
-          alt={alt}
-          sx={{
-            display: 'block',
-            width: '100%',
-            // Fit the column, but never larger than the diagram's own width, and never so small that its
-            // text cannot be read: below that, the box scrolls sideways instead.
-            minWidth: renderResult.minWidth,
-            maxWidth: renderResult.maxWidth,
-            height: 'auto',
-          }}
-        />
-      </Box>
+    <DiagramFigure src={renderResult.dataUri} alt={alt} minWidth={renderResult.minWidth} maxWidth={renderResult.maxWidth}>
       <Box
         component="details"
         sx={{
@@ -202,6 +147,6 @@ export const MermaidDiagram: React.FC<{ source: string }> = ({ source }) => {
           <code>{source}</code>
         </Box>
       </Box>
-    </Box>
+    </DiagramFigure>
   );
 };

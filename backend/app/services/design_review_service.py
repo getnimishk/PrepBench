@@ -2,7 +2,6 @@
 # Licensed under the PolyForm Noncommercial License 1.0.0 (see LICENSE).
 # Commercial use requires a separate licence from the copyright holder.
 
-import json
 from typing import List, Optional
 from sqlalchemy.orm import Session
 

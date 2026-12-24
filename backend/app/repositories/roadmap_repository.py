@@ -57,14 +57,6 @@ class RoadmapRepository:
     def get_phase(self, phase_id: int) -> Optional[RoadmapPhase]:
         return self.db.query(RoadmapPhase).filter(RoadmapPhase.id == phase_id).first()
 
-    def list_phases(self, roadmap_id: int) -> List[RoadmapPhase]:
-        return (
-            self.db.query(RoadmapPhase)
-            .filter(RoadmapPhase.roadmap_id == roadmap_id)
-            .order_by(RoadmapPhase.order_index, RoadmapPhase.id)
-            .all()
-        )
-
     def next_phase_order_index(self, roadmap_id: int) -> int:
         current_max = (
             self.db.query(func.max(RoadmapPhase.order_index))
@@ -104,20 +96,6 @@ class RoadmapRepository:
             .all()
         )
 
-    def list_topics_for_roadmaps(self, roadmap_ids: List[int]) -> List[RoadmapTopic]:
-        """
-        Every topic across several roadmaps in one query, so the list endpoint
-        can compute per-roadmap progress without issuing a query per roadmap.
-        Unordered on purpose -- progress math is order-independent.
-        """
-        if not roadmap_ids:
-            return []
-        return (
-            self.db.query(RoadmapTopic)
-            .filter(RoadmapTopic.roadmap_id.in_(roadmap_ids))
-            .all()
-        )
-
     def count_phases_for_roadmaps(self, roadmap_ids: List[int]) -> dict:
         """How many phases each roadmap has, in one grouped query.
 
@@ -154,12 +132,6 @@ class RoadmapRepository:
 
     # ----------------------------------------------------------- resources
 
-    def add_resource(self, resource: RoadmapResource) -> RoadmapResource:
-        self.db.add(resource)
-        self.db.commit()
-        self.db.refresh(resource)
-        return resource
-
     def get_resource(self, resource_id: int) -> Optional[RoadmapResource]:
         return self.db.get(RoadmapResource, resource_id)
 
@@ -181,22 +153,3 @@ class RoadmapRepository:
                       RoadmapResource.order_index, RoadmapResource.id)
             .all()
         )
-
-    def list_resources(self, roadmap_id: int) -> List[RoadmapResource]:
-        return (
-            self.db.query(RoadmapResource)
-            .filter(RoadmapResource.roadmap_id == roadmap_id)
-            .order_by(RoadmapResource.order_index, RoadmapResource.id)
-            .all()
-        )
-
-    # ------------------------------------------------------------ bulk add
-
-    def bulk_add(self, objects: list) -> None:
-        """
-        Stage many rows without committing -- the import path builds the whole
-        roadmap tree and commits once, so a failure part-way through rolls the
-        entire import back rather than leaving a half-built roadmap.
-        """
-        self.db.add_all(objects)
-        self.db.flush()

@@ -10,6 +10,7 @@ import {
 import { Check, ChevronDown, Layers, Plus } from 'lucide-react';
 import { usePreparation } from '../../context/PreparationContext';
 import { headerEntries } from '../../context/resolvePreparation';
+import { plural } from '../../services/format';
 import type { Subject } from '../../types/subject';
 import { NARROW_QUERY } from '../../theme/tokens';
 import { usePrepLink } from '../../context/usePrepLink';
@@ -36,8 +37,6 @@ const headingSx = {
   letterSpacing: '0.1em',
   lineHeight: 2.4,
 } as const;
-
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 /** A number under the name, or nothing. Never an invented one.
  *

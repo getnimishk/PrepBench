@@ -19,12 +19,14 @@ import { routeFor } from './routeContext';
  *
  * This reads a link's whole target (a `to={…}`, `href`, `navigate(…)` or the overview's `open(…)`,
  * over as many lines as it takes), every arm of a ternary in it, and a `const` it names in the same
- * file, with every `prepLink(…)` call taken out first (checkpoint 2, Important 1). It can't see a
+ * file or in a component helper it is taken from, with every `prepLink(…)` call taken out first (checkpoint 2, Important 1). It can't see a
  * target held in data or built in a `.ts` helper, a query rewrite, or a `prepLink` with no
  * preparation open: `e2e/domain-prep-links.spec.ts` and `e2e/domain-prep-flows.spec.ts` follow the
  * rendered links and check whose record the work becomes.
  */
 const sources = import.meta.glob<string>(['../**/*.tsx', '!../**/*.test.tsx'], { query: '?raw', import: 'default', eager: true });
+/** Helpers beside the components: a page can take an address from one's result (`const { labPath } = lab`). */
+const helpers = Object.values(import.meta.glob<string>(['../components/**/*.ts', '!../**/*.test.ts'], { query: '?raw', import: 'default', eager: true }));
 
 // Each with the exact links it may write plainly (Phase 2 minor P2-9): a new link in one of these
 // files is checked like any other, never let through by the file's name.
@@ -84,12 +86,18 @@ function targetAt(source: string, at: number, token: string): string {
   return quoted ? quoted[0] : '';
 }
 
-/** A target that is a bare name: the `const` it names in the same file, else itself. */
+/** A target that is a bare name: the `const` it names in the same file, or in a component helper when the
+ *  file takes it out of an object; else itself. */
 function resolved(source: string, target: string): string {
   const name = /^\s*([A-Za-z_]\w*)\s*$/.exec(target)?.[1];
   if (!name) return target;
-  const at = new RegExp(`\\bconst ${name}\\s*(?::[^=]+)?=\\s*`).exec(source);
-  if (!at) return target;
+  const named = new RegExp(`\\bconst ${name}\\s*(?::[^=]+)?=\\s*`);
+  const at = named.exec(source);
+  if (!at) {
+    const taken = new RegExp(`\\bconst \\{[^}]*\\b${name}\\b[^}]*\\}\\s*=`).test(source);
+    const helper = taken ? helpers.find((h) => named.test(h)) : undefined;
+    return helper ? resolved(helper, target) : target;
+  }
   const from = at.index + at[0].length;
   const end = source.indexOf(';', from);
   return source.slice(from, end < 0 ? undefined : end);
@@ -183,6 +191,9 @@ describe('every internal link keeps the open preparation', () => {
     expect(unkept("<Button to={\n  isMock\n    ? prepLink('/review')\n    : '/practice?tab=spaced'\n}>")).toEqual(["'/practice?tab=spaced'"]);
     expect(unkept("const exitTo = from ? '/review' : prepLink(`/analytics/area?d=${x}`, id);\n<Button to={exitTo}>")).toEqual(["'/review'"]);
     expect(unkept("action={open('/practice', 'Practice')}")).toEqual(["'/practice'"]);
+    // An address taken from a component helper's result, as Home's lab links are (components/home/homeLab.ts).
+    expect(unkept('const { labPath, labOpen } = lab;\n<Button to={labPath}>')).toEqual(["'/databricks-sandbox'", "'/lab/adf'"]);
+    expect(unkept('const { labPath } = lab;\n<Button to={prepLink(labPath)}>')).toHaveLength(0);
     for (const link of ["<Link to={prepLink('/learn')}>", '<Link to="/">', "<Link to={prepLink(a ? '/review' : '/practice', id)}>", "action={open(prepLink('/learn', id), 'Learn')}"]) {
       expect(unkept(link), link).toHaveLength(0);
     }

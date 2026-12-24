@@ -5,14 +5,13 @@
 import React, { useEffect, useState } from 'react';
 import { Link as RouterLink, useParams, useSearchParams } from 'react-router-dom';
 import { Box, Button } from '@mui/material';
-import { getChapterReads, getContentPack } from '../services/api';
+import { getChapterReads } from '../services/api';
 import { packSourceLabel, readPreviewVersion, withPreview } from '../services/packSource';
-import { apiErrorMessage } from '../services/apiError';
 import { usePreparation } from '../context/PreparationContext';
-import type { ContentPackDetail } from '../types/contentPack';
 import { ErrorState, LoadingState } from '../components/common/States';
 import { Actions, Detail, Note, PageHead, Panel, PanelHead, Pill, Row } from '../components/ui/primitives';
 import { usePrepLink } from '../context/usePrepLink';
+import { useGuidePack } from '../hooks/useGuidePack';
 
 /**
  * A built-in guide in the Study Library: what the pack covers, and its chapters.
@@ -40,23 +39,7 @@ export const GuidePage: React.FC = () => {
   const shownVersion = preview ?? linkedVersion;
   const subjectId = selected ? scope : null;
 
-  const [pack, setPack] = useState<ContentPackDetail | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    if (!packId) return undefined;
-    let cancelled = false;
-    setPack(null);
-    setError(null);
-    getContentPack(packId, shownVersion ?? undefined)
-      .then((result) => { if (!cancelled) setPack(result); })
-      .catch((err) => { if (!cancelled) setError(apiErrorMessage(err, '')); });
-    return () => { cancelled = true; };
-    // shownVersion is derived from `selected` on every render; re-fetching
-    // when it changes is the point (attaching the pack should show its pinned
-    // text without a manual reload).
-  }, [packId, shownVersion, attempt]);
+  const { pack, error, retry } = useGuidePack(packId, shownVersion);
 
   // The chapters marked read here, in the version read here. None while previewing,
   // and none with no preparation or a guide it doesn't read. Only the latest request's
@@ -76,7 +59,7 @@ export const GuidePage: React.FC = () => {
     return (
       <Box>
         <PageHead eyebrow="Study Library" title="Guide" />
-        <ErrorState what="Could not load this guide." saved="nothing_to_save" detail={error} onRetry={() => setAttempt((n) => n + 1)} />
+        <ErrorState what="Could not load this guide." saved="nothing_to_save" detail={error} onRetry={retry} />
       </Box>
     );
   }

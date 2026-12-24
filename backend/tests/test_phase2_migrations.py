@@ -24,10 +24,9 @@ Each test builds its own throwaway SQLite file, so nothing here touches the
 suite's shared test database.
 """
 import sqlite3
-from pathlib import Path
 
 import pytest
-from sqlalchemy import create_engine, inspect, text
+from sqlalchemy import create_engine, text
 
 from app.core.database import Base, register_sqlite_pragmas
 

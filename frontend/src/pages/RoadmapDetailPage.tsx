@@ -23,6 +23,7 @@ import { RoadmapJourneyView } from '../components/roadmap/RoadmapJourneyView';
 import { RoadmapGanttView } from '../components/roadmap/RoadmapGanttView';
 import { formatPercentage } from '../components/roadmap/progressDisplay';
 import { apiErrorMessage, loadFailed } from '../services/apiError';
+import { hours } from '../services/format';
 import { LoadingState } from '../components/common/States';
 import {
   Bar, BigFigure, Detail, Eyebrow, Grid, PageHead, Panel, PanelHead, Pill, Row, Section,
@@ -168,8 +169,6 @@ const ResourceTable: React.FC<ResourceTableProps> = ({ resource, busy, onPurpose
     </Section>
   );
 };
-
-const hours = (h: number) => (Number.isInteger(h) ? `${h}h` : `${h.toFixed(1)}h`);
 
 /** The roadmap as one preparation sees it, and that preparation's schedule -- none
  *  when it has no enrolment here (nothing to schedule). */

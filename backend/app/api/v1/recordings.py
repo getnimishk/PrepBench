@@ -3,7 +3,6 @@
 # Commercial use requires a separate licence from the copyright holder.
 
 import uuid
-from pathlib import Path
 from typing import List, Optional
 from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException, status
 from fastapi.responses import FileResponse
