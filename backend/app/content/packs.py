@@ -82,6 +82,40 @@ class ScenarioLevel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class ChapterGroup(BaseModel):
+    """A named run of chapters, such as "Phase 1 · Introduction", for the guide page."""
+
+    title: str
+    about: str
+    chapters: List[str]
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class PackExperiment(BaseModel):
+    """A Learning Lab experiment (its slug) that a chapter of this version is enough for."""
+
+    slug: str
+    chapter: str
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class HandsOnLab(BaseModel):
+    """Steps the learner runs on their own installation. PrepBench runs and records nothing."""
+
+    id: str
+    title: str
+    summary: str
+    sources: str
+    # The last chapter the learner needs before it.
+    chapter: str
+    minutes: int
+    blocks: List[GuideBlock]
+
+    model_config = ConfigDict(extra="forbid")
+
+
 class DiagnosticQuestion(BaseModel):
     id: str
     topic: str
@@ -101,6 +135,10 @@ class ContentPack(BaseModel):
     docs_url: str
     source_notes: str
     chapters: List[Chapter]
+    # Empty: the guide page lists every chapter in one panel.
+    chapter_groups: List[ChapterGroup] = []
+    experiments: List[PackExperiment] = []
+    labs: List[HandsOnLab] = []
     scenario_levels: List[ScenarioLevel] = []
     diagnostic_questions: List[DiagnosticQuestion] = []
 

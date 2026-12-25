@@ -78,6 +78,6 @@ kafka-get-offsets.bat --bootstrap-server localhost:9092 --topic orders.lifecycle
 ```
 
 ### System Design Interview Checklist & Takeaway
-Pair Chapter 6's sizing fundamentals (`1. Throughput`, `2. Parallelism`, `3. Ordering`, `4. Growth`, `5. Broker Overhead`, `6. Rebalancing`) with `7. Hot-Key Mitigation`: show how you preserve strict order only where the business requires it and combine **bucketing**, **tenant isolation**, **entity sharding**, or **hybrid pipelines** cleanly.
+Pair Chapter 7's sizing fundamentals (`1. Throughput`, `2. Parallelism`, `3. Ordering`, `4. Growth`, `5. Broker Overhead`, `6. Rebalancing`) with `7. Hot-Key Mitigation`: show how you preserve strict order only where the business requires it and combine **bucketing**, **tenant isolation**, **entity sharding**, or **hybrid pipelines** cleanly.
 
 > **Key Takeaway:** *Hot partitioning is a business-domain problem. Solve it with the right combination of key design, bucketing, relaxed ordering, isolation, and operational containment.*

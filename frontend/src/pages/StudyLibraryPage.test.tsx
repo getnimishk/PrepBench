@@ -264,6 +264,27 @@ describe('StudyLibraryPage: Guide panel', () => {
     expect(screen.getByRole('link', { name: 'Read chapter 1: What it is' })).toHaveAttribute('href', '/learn/guides/adf/what-it-is');
     expect(screen.getByRole('link', { name: 'All chapters' })).toHaveAttribute('href', '/learn/guides/adf');
   });
+
+  it('gives each phase its own panel, as the guide page does, numbered through the whole guide', async () => {
+    mockPreparation.mockReturnValue({
+      selected: { ...PSM, content_packs: [{ pack_id: 'kafka', pack_version: 3, latest_version: 3, title: 'Apache Kafka' }] },
+      loading: false,
+    });
+    const chapter = (id: string) => ({ id, title: `Title ${id}`, summary: 's', sources: '§1', blocks: [], practice_links: [] });
+    mockGetContentPack.mockResolvedValue({
+      pack_id: 'kafka', version: 3, title: 'Apache Kafka', summary: 's',
+      docs_url: 'https://example.test', source_notes: 'n',
+      chapters: ['a', 'b', 'c'].map(chapter),
+      chapter_groups: [{ title: 'Phase 1 · Introduction', about: 'The basics', chapters: ['a', 'b'] }],
+      scenario_levels: [], diagnostic_questions: [],
+    });
+    renderPage();
+
+    expect(await screen.findByRole('heading', { level: 2, name: 'Phase 1 · Introduction' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'More chapters' })).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: /^Read chapter/ }).map((l) => l.getAttribute('aria-label')))
+      .toEqual(['Read chapter 1: Title a', 'Read chapter 2: Title b', 'Read chapter 3: Title c']);
+  });
 });
 
 describe('StudyLibraryPage: Your reference sheets', () => {

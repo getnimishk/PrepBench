@@ -8,6 +8,7 @@ import { Alert, Box, Button, Tab, Tabs, Typography } from '@mui/material';
 import { getHomeSummary, getReviewCounts, getSubjects } from '../services/api';
 import { HomeSummary, Blocker, Resumable, Subject } from '../types/subject';
 import { usePreparation } from '../context/PreparationContext';
+import { isNavKeySupported } from '../components/common/navigation';
 import { getSubjectCapabilities } from '../services/capabilities';
 import {
   CustomPractice, FullMock, SpacedRepetition, WeakTopicFocus,
@@ -211,6 +212,7 @@ const RecommendedPractice: React.FC<{
   onChooseTab: (tab: PracticeTab) => void;
 }> = ({ loadFailed, onRetry, primary, resumable, weak, spacedDue, onChooseTab }) => {
   const prepLink = usePrepLink();
+  const { active, capabilities } = usePreparation();
   const mockHref = prepLink('/exam-setup?kind=mock', primary?.id);
   const mockIsRecommendation = !!primary && !resumable && !weak;
 
@@ -314,7 +316,10 @@ const RecommendedPractice: React.FC<{
     { key: 'design-review', label: 'Design Review', detail: 'Two defensible architectures; name the deciding axis', href: prepLink('/design-reviews'), verb: 'Start' },
     { key: 'system-design', label: 'System Design', detail: 'Blank-page design, graded against a rubric', href: prepLink('/system-design'), verb: 'Start' },
     { key: 'interview', label: 'Interview Answer', detail: 'Answer out loud and have the delivery analysed', href: prepLink('/interview-practice'), verb: 'Start' },
-    { key: 'sandbox', label: 'Chart Sandbox', detail: 'Change one thing and see what moves', href: prepLink('/chart-sandbox'), verb: 'Explore' },
+    // Scrum's own lab: offered by the sidebar's rule, or with nothing chosen.
+    ...(!active || isNavKeySupported('agile-sandbox', capabilities, active.track, active.ref.kind)
+      ? [{ key: 'sandbox', label: 'Chart Sandbox', detail: 'Change one thing and see what moves', href: prepLink('/chart-sandbox'), verb: 'Explore' }]
+      : []),
   ];
 
   return (

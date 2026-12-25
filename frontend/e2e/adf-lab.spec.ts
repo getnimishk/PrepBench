@@ -203,9 +203,11 @@ test('live: Home, the sidebar and the Learning Lab lead to the Behaviour Lab for
   await page.getByRole('link', { name: 'Open sandbox: ADF Behaviour Lab' }).click();
   await expect(page).toHaveURL('/lab/adf');
   await expect(page.getByRole('heading', { level: 1, name: 'ADF Behaviour Lab' })).toBeVisible();
-  // Databricks' lab is still the Lakehouse Lab, untouched.
+  // Only this preparation's labs are offered: not Databricks', nor Scrum's.
   await page.goto('/lab');
-  await expect(page.getByRole('link', { name: 'Open sandbox: Lakehouse Lab' })).toHaveAttribute('href', '/databricks-sandbox');
+  await expect(page.getByRole('link', { name: 'Open sandbox: ADF Behaviour Lab' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open sandbox: Lakehouse Lab' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Open sandbox: Agile Metrics' })).toHaveCount(0);
 
   // Another preparation, by the address: told it does not apply, for every experiment, and nothing is written.
   await pickContext(page, cert.name);

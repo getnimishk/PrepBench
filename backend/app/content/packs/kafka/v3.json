@@ -14,11 +14,11 @@
       "blocks": [
         {
           "heading": "1. What is Event Streaming?",
-          "md": "An **event** (also called a **record** or **message**) captures a fact that happened in a business or technical system—such as an order placed, a payment cleared, or a sensor reading reported.\n\n**Event streaming** is the practice of capturing data in real time as continuous streams of events, storing those event streams durably, and letting applications react to them either immediately as they arrive or retrospectively later.\n\nThree core capabilities define event streaming:\n\n1. **Publish & Subscribe:** Systems emit streams of events continuously while independent applications subscribe to read them.\n2. **Durable Storage:** Events remain persisted for a defined retention period rather than vanishing immediately upon delivery.\n3. **Real-Time & Retrospective Processing:** Applications transform streams live or rewind to reprocess past events whenever new services launch or bugs are fixed."
+          "md": "An **event** (also called a **record** or **message**) captures a fact that happened in a business or technical system—such as an order placed, a payment cleared, or a sensor reading reported.\n\nFor example: **key** `ORDER-101`, **value** `Payment cleared, ₹5,000`, **timestamp** `10:42:07`. An event can also carry optional **headers**, which are extra details about it.\n\n**Event streaming** is the practice of capturing data in real time as continuous streams of events, storing those event streams durably, and letting applications react to them either immediately as they arrive or retrospectively later.\n\nThree core capabilities define event streaming:\n\n1. **Publish & Subscribe:** Systems emit streams of events continuously while independent applications subscribe to read them.\n2. **Durable Storage:** Events remain persisted for a defined retention period rather than vanishing immediately upon delivery.\n3. **Real-Time & Retrospective Processing:** Applications transform streams live or rewind to reprocess past events whenever new services launch or bugs are fixed."
         },
         {
           "heading": "2. Traditional Message Queues (Point-to-Point)",
-          "md": "In a **message queue**, producers place tasks or messages into a shared queue and a pool of worker consumers competes to pull and process them.\n\n- **Delivery rule:** Each message is delivered to **one** worker in the pool.\n- **Lifecycle:** Once the worker acknowledges completion, the message is **removed** from the queue.\n- **Best suited for:** Distributing independent background jobs (such as sending password-reset emails or resizing uploaded images) across multiple workers.\n- **Where it stops:** Because acknowledged messages are deleted, multiple separate teams cannot independently read the same historical stream, and consumers cannot rewind back to yesterday's events."
+          "md": "In a **message queue**, producers place tasks or messages into a shared queue and a pool of worker consumers competes to pull and process them.\n\n- **Delivery rule:** Each message goes to **one worker at a time**. If that worker fails before acknowledging it, the queue can give it to another worker.\n- **Lifecycle:** Once the worker acknowledges completion, the message is **removed** from the queue.\n- **Best suited for:** Distributing independent background jobs (such as sending password-reset emails or resizing uploaded images) across multiple workers.\n- **Where it stops:** Because acknowledged messages are deleted, multiple separate teams cannot independently read the same historical stream, and consumers cannot rewind back to yesterday's events."
         },
         {
           "heading": "3. Classic Publish-Subscribe (Pub/Sub)",
@@ -26,7 +26,7 @@
         },
         {
           "heading": "4. Queues vs Pub/Sub vs Append-Only Distributed Logs",
-          "md": "Modern event streaming introduces a different storage foundation: the **append-only distributed log**.\n\nInstead of deleting a record after one worker reads it—or broadcasting ephemeral copies that disappear—an append-only log writes every event sequentially to persistent log files and never modifies existing entries. Each reader simply tracks its own numeric position (**offset**) in the log.\n\n```\nAppend-Only Event Log:   [0: OrderCreated] -> [1: PaymentCleared] -> [2: OrderShipped]\n                                 ^                                         ^\n                   Reader Group B (replaying)                    Reader Group A (caught up)\n```\n\n### Why logs bridge queues and pub/sub\n- **Multiple independent readers (Pub/Sub behavior):** Reader Group A and Reader Group B maintain separate positions, so both read the complete event history independently.\n- **Parallel work sharing (Queue behavior):** Inside a single reader group, shards/partitions of the log can be divided among worker instances so each event is handled once by that group.\n- **Time-travel replay:** Because reads are non-destructive, any group can rewind its position to reprocess events from an earlier point in time (within retention).",
+          "md": "Modern event streaming introduces a different storage foundation: the **append-only distributed log**.\n\nInstead of deleting a record after one worker reads it—or broadcasting ephemeral copies that disappear—an append-only log writes every event sequentially to persistent log files and never modifies existing entries. Each reader simply tracks its own numeric position (**offset**) in the log.\n\n```\nOffset:    0                1                  2                3\nLog:       [OrderCreated]   [PaymentCleared]   [OrderShipped]   (next event)\n           ^                                                    ^\n           Group B: replaying from 0                            Group A: caught up\n```\n\n### Why logs bridge queues and pub/sub\n- **Multiple independent readers (Pub/Sub behavior):** Reader Group A and Reader Group B maintain separate positions, so both read the complete event history independently.\n- **Parallel work sharing (Queue behavior):** The log can be split into parts called **partitions**, and the workers in a group share those parts, so each event goes to one worker in that group, not to all of them.\n- **Time-travel replay:** Because reads are non-destructive, any group can rewind its position to reprocess events from an earlier point in time (within retention).",
           "table": {
             "head": [
               "Model",
@@ -37,7 +37,7 @@
             "rows": [
               [
                 "Message Queue (Point-to-Point)",
-                "Exactly ONE competing worker in a pool",
+                "One competing worker in a pool",
                 "Deleted once acknowledged",
                 "No replay after ack; single-purpose consumption"
               ],
@@ -58,7 +58,7 @@
         },
         {
           "heading": "5. Real-World Mental Shift & Example",
-          "md": "**Traditional queue mindset:** *\"Send a command message to Consumer B so B executes it and deletes it.\"*\n\n**Event streaming mindset:** *\"Record immutable facts (`OrderPlaced`, `PaymentFailed`) into a durable log so any current or future service can react, aggregate, audit, or replay at its own speed.\"*\n\n### E-commerce Example\nSuppose an Order Service emits an event whenever an order changes state:\n- **Billing** reads the stream across 3 worker instances in parallel to charge cards.\n- **Notifications** reads the exact same events independently to send confirmation emails.\n- **Audit / Search** launches two weeks later, starts reading from the start of retained history, and builds an index without the Order Service re-sending anything."
+          "md": "**Traditional queue mindset:** *\"Send a command message to Consumer B so B executes it and deletes it.\"*\n\n**Event streaming mindset:** *\"Record immutable facts (`OrderPlaced`, `PaymentFailed`) into a durable log so any current or future service can react, aggregate, audit, or replay at its own speed.\"*\n\n### E-commerce Example\nSuppose an Order Service emits an event whenever an order changes state:\n- **Billing** reads the stream across 3 worker instances in parallel to charge cards.\n- **Notifications** reads the exact same events independently to send confirmation emails.\n- **Audit / Search** launches two weeks later, starts reading from the start of retained history, and builds an index without the Order Service re-sending anything. This works only if retention is longer than two weeks."
         },
         {
           "heading": "6. Common Misconceptions",
@@ -70,7 +70,7 @@
             "rows": [
               [
                 "\"Queues and pub/sub cannot coexist in one platform.\"",
-                "**False.** An append-only partitioned log gives pub/sub fan-out across distinct consumer groups while distributing shards like a queue inside each group."
+                "**False.** An append-only partitioned log gives pub/sub fan-out across distinct consumer groups while distributing partitions like a queue inside each group."
               ],
               [
                 "\"Reading an event from a log removes it for other consumers.\"",
@@ -85,11 +85,11 @@
         },
         {
           "heading": "7. Concept Check & Review Questions",
-          "md": "**Q1: Explain publish-subscribe (pub/sub) vs a message queue.**\nA **message queue** uses competing workers so each message is delivered to and processed by **one** worker, then deleted upon acknowledgement. **Publish-subscribe (pub/sub)** broadcasts each published event so **multiple independent subscribers** each receive their own copy and react separately.\n\n**Q2: How does an append-only log extend both models for event streaming?**\nEvents are appended sequentially and retained on disk instead of popped on delivery. Independent subscriber groups keep separate read positions (delivering pub/sub fan-out and replay), while workers inside the same group share log partitions (delivering queue-style horizontal scaling)."
+          "md": "**Q1: Explain publish-subscribe (pub/sub) vs a message queue.**\nA **message queue** uses competing workers so each message is delivered to and processed by **one** worker, then deleted upon acknowledgement. **Publish-subscribe (pub/sub)** broadcasts each published event so **multiple independent subscribers** each receive their own copy and react separately.\n\n**Q2: How does an append-only log extend both models for event streaming?**\nEvents are appended sequentially and retained on disk instead of popped on delivery. Independent subscriber groups keep separate read positions (delivering pub/sub fan-out and replay), while workers inside the same group share log partitions (delivering queue-style horizontal scaling).\n\n**Q3: Password-reset emails, or order events read by three teams: which model fits each, and why?**\n**Password-reset emails** fit a **message queue**: each email is one independent job for one worker, and nobody needs to replay it. **Order events read by three teams** fit an **append-only log**: each team reads the full stream at its own pace, and a new team can replay whatever is still retained."
         },
         {
           "heading": "Quick Revision Summary",
-          "md": "- **Event streaming:** Capture real-time facts, store them durably in order, and process them live or retrospectively.\n- **Message queue:** Point-to-point competing workers; message deleted after acknowledgement; no replay.\n- **Pub/sub:** Independent subscribers each receive events; classic brokers lack durable log replay.\n- **Append-only log:** Non-destructive ordered storage with independent consumer positions—combining fan-out, parallel work sharing, and replay."
+          "md": "- **Event streaming:** Capture real-time facts, store them durably, and process them live or retrospectively.\n- **Message queue:** Point-to-point competing workers; message deleted after acknowledgement; no replay.\n- **Pub/sub:** Independent subscribers each receive events; classic brokers lack durable log replay.\n- **Append-only log:** Non-destructive storage with independent consumer positions—combining fan-out, parallel work sharing, and replay.\n\n**Next:** Apache Kafka is a platform built on this append-only log. Chapter 2 shows what it adds."
         }
       ]
     },
@@ -101,54 +101,15 @@
       "blocks": [
         {
           "heading": "1. What is Apache Kafka?",
-          "md": "The most accurate definition of Apache Kafka is:\n\n> **Kafka is a distributed, fault-tolerant, append-only event streaming platform built around partitioned logs.**\n\n### Kafka is NOT primarily\n- just a queue\n- just pub-sub\n- just messaging middleware\n- just an event bus\n\nThose are partial behaviors. At its core, Kafka is:\n\n```\nDistributed + Partitioned + Immutable Log\n```\n\nEverything else—scalability, fault tolerance, multi-subscriber replay, and stream processing—emerges from that design.\n\n### The deepest correct mental model\n> **A distributed system that stores ordered streams of immutable events in partitioned append-only logs, allowing multiple consumers to independently read, replay, and process those events at scale.**\n\nIn **Kafka 4.x**, cluster coordination and metadata also live inside Kafka itself via the **KRaft controller quorum** (Apache ZooKeeper was completely removed in Kafka 4.0)."
+          "md": "The most accurate definition of Apache Kafka is:\n\n> **Kafka is a distributed, fault-tolerant, append-only event streaming platform built around partitioned logs.**\n\n### Kafka is NOT primarily\n- just a queue\n- just pub-sub\n- just messaging middleware\n- just an event bus\n\nThose are partial behaviors. At its core, Kafka is:\n\n```\nDistributed + Partitioned + Immutable Log\n```\n\nEverything else—scalability, fault tolerance, multi-subscriber replay, and stream processing—emerges from that design.\n\nIn **Kafka 4.x**, cluster coordination and metadata also live inside Kafka itself, managed by **KRaft**, Kafka's built-in way of managing cluster information (Apache ZooKeeper was completely removed in Kafka 4.0).\n\nHere are the main parts in one picture. Don't worry about learning every name yet: Chapter 3 defines them one by one.\n\n```scene\n{\n  \"id\": \"what-is-kafka\",\n  \"layout\": \"what-is-kafka\",\n  \"title\": \"The main parts of a small Kafka cluster\",\n  \"note\": \"A few things are left out to keep this first picture simple: offsets, broker failures, and which consumer reads which partition. The colours of the records are only decoration, and which controller is active is just an example.\",\n  \"fallback\": {\"src\": \"/assets/content/packs/kafka/kafka-big-picture.svg\", \"alt\": \"Kafka end to end: a producer writes keyed records to a topic's partitions, each partition is replicated across three brokers, and two consumer groups read the same partitions independently with their own committed offsets\"},\n  \"sources\": \"§5, §7, §9, §12, §13\",\n  \"data\": {\"leaders\": [1, 2, 3], \"activeController\": 1, \"groups\": [{\"part\": \"group-a\", \"consumers\": 3}, {\"part\": \"group-b\", \"consumers\": 2}]},\n  \"captions\": {\"cluster\": \"Kafka cluster (3 brokers)\", \"clusterShort\": \"Kafka cluster\", \"topic\": \"Topic: orders\", \"broker\": \"Broker\", \"leader\": \"Leader\", \"follower\": \"Follower\", \"controller\": \"Controller\", \"active\": \"(active)\", \"standby\": \"(standby)\", \"quorum\": \"KRaft controllers\", \"producer\": \"PRODUCER\", \"producerSub\": \"(application)\", \"controlPlane\": \"Controllers (KRaft)\", \"controlPlaneText\": \"Keep track of the cluster: its brokers, its topics and who leads each partition.\", \"dataPlane\": \"Brokers\", \"dataPlaneText\": \"Store the events in topics and partitions, with copies on other brokers.\", \"group-a\": \"CONSUMER GROUP A\", \"group-aShort\": \"GROUP A\", \"group-aSub\": \"(e.g. order processing)\", \"group-b\": \"CONSUMER GROUP B\", \"group-bShort\": \"GROUP B\", \"group-bSub\": \"(e.g. analytics)\"},\n  \"illustration\": {\"title\": [\"WHAT IS \", \"APACHE KAFKA?\"], \"subtitle\": \"A small event streaming cluster\", \"definition\": \"Apache Kafka lets applications publish and subscribe to streams of events, stores those events durably, and lets you process them as they happen or later.\", \"legend\": [{\"mark\": \"leader\", \"text\": \"Leader: takes all writes for its partition\"}, {\"mark\": \"follower\", \"text\": \"Follower: copies its Leader\"}, {\"mark\": \"copy\", \"text\": \"One copy of a partition\"}, {\"mark\": \"flow\", \"text\": \"Records going in and out\"}, {\"mark\": \"replication\", \"text\": \"Replication: copies kept on other brokers\"}], \"glossary\": [{\"term\": \"Topic\", \"text\": \"A named stream of events, such as orders. Many producers can write to it and many consumers can read it.\"}, {\"term\": \"Partition\", \"text\": \"A part of a topic: an ordered log of records. Partitions are spread over the brokers.\"}, {\"term\": \"Replication\", \"text\": \"Each partition is copied to several brokers. One Leader takes the writes and followers fetch from it.\"}, {\"term\": \"Consumer group\", \"text\": \"Consumers that share a topic's partitions. Each group reads independently of the others.\"}, {\"term\": \"KRaft controller\", \"text\": \"Manages the cluster's metadata, such as which brokers are alive.\"}]},\n  \"cameras\": [\n    {\"key\": \"whole\", \"label\": \"Overview\"},\n    {\"key\": \"brokers\", \"label\": \"Brokers\"},\n    {\"key\": \"controllers\", \"label\": \"Controllers\"},\n    {\"key\": \"flow\", \"label\": \"Data flow\"}\n  ],\n  \"parts\": [\n    {\"id\": \"broker-1\", \"name\": \"Broker 1\", \"text\": \"A server in the cluster. It holds a copy of every partition of orders and leads P0.\"},\n    {\"id\": \"broker-2\", \"name\": \"Broker 2\", \"text\": \"A server in the cluster. It holds a copy of every partition of orders and leads P1.\"},\n    {\"id\": \"broker-3\", \"name\": \"Broker 3\", \"text\": \"A server in the cluster. It holds a copy of every partition of orders and leads P2.\"},\n    {\"id\": \"controller-1\", \"name\": \"Controller 1 (active)\", \"text\": \"The active controller. It manages the cluster's metadata, such as who leads each partition.\"},\n    {\"id\": \"controller-2\", \"name\": \"Controller 2 (standby)\", \"text\": \"A standby, ready to take over from the active controller.\"},\n    {\"id\": \"controller-3\", \"name\": \"Controller 3 (standby)\", \"text\": \"Another standby. With three controllers, the cluster can lose one and carry on.\"},\n    {\"id\": \"partition-0\", \"name\": \"Partition P0\", \"text\": \"One of the three parts of the topic orders. Its Leader is on Broker 1, with follower copies on Brokers 2 and 3.\"},\n    {\"id\": \"partition-1\", \"name\": \"Partition P1\", \"text\": \"Its Leader is on Broker 2, with follower copies on Brokers 1 and 3.\"},\n    {\"id\": \"partition-2\", \"name\": \"Partition P2\", \"text\": \"Its Leader is on Broker 3, with follower copies on Brokers 1 and 2.\"},\n    {\"id\": \"producer\", \"name\": \"Producer\", \"text\": \"An application that sends events. Each record goes straight to the Leader of its partition.\"},\n    {\"id\": \"group-a\", \"name\": \"Consumer group A\", \"text\": \"One application, such as order processing, run as three consumers that share the partitions of orders.\"},\n    {\"id\": \"group-b\", \"name\": \"Consumer group B\", \"text\": \"A second application, such as analytics, reading the same topic independently. Reading doesn't remove records, so both groups can read every event.\"}\n  ],\n  \"steps\": [\n    {\"title\": \"The cluster at a glance\", \"body\": \"Kafka is a cluster of servers, called brokers, that store streams of events. Producers write events in, and consumers read them out. Above the brokers, a small group of KRaft controllers manages the cluster.\", \"sources\": \"§5, §9, §13\", \"highlight\": [], \"camera\": \"whole\", \"state\": {}},\n    {\"title\": \"A topic is split into partitions\", \"body\": \"Events are grouped into topics. Here the topic is orders. It is split into three partitions (P0, P1 and P2), each an ordered log of records, so the data and the work are spread over the brokers.\", \"sources\": \"§12, §13\", \"highlight\": [\"partition-0\", \"partition-1\", \"partition-2\"], \"camera\": \"brokers\", \"state\": {\"focus\": \"partitions\"}},\n    {\"title\": \"One Leader, and copies that follow it\", \"body\": \"Each partition has one Leader, which takes all its writes, and follower copies on the other brokers, which fetch from it. If a broker is lost, a copy that is up to date can take over.\", \"sources\": \"§7\", \"highlight\": [\"broker-1\", \"broker-2\", \"broker-3\"], \"camera\": \"brokers\", \"state\": {\"focus\": \"replication\"}},\n    {\"title\": \"Producers write in, consumer groups read out\", \"body\": \"The producer sends each record to its partition's Leader. Two consumer groups read the same topic, each at its own pace. Reading doesn't remove a record, so both groups can read every event.\", \"sources\": \"§5, §13\", \"highlight\": [\"producer\", \"group-a\", \"group-b\"], \"camera\": \"flow\", \"state\": {}}\n  ]\n}\n```"
         },
         {
           "heading": "2. Breaking Down the Definition: Core Characteristics",
-          "md": "Every phrase in the definition captures a concrete architectural mechanism:\n\n### 2.1 Distributed\nKafka runs across a cluster of multiple servers (**brokers**): `Broker 1`, `Broker 2`, `Broker 3`. Spreading data and leadership across brokers delivers scalability, fault tolerance, replication, and high availability.\n\n### 2.2 Event Streaming Platform\nKafka continuously handles streams of real-time events (orders, payments, clicks, sensor readings, application logs)—continuous flow, not one-off batch file transfers.\n\n### 2.3 Append-Only Log\nThis is Kafka's **most important concept**. Internally, Kafka appends records strictly at the end of log files without modifying existing entries:\n\n```\nOffset 0 -> Event A\nOffset 1 -> Event B\nOffset 2 -> Event C\n```\n\nCombined with OS page cache and zero-copy transfers (`sendfile`), sequential writes give high throughput, strict partition ordering, and replayability.\n\n### 2.4 Partitioned\nA topic (`orders-topic`) is split into partitions (`Partition 0`, `Partition 1`, `Partition 2`) distributed across brokers. **Without partitions, Kafka cannot scale**—partitions drive parallel writes, parallel consumers, and distributed storage.\n\n### 2.5 Immutable Events\nOnce written, **events are never updated**. Instead, a new state transition appends a new immutable event:\n\n```\nOrderCreated -> OrderPaid -> OrderShipped -> OrderDelivered\n```\n\nTogether they form an immutable **event history**.\n\n### 2.6 Consumers Read Independently\nKafka does **not** push messages aggressively or discard them on delivery. Consumers **pull** records and track their own offsets (`Read from Partition 1, Offset 500`), enabling replay, fault tolerance, multiple independent apps, and independent scaling.",
-          "table": {
-            "head": [
-              "Characteristic",
-              "Mechanism in Kafka 4.x",
-              "What It Enables"
-            ],
-            "rows": [
-              [
-                "**Distributed**",
-                "Multiple brokers + KRaft controller quorum (no ZooKeeper)",
-                "Scalability, replication, broker fault tolerance"
-              ],
-              [
-                "**Event Streaming Platform**",
-                "Continuous ingest, durable store, real-time processing",
-                "Continuous pipelines rather than batch file drops"
-              ],
-              [
-                "**Append-Only Log**",
-                "Sequential writes + OS page cache + zero-copy reads",
-                "High throughput, local order, non-destructive replay"
-              ],
-              [
-                "**Partitioned**",
-                "Topics sharded into independent partition logs",
-                "Horizontal broker spread & consumer group parallelism"
-              ],
-              [
-                "**Immutable Events**",
-                "Append-only state progression (`Created -> Paid -> Shipped`)",
-                "Auditable history & deterministic downstream rebuilds"
-              ],
-              [
-                "**Independent Pull Consumers**",
-                "Pull by `(partition, offset)` tracked per group",
-                "Slow-consumer isolation, multi-app fan-out, rewind"
-              ]
-            ]
-          }
+          "md": "Every phrase in the definition captures a concrete architectural mechanism:\n\n### 2.1 Distributed\nKafka runs across a cluster of multiple servers (**brokers**): `Broker 1`, `Broker 2`, `Broker 3`. Spreading data and leadership across brokers delivers scalability, fault tolerance, replication, and high availability.\n\n### 2.2 Event Streaming Platform\nKafka continuously handles streams of real-time events (orders, payments, clicks, sensor readings, application logs)—continuous flow, not one-off batch file transfers.\n\n### 2.3 Append-Only Log\nThis is Kafka's **most important concept**. Internally, Kafka appends records strictly at the end of log files without modifying existing entries:\n\n```\nOffset 0 -> Event A\nOffset 1 -> Event B\nOffset 2 -> Event C\n```\n\nSequential writes give high throughput, strict partition ordering, and replayability. Two more things help with speed:\n- **Page cache:** memory the operating system uses to keep recent file data.\n- **Zero-copy (`sendfile`):** sending data from that cache to the network without extra copying (not used when TLS encryption is on).\n\n### 2.4 Partitioned\nA topic (`orders-topic`) is split into partitions (`Partition 0`, `Partition 1`, `Partition 2`) distributed across brokers. **Without partitions, Kafka cannot scale**—partitions drive parallel writes, parallel consumers, and distributed storage.\n\n### 2.5 Immutable Events\nOnce written, **events are never updated**. Instead, a new state transition appends a new immutable event:\n\n```\nOrderCreated -> OrderPaid -> OrderShipped -> OrderDelivered\n```\n\nTogether they form an immutable **event history**.\n\n### 2.6 Consumers Read Independently\nKafka does **not** push messages to consumers or delete them once read. Consumers **pull** records and track their own offsets (`Read from Partition 1, Offset 500`), enabling replay, fault tolerance, multiple independent apps, and independent scaling.\n\n### 2.7 Fault-Tolerant\nKafka can keep copies (**replicas**) of each partition on different brokers. If one broker fails, another with an up-to-date copy can take over."
         },
         {
           "heading": "3. The Simplest Accurate Analogy: Git for Streaming Events",
-          "md": "Think of Kafka as **`Git for streaming events`**—built around the same immutable append philosophy:",
+          "md": "Think of Kafka as **`Git for streaming events`**—built around the same immutable append philosophy.\n\n**Where it stops:** Kafka has no branches or merges, old events expire, and a broker usually holds only some partitions, not a full copy.",
           "table": {
             "head": [
               "Git",
@@ -180,7 +141,7 @@
         },
         {
           "heading": "4. Kafka vs Traditional Message Queues",
-          "md": "### Why \"Queue\" Definition Is Incomplete\nTraditional message queues (`RabbitMQ`, `ActiveMQ`, `Amazon SQS`) follow: **`consume -> remove message`** (smart broker pushes/dispatches, tracks individual acks, and deletes the message once acknowledged).\n\nKafka follows: **`consume -> retain message`** (records stay persisted on disk until the retention policy expires them).\n\n### Why \"Pub-Sub\" Definition Is Also Incomplete\n\"Pub-sub\" explains **multiple subscribers**, but it completely misses Kafka's **replay**, **partitions**, **offsets**, **scalability model**, **consumer groups**, and **append-only storage architecture**.\n\n### The Most Important Conceptual Shift\n- **Traditional messaging mindset:** `send message TO consumer`\n- **Kafka mindset:** `write event TO durable log` — and let consumers independently read from the log.",
+          "md": "### Why \"Queue\" Definition Is Incomplete\nTraditional message queues (`RabbitMQ`, `ActiveMQ`, `Amazon SQS`) follow: **`consume -> remove message`** (the queue tracks each message and removes it once the consumer confirms it is done).\n\nKafka follows: **`consume -> retain message`** (records stay persisted on disk until the retention policy expires them).\n\n### Why \"Pub-Sub\" Definition Is Also Incomplete\n\"Pub-sub\" explains **multiple subscribers**, but it completely misses Kafka's **replay**, **partitions**, **offsets**, **scalability model**, **consumer groups**, and **append-only storage architecture**.",
           "table": {
             "head": [
               "Comparison Axis",
@@ -196,7 +157,7 @@
               [
                 "Consumption model",
                 "Consumers **pull** batches by offset (`Partition 1, Offset 500`)",
-                "Broker **pushes** messages or manages per-item invisibility locks"
+                "RabbitMQ normally **pushes** to consumers; SQS consumers **poll** for messages"
               ],
               [
                 "Replay & multiple readers",
@@ -206,16 +167,16 @@
               [
                 "Routing model",
                 "Topic + partition key (`hash(key)`)",
-                "Complex exchanges, wildcards, priorities & per-message delay queues"
+                "RabbitMQ: exchanges, wildcards and priorities. SQS standard queues: per-message delay up to 15 minutes"
               ],
               [
                 "Slow consumer behavior",
                 "Consumer lags cleanly while events stay on disk",
-                "Unacked queues swell broker state, risking throttling or stalls"
+                "Unprocessed messages build up in the queue"
               ],
               [
                 "Parallelism model",
-                "Group concurrency partitioned across topic partitions (or Share Groups 4.2+)",
+                "Group concurrency partitioned across topic partitions (or Share Groups, 4.2+: a newer group type where several consumers can share one partition)",
                 "Workers compete freely on a single queue"
               ]
             ]
@@ -223,7 +184,7 @@
         },
         {
           "heading": "5. When to Choose Kafka vs a Traditional Queue",
-          "md": "- **Choose Apache Kafka when:** Multiple applications need the same immutable event stream, historical replay/audit matters, per-entity ordering at scale is required, or streams feed CDC/connect/analytics pipelines.\n- **Choose a Traditional Message Queue (RabbitMQ / SQS) when:** You only need a straightforward work queue (run once, discard), per-message priority queues, arbitrary delayed scheduling per message, or complex exchange/wildcard routing."
+          "md": "- **Choose Apache Kafka when:** Multiple applications need the same immutable event stream, historical replay/audit matters, per-entity ordering at scale is required, or streams feed CDC/connect/analytics pipelines.\n- **Choose a Traditional Message Queue (RabbitMQ / SQS) when:** You only need a straightforward work queue (run once, discard), priority queues or exchange/wildcard routing (RabbitMQ), or short per-message delays (SQS)."
         },
         {
           "heading": "6. Common Misconceptions",
@@ -235,7 +196,7 @@
             "rows": [
               [
                 "\"Kafka is slow because it appends every event to disk.\"",
-                "**False.** Sequential append I/O + OS page cache + end-to-end compression + zero-copy (`sendfile`) routinely beat in-memory random-access queues at scale."
+                "**False.** Kafka writes sequentially, which disks handle far faster than random writes. Batching and the operating system's page cache help too."
               ],
               [
                 "\"Kafka is just another queue or pub-sub bus.\"",
@@ -254,7 +215,7 @@
         },
         {
           "heading": "Quick Revision Summary",
-          "md": "- **Core identity:** `Distributed + Partitioned + Immutable Log` (analogy: **Git for streaming events**).\n- **6 Pillars:** Distributed brokers · Continuous event streaming · Append-only log (`Offset 0 -> 1 -> 2`) · Partitions for scale · Immutable event history · Independent pull consumers.\n- **Conceptual shift:** From `send message TO consumer` → `write event TO durable log`; from `consume -> remove` → `consume -> retain`."
+          "md": "- **Core identity:** `Distributed + Partitioned + Immutable Log` (analogy: **Git for streaming events**).\n- **7 Pillars:** Distributed brokers · Continuous event streaming · Append-only log (`Offset 0 -> 1 -> 2`) · Partitions for scale · Immutable event history · Independent pull consumers · Fault tolerance through replicas.\n- **Conceptual shift:** From `send message TO consumer` → `write event TO durable log`; from `consume -> remove` → `consume -> retain`.\n\n**Next:** Chapter 3 defines the eight core terms precisely."
         }
       ]
     },
@@ -266,7 +227,7 @@
       "blocks": [
         {
           "heading": "1. The Eight Core Kafka Terms at a Glance",
-          "md": "Before exploring cluster topology or tuning, every Kafka term below has one precise meaning and responsibility:",
+          "md": "Before exploring cluster topology or tuning, every Kafka term below has one precise meaning and responsibility.\n\nEach partition has one **Leader**: the broker that handles writes for that partition.",
           "table": {
             "head": [
               "Term",
@@ -302,7 +263,7 @@
               [
                 "**Broker**",
                 "A running Kafka server node storing partition logs and serving produce/fetch + metadata requests",
-                "A cluster holds multiple brokers; partitions spread evenly across them"
+                "A cluster holds multiple brokers; a topic's partitions are spread across them"
               ],
               [
                 "**Consumer Group**",
@@ -312,14 +273,14 @@
               [
                 "**Consumer Offset**",
                 "The persisted checkpoint saved in Kafka (`__consumer_offsets`) recording how far a Consumer Group has read per partition",
-                "Stores **`last processed + 1`** (the **next** unread offset on restart)"
+                "Should be **`last processed + 1`** (the **next** offset to read on restart)"
               ]
             ]
           }
         },
         {
           "heading": "2. How Topics, Partitions, and Offsets Organize Data",
-          "md": "A **Topic** is like a logical folder name; inside it are one or more **Partitions**, and each partition is a strictly ordered append-only log indexed by **Offset**:\n\n```\nTopic: orders (3 partitions)\n  Partition 0:  [0] ORDER-101 CREATED   [1] ORDER-104 CREATED   [2] ORDER-101 PAID\n  Partition 1:  [0] ORDER-102 CREATED   [1] ORDER-102 PAID\n  Partition 2:  [0] ORDER-103 CREATED\n```\n\n- **Exact Record Coordinate:** A record is uniquely identified only by **`(Topic, Partition, Offset)`**—because offset `0` exists independently in Partition 0, Partition 1, and Partition 2.\n- **Ordering Scope:** Kafka guarantees strict order **inside a single partition**, not across different partitions. Giving related events the same **key** (e.g., `ORDER-101`) hashes them to the same partition so they stay ordered.\n- **Immutability:** Once appended at an offset, a record is never edited in place and its offset is never renumbered."
+          "md": "A **Topic** is like a logical folder name; inside it are one or more **Partitions**, and each partition is a strictly ordered append-only log indexed by **Offset**:\n\n```\nTopic: orders (3 partitions)\n  Partition 0:  [0] ORDER-105 CREATED\n  Partition 1:  [0] ORDER-102 CREATED   [1] ORDER-102 PAID\n  Partition 2:  [0] ORDER-101 CREATED   [1] ORDER-104 CREATED   [2] ORDER-101 PAID\n```\n\n- **Exact Record Coordinate:** A record is uniquely identified only by **`(Topic, Partition, Offset)`**—because offset `0` exists independently in Partition 0, Partition 1, and Partition 2.\n- **Ordering Scope:** Kafka guarantees strict order **inside a single partition**, not across different partitions. Giving related events the same **key** (e.g., `ORDER-101`) hashes them to the same partition so they stay ordered. This holds while the number of partitions stays the same.\n- **Immutability:** Once appended at an offset, a record is never edited in place and its offset is never renumbered."
         },
         {
           "heading": "3. Producers and Brokers: Publishing into the Cluster",
@@ -327,7 +288,7 @@
         },
         {
           "heading": "4. Consumers, Consumer Groups, and Consumer Offsets",
-          "md": "- **Consumer:** Pulls records from partition leaders in offset order. Because consumers pull, a slow consumer simply falls behind safely rather than crashing under broker pushes.\n- **Consumer Group:** Consumers configured with the same `group.id` divide a topic's partitions so **one partition belongs to only one member of that group at a time**:\n\n```\nTopic `orders` (4 partitions):\n  Group `billing`   (2 consumers): C1 reads P0, P1  |  C2 reads P2, P3\n  Group `analytics` (1 consumer):  A1 reads P0, P1, P2, P3  (independent offsets!)\n```\n\n- **Parallelism rule:** If `orders` has `4` partitions and group `billing` launches `5` consumers, the 5th consumer sits **idle**.\n- **Consumer Offset vs Current Position:** In memory, the consumer advances its **position** as soon as `poll()` fetches records. Separately, committing saves the **Consumer Offset** (`last_processed + 1`) into Kafka's internal `__consumer_offsets` topic. If a consumer crashes, it restarts from its last saved **Consumer Offset**."
+          "md": "- **Consumer:** Pulls records from partition leaders in offset order. Because consumers pull, a slow consumer simply falls behind rather than being overwhelmed by broker pushes. That is safe as long as it catches up before retention removes the records it hasn't read.\n- **Consumer Group:** Consumers configured with the same `group.id` divide a topic's partitions so **one partition belongs to only one member of that group at a time**:\n\n```\nTopic `orders` (3 partitions):\n  Group `billing`   (2 consumers): C1 reads P0, P1  |  C2 reads P2\n  Group `analytics` (1 consumer):  A1 reads P0, P1, P2  (independent offsets!)\n```\n\n- **Parallelism rule:** If `orders` has `3` partitions and group `billing` launches `4` consumers, the 4th consumer sits **idle**.\n- **Consumer Offset vs Current Position:** In memory, the consumer advances its **position** as soon as `poll()` fetches records. Separately, committing saves the **Consumer Offset** (`last_processed + 1`) into Kafka's internal `__consumer_offsets` topic. Kafka stores whatever offset the application commits; it doesn't check that the work was done.\n- **Crash example:** In Partition 0, C1 has processed offsets `0` to `4` but last committed `3`. It crashes. Another consumer in the group takes over and starts at `3`, so records `3` and `4` are processed **again**."
         },
         {
           "heading": "5. Common Misconceptions",
@@ -339,7 +300,7 @@
             "rows": [
               [
                 "\"Offset 100 means the 100th message in the entire topic.\"",
-                "**False.** Offsets are strictly per partition; every partition starts at `0` independently."
+                "**False.** Each partition numbers its own records, starting from `0`. Old records expire and some numbers can be skipped, so an offset is a position, not a count."
               ],
               [
                 "\"Adding a 10th consumer to an 8-partition topic makes it faster.\"",
@@ -347,42 +308,71 @@
               ],
               [
                 "\"Consumer Offset equals the offset of the last message finished.\"",
-                "**False.** Consumer Offset points to the **next** offset to deliver (`last_processed + 1`)."
+                "**False.** Consumer Offset should point to the **next** offset to read (`last_processed + 1`)."
               ]
             ]
           }
         },
         {
           "heading": "6. Concept Check & Review Questions",
-          "md": "**Rapid-fire check — explain each of the 8 core terms clearly:**\n1. **Producer:** Client that serializes, partitions, batches, and writes events straight to partition leaders.\n2. **Consumer:** Client that pulls events sequentially from partitions at its own pace.\n3. **Topic:** Logical named stream of events split into partitions.\n4. **Partition:** Ordered, immutable, append-only physical log—the unit of ordering, replication, and group parallelism.\n5. **Offset:** Monotonic integer position (`0, 1, 2...`) assigned to each record inside a single partition.\n6. **Broker:** Kafka server hosting partition replicas and serving reads, writes, and metadata.\n7. **Consumer Group:** Consumers sharing a `group.id` that divide topic partitions (1 partition per consumer max) while staying independent of other groups.\n8. **Consumer Offset:** Saved checkpoint (`next offset to read`) per `(group, topic, partition)` persisted in `__consumer_offsets` for crash recovery and replay."
+          "md": "**Q1: Two records both have offset 5. Are they the same record?**\nNot necessarily. Offsets are numbered separately in each partition, so you also need the topic and partition: `(Topic, Partition, Offset)`.\n\n**Q2: `ORDER-101`'s events must stay in order. What do you set?**\nGive them all the same **key**, such as `ORDER-101`. They then go to the same partition, where Kafka keeps order, as long as the number of partitions stays the same.\n\n**Q3: A topic has 3 partitions and a group has 5 consumers. How many are idle?**\n**Two.** Each partition goes to at most 1 consumer in the group, so only 3 can work. The reverse is fine: one consumer can read several partitions.\n\n**Q4: You finished offset 41. What do you commit, and what happens if you crash first?**\nCommit `42`, the next offset to read. If you crash before committing, the group starts again from the last committed offset, so offset 41 is processed again."
         },
         {
           "heading": "Quick Revision Summary",
-          "md": "- **Write side:** `Producer` sends records → `Broker` (Leader of target `Partition` inside `Topic`) appends and assigns `Offset`.\n- **Read side:** `Consumer` instances inside a `Consumer Group` pull exclusively assigned partitions and commit `Consumer Offsets` (`next unread offset`) to `__consumer_offsets`.\n- **Golden rules:** Ordering is per `Partition`; max active group size = `Partition` count; unique address = `(Topic, Partition, Offset)`."
+          "md": "- **Write side:** `Producer` sends records → `Broker` (Leader of target `Partition` inside `Topic`) appends and assigns `Offset`.\n- **Read side:** `Consumer` instances inside a `Consumer Group` pull exclusively assigned partitions and commit `Consumer Offsets` (`next unread offset`) to `__consumer_offsets`.\n- **Golden rules:** Ordering is per `Partition`; max active group size = `Partition` count; unique address = `(Topic, Partition, Offset)`.\n\n**Next:** Chapter 4 shows how brokers, Leaders and copies work together in a cluster."
         }
       ]
     },
     {
       "id": "kafka-architecture-overview",
       "title": "Kafka Architecture Overview",
-      "summary": "Understand Kafka architecture overview.",
+      "summary": "How brokers and controllers work together, and what happens when a broker fails.",
       "sources": "§3, §4, §5, §7, §9, §10, §11, §13, §14, §15 · Apache Kafka 4.3 Architecture",
       "blocks": [
         {
           "heading": "1. High-Level Kafka 4.x Cluster Topology",
-          "md": "Apache Kafka separates cluster responsibilities cleanly into a **Control Plane** (metadata & cluster coordination) and a **Data Plane** (partition storage, replication, and client I/O).\n\n![Kafka end to end: a producer writes keyed records to a topic's partitions, each partition is replicated across three brokers, and two consumer groups read the same partitions independently with their own committed offsets](/assets/content/packs/kafka/kafka-big-picture.svg)\n\nInside the cluster itself, Kafka 4.x runs **exclusively in KRaft mode** (Apache ZooKeeper was completely removed in Kafka 4.0):\n\n```\n+-----------------------------------------------------------------------+\n| CONTROL PLANE: KRaft Metadata Quorum (3 or 5 Controllers via Raft)   |\n|   [Controller 1: ACTIVE] <--> [Controller 2: Standby] <--> [C3: Stby] |\n|   Internal Log: __cluster_metadata (brokers, topics, leaders, ISR, ACL)|\n+-----------------------------------------------------------------------+\n                    ^ heartbeats & metadata replication\n+-----------------------------------------------------------------------+\n| DATA PLANE: Kafka Brokers (Example: `orders`, 3 partitions, RF=3)    |\n|   Broker 1: orders-0 LEADER   | orders-1 follower | orders-2 follower |\n|   Broker 2: orders-0 follower | orders-1 LEADER   | orders-2 follower |\n|   Broker 3: orders-0 follower | orders-1 follower | orders-2 LEADER   |\n|   Internal Topics: __consumer_offsets, __transaction_state            |\n+-----------------------------------------------------------------------+\n        ^ Produce straight to Leader              | Pull committed records\n    Producers                                Consumer Groups\n```"
+          "md": "Apache Kafka splits the work of a cluster into two parts:\n- **Control plane:** the **controllers**, which keep track of the cluster: its brokers, its topics and who leads each partition.\n- **Data plane:** the **brokers**, which store the records and serve producers and consumers.\n\nThis is the small cluster from Chapter 2 again, now with its inner parts. Go through the steps to see who decides, who stores the records, and what happens when a broker fails.\n\n```scene\n{\n  \"id\": \"kafka-cluster\",\n  \"layout\": \"kafka-cluster\",\n  \"title\": \"Inside a small Kafka cluster\",\n  \"note\": \"This is the same cluster as in Chapter 2, opened up. It is an example: which controller is active, which broker is the coordinator and which copy takes over could all be different. Each follower fetches straight from the Leader, not from the broker next to it. Not drawn: files on disk, and tools around Kafka such as Connect, which sections 3 and 4 cover.\",\n  \"fallback\": {\"src\": \"/assets/content/packs/kafka/kafka-big-picture.svg\", \"alt\": \"Kafka end to end: a producer writes keyed records to a topic's partitions, each partition is replicated across three brokers, and two consumer groups read the same partitions independently with their own committed offsets\"},\n  \"sources\": \"§5, §7, §9, §12\",\n  \"data\": {\"leaders\": [1, 2, 3], \"activeController\": 1, \"coordinator\": 3, \"groups\": [{\"part\": \"group-a\", \"consumers\": 3}], \"failover\": {\"broker\": 1, \"partition\": 0, \"newLeader\": 2}},\n  \"captions\": {\"cluster\": \"Data plane: 3 brokers\", \"clusterShort\": \"Brokers\", \"topic\": \"Topic: orders\", \"broker\": \"Broker\", \"leader\": \"Leader\", \"follower\": \"Follower\", \"lost\": \"Offline\", \"down\": \"down\", \"controller\": \"Controller\", \"active\": \"(active)\", \"standby\": \"(standby)\", \"quorum\": \"Control plane: KRaft controllers\", \"metadata\": \"__cluster_metadata\", \"offsets\": \"__consumer_offsets\", \"producer\": \"PRODUCER\", \"producerSub\": \"(application)\", \"controlPlane\": \"Control plane\", \"controlPlaneText\": \"Decides: which brokers are alive, and who leads each partition.\", \"dataPlane\": \"Data plane\", \"dataPlaneText\": \"Does the work: stores the records and serves producers and consumers.\", \"group-a\": \"CONSUMER GROUP\", \"group-aShort\": \"GROUP\", \"group-aSub\": \"(3 consumers)\"},\n  \"illustration\": {\"title\": [\"INSIDE A \", \"KAFKA CLUSTER\"], \"subtitle\": \"Who decides, who stores, who takes over\", \"definition\": \"Controllers decide, brokers do the work, and applications talk only to brokers.\", \"legend\": [{\"mark\": \"leader\", \"text\": \"Leader\"}, {\"mark\": \"follower\", \"text\": \"Follower\"}, {\"mark\": \"copy\", \"text\": \"In-sync copy (in the ISR)\"}, {\"mark\": \"replication\", \"text\": \"Followers copying the Leader\"}, {\"mark\": \"flow\", \"text\": \"Records written\"}, {\"mark\": \"consume\", \"text\": \"Records read\"}, {\"mark\": \"commit\", \"text\": \"Offsets committed\"}, {\"mark\": \"heartbeat\", \"text\": \"Broker heartbeats\"}], \"glossary\": [{\"term\": \"Metadata log\", \"text\": \"__cluster_metadata: the controllers' record of every change to the cluster.\"}, {\"term\": \"ISR\", \"text\": \"The copies that are caught up with the Leader. Only these can take over.\"}, {\"term\": \"Group coordinator\", \"text\": \"The broker that looks after a consumer group and saves its offsets.\"}, {\"term\": \"Heartbeat\", \"text\": \"A regular message from a broker to the controller that says it is alive.\"}]},\n  \"cameras\": [\n    {\"key\": \"whole\", \"label\": \"Overview\"},\n    {\"key\": \"controllers\", \"label\": \"Control plane\"},\n    {\"key\": \"brokers\", \"label\": \"Data plane\"},\n    {\"key\": \"flow\", \"label\": \"Clients\"}\n  ],\n  \"parts\": [\n    {\"id\": \"controller-1\", \"name\": \"Controller 1 (active)\", \"text\": \"The active controller. It makes the decisions, such as who leads each partition.\"},\n    {\"id\": \"controller-2\", \"name\": \"Controller 2 (standby)\", \"text\": \"A standby with its own copy of the metadata log, ready to take over.\"},\n    {\"id\": \"controller-3\", \"name\": \"Controller 3 (standby)\", \"text\": \"Another standby. Two of the three controllers must be running, so the cluster can lose one.\"},\n    {\"id\": \"metadata-log\", \"name\": \"Metadata log (__cluster_metadata)\", \"text\": \"The record of every change to the cluster: its brokers, topics, Leaders and ISRs. Each controller keeps it on disk.\"},\n    {\"id\": \"broker-1\", \"name\": \"Broker 1\", \"text\": \"Leads P0 and keeps follower copies of P1 and P2. This is the broker that fails in step 6.\"},\n    {\"id\": \"broker-2\", \"name\": \"Broker 2\", \"text\": \"Leads P1 and keeps follower copies of P0 and P2. It takes over P0 in step 7.\"},\n    {\"id\": \"broker-3\", \"name\": \"Broker 3\", \"text\": \"Leads P2 and keeps follower copies of P0 and P1. Here it is also the consumer group's coordinator.\"},\n    {\"id\": \"partition-0\", \"name\": \"Partition P0 (orders-0)\", \"text\": \"Its Leader is on Broker 1, until that broker fails and Broker 2 takes over.\"},\n    {\"id\": \"partition-1\", \"name\": \"Partition P1 (orders-1)\", \"text\": \"Its Leader is on Broker 2, with follower copies on Brokers 1 and 3.\"},\n    {\"id\": \"partition-2\", \"name\": \"Partition P2 (orders-2)\", \"text\": \"Its Leader is on Broker 3, with follower copies on Brokers 1 and 2.\"},\n    {\"id\": \"consumer-offsets\", \"name\": \"Committed offsets (__consumer_offsets)\", \"text\": \"An internal topic where the coordinator saves how far the group has read. Like any topic it can have copies on other brokers; they are not drawn here.\"},\n    {\"id\": \"producer\", \"name\": \"Producer\", \"text\": \"Asks any broker who leads each partition, then sends records straight to those Leaders.\"},\n    {\"id\": \"group-a\", \"name\": \"Consumer group\", \"text\": \"Three consumers sharing three partitions, so each one reads one partition.\"}\n  ],\n  \"steps\": [\n    {\"title\": \"Two halves of a cluster\", \"body\": \"The controllers at the top are the control plane: they decide. The brokers below are the data plane: they store records and serve them. Producers and consumers talk only to brokers, never to the controllers.\", \"sources\": \"§5, §7, §9\", \"highlight\": [], \"camera\": \"whole\", \"state\": {}},\n    {\"title\": \"Controllers share one log\", \"body\": \"One controller is active and the others are standbys. Every change to the cluster, such as a new Leader, is written to the metadata log, __cluster_metadata, and each controller keeps it. Most of the controllers must be running: two out of three here.\", \"sources\": \"§9\", \"highlight\": [\"metadata-log\"], \"camera\": \"controllers\", \"state\": {\"show\": [\"heartbeat\"]}},\n    {\"title\": \"Leaders, followers and the ISR\", \"body\": \"Each partition has one Leader, and followers that fetch every new record from it. The copies that are caught up form the ISR, the in-sync replicas. Here all three copies of every partition are in sync.\", \"sources\": \"§7\", \"highlight\": [], \"camera\": \"brokers\", \"state\": {\"show\": [\"replication\"]}},\n    {\"title\": \"Producers go straight to the Leader\", \"body\": \"The producer first asks any broker who leads each partition. Then it sends each record straight to that partition's Leader. Nothing sits in between.\", \"sources\": \"§5\", \"highlight\": [\"producer\"], \"camera\": \"flow\", \"state\": {\"show\": [\"produce\"]}},\n    {\"title\": \"Consumers read, then save their place\", \"body\": \"Three consumers share three partitions, so each reads one. As they go, they commit their offsets to the group's coordinator, which is one of the brokers. It saves them in the internal topic __consumer_offsets.\", \"sources\": \"§5, §12\", \"highlight\": [\"group-a\", \"consumer-offsets\"], \"camera\": \"flow\", \"state\": {\"show\": [\"consume\", \"commit\"]}},\n    {\"title\": \"Broker 1 fails\", \"body\": \"Every broker sends heartbeats to the controller. When Broker 1 stops, the controller counts it as offline and its copies leave the ISR. P0 has lost its Leader, but Brokers 2 and 3 still have in-sync copies.\", \"sources\": \"§7\", \"highlight\": [], \"camera\": \"brokers\", \"state\": {\"show\": [\"replication\", \"heartbeat\"], \"down\": true}},\n    {\"title\": \"Another copy takes over\", \"body\": \"The active controller picks a new Leader for P0 from the ISR, here Broker 2, and records it in the metadata log. The producer and the consumer learn about the change and carry on with Broker 2. Committed records are safe, because every in-sync copy already had them.\", \"sources\": \"§5, §7, §9\", \"highlight\": [\"broker-2\"], \"camera\": \"flow\", \"state\": {\"show\": [\"replication\", \"produce\", \"consume\", \"heartbeat\"], \"down\": true, \"elected\": true}}\n  ]\n}\n```\n\nKafka 4.x runs **exclusively in KRaft mode** (Apache ZooKeeper was completely removed in Kafka 4.0). Here is how the `orders` topic could be spread over three brokers, with 3 partitions and 3 copies of each:\n\n```\n            orders-0    orders-1    orders-2\nBroker 1    LEADER      follower    follower\nBroker 2    follower    LEADER      follower\nBroker 3    follower    follower    LEADER\n```\n\nEach broker leads one partition and keeps copies of the other two, so the work is shared and no partition depends on a single broker."
         },
         {
           "heading": "2. Control Plane: KRaft Controller Quorum (ZooKeeper-Free in 4.x)",
-          "md": "- **What controllers manage:** Registered brokers, topic definitions, partition counts, leader assignments, In-Sync Replica sets (ISRs), ACLs, and feature flags (`metadata.version`).\n- **KRaft vs legacy ZooKeeper:** Prior to Kafka 4.0, metadata lived externally in ZooKeeper. Kafka 4.x stores metadata internally in the **`__cluster_metadata`** Raft-replicated log managed by dedicated controller nodes.\n- **Quorum sizing:** Production deployments run **3** (survives 1 failure) or **5** (survives 2 failures) dedicated controllers (`process.roles=controller`), isolated from data brokers (`process.roles=broker`). Combined mode (`broker,controller`) is convenient on a laptop but discouraged for production isolation."
+          "md": "- **What controllers manage:** Registered brokers, topic definitions, partition counts, leader assignments, In-Sync Replica sets (ISRs), and ACLs (access rules).\n- **Raft:** the method controllers use to agree on every change. One controller is **active**; the others are standbys that hold the same metadata log, **`__cluster_metadata`**, and can take over.\n- **Quorum:** the majority of controllers that must be running for the cluster to accept metadata changes.\n- **Quorum sizing:** Production deployments typically run **3** (survives 1 failure) or **5** (survives 2 failures) dedicated controllers (`process.roles=controller`), isolated from data brokers (`process.roles=broker`). Combined mode (`broker,controller`) is convenient on a laptop but should be avoided in critical deployments.\n\n### ZooKeeper vs. KRaft",
+          "table": {
+            "head": [
+              "Question",
+              "With ZooKeeper",
+              "With KRaft"
+            ],
+            "rows": [
+              [
+                "Where does cluster metadata live?",
+                "In a separate ZooKeeper system",
+                "Inside Kafka, in `__cluster_metadata`"
+              ],
+              [
+                "What do you run?",
+                "Kafka brokers and ZooKeeper servers",
+                "Kafka brokers and Kafka controllers"
+              ],
+              [
+                "Which Kafka versions?",
+                "Versions before 4.0",
+                "The only option from 4.0"
+              ],
+              [
+                "How do you upgrade to 4.x?",
+                "Move the 3.x cluster to KRaft first",
+                "Upgrade directly from 3.3 or later (software and metadata version)"
+              ]
+            ]
+          }
         },
         {
           "heading": "3. Data Plane: Storage Segments, Page Cache & Replication",
-          "md": "### Storage Engine\n- Each partition maps to a `<topic>-<partition>` directory on broker disks.\n- Logs split into immutable rolling **segment files** (`.log` data plus sparse `.index` / `.timeindex` lookup files).\n- Kafka delegates caching to the **OS page cache**, avoiding JVM garbage collection pauses and using sequential writes plus zero-copy (`sendfile`) reads.\n\n### Replication & Leader Election\n- Every partition has **1 Leader** and **`RF - 1` Followers** spread across brokers (and racks/zones via `broker.rack`).\n- Followers continuously pull new batches from the leader. Replicas staying caught up belong to the **In-Sync Replica set (ISR)**.\n- A record is **committed** once every replica in the current ISR has persisted it—protecting committed records against broker failure as long as an ISR replica survives."
+          "md": "### Storage Engine\n- Each partition maps to a `<topic>-<partition>` directory on broker disks.\n- Each log is split into **segment files** (`.log` data plus small `.index` / `.timeindex` lookup files). Kafka writes to the newest segment; older, closed segments are not written to again.\n- Kafka delegates caching to the **OS page cache**, reducing pauses from Java memory clean-up (garbage collection), and uses sequential writes plus zero-copy (`sendfile`) reads.\n\n### Replication & Leader Election\n- Every partition has **1 Leader** and **`RF - 1` Followers** spread across brokers.\n- Followers continuously pull new batches from the leader. Replicas staying caught up belong to the **In-Sync Replica set (ISR)**.\n- A record is **committed** once every replica in the current ISR has it in its log—protecting committed records against broker failure as long as an ISR replica survives.\n\n### What happens when a broker fails\n1. Broker 1 leads `orders-0` and fails.\n2. The active controller picks a new Leader for `orders-0` from the in-sync copies, say Broker 2.\n3. Clients learn about the change and carry on with Broker 2, after a short pause.\n4. When Broker 1 returns, it copies what it missed and then rejoins the ISR as a follower."
         },
         {
           "heading": "4. Client Flow & Ecosystem Integration",
-          "md": "### How Clients Interact with the Cluster\n1. **Bootstrap:** Producer or Consumer connects to any reachable broker (`bootstrap.servers`) to fetch current cluster metadata.\n2. **Direct routing:** Clients send Produce and Fetch requests **directly to each partition's Leader broker**—there is no routing bottleneck.\n3. **Group coordination:** Broker group coordinators divide partitions across Consumer Group members and store committed offsets in `__consumer_offsets`. Modern Kafka 4.x clusters also support the incremental broker-driven consumer protocol (`KIP-848`) and queue-style Share Groups (`4.2+`).\n\n### Surrounding Platform Components",
+          "md": "### How Clients Interact with the Cluster\n1. **Bootstrap:** Producer or Consumer connects to any reachable broker (`bootstrap.servers`) to fetch current cluster metadata.\n2. **Direct routing:** Producers send **directly to each partition's Leader broker**. Consumers also read from the Leader by default, though they can be set up to read from followers. No proxy sits in between.\n3. **Group coordination:** Broker group coordinators divide partitions across Consumer Group members and store committed offsets in `__consumer_offsets`.\n\n### Surrounding Platform Components",
           "table": {
             "head": [
               "Component",
@@ -408,12 +398,17 @@
               [
                 "**Schema Registry**",
                 "Central contract store enforcing Avro / Protobuf / JSON compatibility",
-                "Sidecar / external service (Confluent ecosystem)"
+                "Separate service from Confluent; not part of Apache Kafka"
               ],
               [
-                "**Tiered Storage / MM2**",
-                "Offloads closed segments to object storage; mirrors streams across clusters/regions",
-                "Broker storage plugin / Connect-based replication"
+                "**Tiered Storage**",
+                "Moves closed segments to remote storage such as S3",
+                "Broker feature; needs a storage plugin that Kafka doesn't include"
+              ],
+              [
+                "**MirrorMaker 2**",
+                "Copies topics from one cluster to another, such as across regions",
+                "Runs on Kafka Connect"
               ]
             ]
           }
@@ -436,120 +431,245 @@
               ],
               [
                 "\"Producers send to a load balancer that forwards writes to partition leaders.\"",
-                "**False.** Any broker answers metadata discovery once, and producers send batches straight to the partition leader."
+                "**False.** Any broker can tell clients who leads each partition, and clients refresh this when Leaders change. Producers then send batches straight to the Leader."
               ]
             ]
           }
         },
         {
           "heading": "6. Architecture Check & Review Questions",
-          "md": "**Q1: Summarize Kafka 4.x architecture end to end in 60 seconds.**\nA Kafka 4.x cluster consists of a **KRaft controller quorum** (control plane managing `__cluster_metadata` via Raft, with no ZooKeeper) and **data brokers** (data plane storing partition `.log`/`.index` segments on OS page cache). Each partition has one leader and replicated followers tracked in an In-Sync Replica (ISR) set. Producers bootstrap metadata from any broker and send batches directly to partition leaders, while consumer groups pull committed records by offset tracked in `__consumer_offsets`.\n\n**Q2: Why separate dedicated controllers from brokers in production?**\nIsolating control-plane Raft consensus from heavy disk/network broker traffic prevents I/O spikes from disrupting controller heartbeats and enables independent upgrades and scaling."
+          "md": "**Q1: Summarize Kafka 4.x architecture end to end in 60 seconds.**\nA Kafka 4.x cluster consists of a **KRaft controller quorum** (control plane managing `__cluster_metadata` via Raft, with no ZooKeeper) and **data brokers** (data plane storing partition `.log`/`.index` segments and serving them through the OS page cache). Each partition has one leader and replicated followers tracked in an In-Sync Replica (ISR) set. Producers bootstrap metadata from any broker and send batches directly to partition leaders, while consumer groups pull committed records by offset tracked in `__consumer_offsets`.\n\n**Q2: Why separate dedicated controllers from brokers in production?**\nIsolating control-plane Raft consensus from heavy disk/network broker traffic prevents I/O spikes from disrupting controller heartbeats and enables independent upgrades and scaling.\n\n**Q3: Broker 2 leads `orders-1` and fails. What happens, and are committed records lost?**\nThe active controller picks a new Leader for `orders-1` from its in-sync copies, and clients switch to it after a short pause. Committed records are safe, because every in-sync copy already had them, as long as at least one of those copies is still running."
         },
         {
           "heading": "Quick Revision Summary",
-          "md": "- **Control plane:** 3 or 5 KRaft controllers (`__cluster_metadata`); ZooKeeper removed in 4.0.\n- **Data plane:** Brokers leading/following partition `.log` segments via OS page cache & ISR replication.\n- **Client flow:** Bootstrap metadata → direct leader writes/fetches → group offsets in `__consumer_offsets`.\n- **Ecosystem:** Connect (integration), Streams (JVM stream processing), Schema Registry (data contracts)."
+          "md": "- **Control plane:** 3 or 5 KRaft controllers (`__cluster_metadata`); ZooKeeper removed in 4.0.\n- **Data plane:** Brokers leading/following partition `.log` segments via OS page cache & ISR replication.\n- **Client flow:** Bootstrap metadata → direct leader writes, leader reads by default → group offsets in `__consumer_offsets`.\n- **Broker failure:** The controller picks a new Leader from the in-sync copies, and clients switch to it.\n- **Ecosystem:** Connect (integration), Streams (JVM stream processing), Schema Registry (data contracts, from Confluent).\n\n**Next:** Chapter 5 starts a small Kafka cluster on your own machine, so you can see all of this working."
+        }
+      ],
+      "practice_links": [
+        {
+          "scenario_id": "v3-sc-broker-down",
+          "label": "Scenario 2: The broker that went down"
+        }
+      ]
+    },
+    {
+      "id": "first-cluster",
+      "title": "Local Install & First Cluster",
+      "summary": "Start a one-node Kafka cluster on Windows, send records with keys, and watch a consumer group carry on from where it stopped.",
+      "sources": "§2, §9, §12, §21 · Apache Kafka 4.3 Quickstart & Tools",
+      "blocks": [
+        {
+          "heading": "1. What You Will Build",
+          "md": "Chapters 1 to 4 explained the terms. Now you will see them on your own machine:\n\n```\nProducer  ──►  Broker 1 (also the controller)  ──►  Consumer Group\n               topic: orders                        order-readers\n               partitions: 0, 1, 2\n```\n\n**The mental model:** one Kafka process plays both roles, broker and controller. This is the **combined mode** from Chapter 4: fine for learning, but not for critical systems.\n\n**The half-truth:** \"It works on my laptop, so I understand the cluster.\" One broker shows you topics, partitions, keys, offsets and groups. It can't show you replication or a new Leader being chosen, because there is no second copy."
+        },
+        {
+          "heading": "2. Before You Start",
+          "md": "- **Java 17 or newer.** Kafka brokers and tools run on Java. Check it with `java -version`.\n- **Three terminals:** one for the server, one for the producer and one for the consumer.\n- **The commands on your Path:** add Kafka's `bin\\windows` folder to your Path, or run the commands from inside that folder.\n\nThe examples use Kafka in `E:\\workspace\\Kafka_Learning\\kafka`. If yours is elsewhere, change the path."
+        },
+        {
+          "heading": "3. Start Kafka",
+          "md": "### Step 1: Choose where Kafka keeps its data\nIn `config\\server.properties`, set `log.dirs` with **forward slashes**:\n\n```\nlog.dirs=E:/workspace/Kafka_Learning/Kafka_Logs/kraft-combined-logs\n```\n\nA single `\\` is a special character in this file, so `E:\\workspace\\...` would create a folder with a mangled name.\n\n### Step 2: Format the storage (once only)\nCreate an ID for the cluster:\n\n```\nkafka-storage.bat random-uuid\n```\n\nThen use that ID to prepare the data folder:\n\n```\nkafka-storage.bat format --standalone -t <your-cluster-id> -c E:\\workspace\\Kafka_Learning\\kafka\\config\\server.properties\n```\n\n- **`-t`** is the cluster ID you just created.\n- **`--standalone`** makes this server the only controller.\n\nIf it says the folder is `already formatted`, you did this before. Skip to Step 3; your existing data is still there.\n\n### Step 3: Start the server\nIn the first terminal:\n\n```\nkafka-server-start.bat E:\\workspace\\Kafka_Learning\\kafka\\config\\server.properties\n```\n\nWait for `Kafka Server started`, and leave this terminal open."
+        },
+        {
+          "heading": "4. Create a Topic",
+          "md": "In the second terminal:\n\n```\nkafka-topics.bat --bootstrap-server localhost:9092 --create --topic orders --partitions 3 --replication-factor 1\n```\n\nThe replication factor is 1 because there is only one broker to hold a copy. If `orders` already exists, use another name, such as `orders-demo`, in every command below.\n\nNow look at it:\n\n```\nkafka-topics.bat --bootstrap-server localhost:9092 --describe --topic orders\n```\n\nYou should see one line per partition (shortened here):\n\n```\nPartition: 0    Leader: 1    Replicas: 1    Isr: 1\nPartition: 1    Leader: 1    Replicas: 1    Isr: 1\nPartition: 2    Leader: 1    Replicas: 1    Isr: 1\n```\n\nBroker 1 leads all three partitions and holds the only copy of each. In the data folder you will also find `orders-0`, `orders-1` and `orders-2`: each partition really is a folder on disk."
+        },
+        {
+          "heading": "5. Send and Read Records",
+          "md": "### Send records with keys\nIn the second terminal, start a producer. The text before `:` becomes the key:\n\n```\nkafka-console-producer.bat --bootstrap-server localhost:9092 --topic orders --reader-property parse.key=true --reader-property key.separator=:\n```\n\nType these lines, pressing Enter after each:\n\n```\nORDER-101:CREATED\nORDER-102:CREATED\nORDER-101:PAID\nORDER-103:CREATED\nORDER-101:SHIPPED\n```\n\n### Read them with a consumer group\nIn the third terminal:\n\n```\nkafka-console-consumer.bat --bootstrap-server localhost:9092 --topic orders --group order-readers --from-beginning --formatter-property print.key=true --formatter-property print.partition=true --formatter-property print.offset=true\n```\n\n**Be patient the first time:** on a new cluster, nothing may appear for a minute or so (57 seconds in one test). Leave it running. Later runs are much quicker. You should then see:\n\n```\nPartition:1    Offset:0    ORDER-102    CREATED\nPartition:1    Offset:1    ORDER-103    CREATED\nPartition:2    Offset:0    ORDER-101    CREATED\nPartition:2    Offset:1    ORDER-101    PAID\nPartition:2    Offset:2    ORDER-101    SHIPPED\n```\n\nThe partitions may appear in a different order. What matters is this:\n- **Same key, same partition:** every ORDER-101 record is in partition 2, in the order you sent it.\n- **Different keys can share a partition:** ORDER-102 and ORDER-103 are both in partition 1.\n- **A partition can be empty:** none of these keys landed in partition 0.\n- **Offsets belong to a partition:** partitions 1 and 2 both have an offset 0."
+        },
+        {
+          "heading": "6. Watch the Group Remember Its Place",
+          "md": "1. Stop the consumer with `Ctrl+C`. If Windows asks `Terminate batch job (Y/N)?`, type `Y`.\n2. In the producer, send two more records:\n\n```\nORDER-101:DELIVERED\nORDER-102:PAID\n```\n\n3. In the third terminal, look at the group:\n\n```\nkafka-consumer-groups.bat --bootstrap-server localhost:9092 --describe --group order-readers\n```\n\nYou should see (shortened here):\n\n```\nPARTITION   CURRENT-OFFSET   LOG-END-OFFSET   LAG\n0           0                0                0\n1           2                3                1\n2           3                4                1\n```\n\n- **CURRENT-OFFSET:** the next offset the group will read, which is its committed offset.\n- **LOG-END-OFFSET:** the offset the next new record will get.\n- **LAG:** the difference, which is how many records are waiting.\n\nKafka also prints `Consumer group 'order-readers' has no active members.` That isn't an error: you stopped the only consumer in the group.\n\n4. Start the same consumer command again. It prints **only the two new records**, although the command still says `--from-beginning`. That option applies only when the group has no committed offset.\n\n**Now try one more thing:** run the consumer with `--group audit`. It prints all seven records, because each group keeps its own place and reading doesn't remove anything."
+        },
+        {
+          "heading": "7. Stop Kafka",
+          "md": "Stop the producer and consumer first, then press `Ctrl+C` in the server's terminal. Your topic, records and committed offsets stay on disk, so next time you only need Step 3: start the server.\n\n`kafka-server-stop.bat` relies on a Windows tool called `wmic`, which newer Windows 11 versions may not have. If it says `'wmic' is not recognized`, use `Ctrl+C`."
+        },
+        {
+          "heading": "8. When Something Goes Wrong",
+          "table": {
+            "head": [
+              "What you see",
+              "Why",
+              "What to do"
+            ],
+            "rows": [
+              [
+                "`already formatted`",
+                "The storage was prepared earlier",
+                "Skip formatting and start the server"
+              ],
+              [
+                "`Topic 'orders' already exists`",
+                "You created it before",
+                "Use it, or choose another name"
+              ],
+              [
+                "`replication factor of 3 cannot be reached`",
+                "There is only one broker",
+                "Use `--replication-factor 1`"
+              ],
+              [
+                "`No key separator found`",
+                "A line had no `:` in it, and the producer stopped",
+                "Start the producer again and type `key:value`"
+              ],
+              [
+                "`Group order-readers not found`",
+                "The group hasn't connected yet",
+                "Run the consumer first"
+              ],
+              [
+                "A folder with a mangled name",
+                "`log.dirs` used single backslashes",
+                "Use forward slashes, then format again"
+              ]
+            ]
+          }
+        },
+        {
+          "heading": "9. Common Misconceptions",
+          "table": {
+            "head": [
+              "Myth",
+              "Reality"
+            ],
+            "rows": [
+              [
+                "\"`--from-beginning` always rereads everything.\"",
+                "**False.** It applies only when the group has no committed offset."
+              ],
+              [
+                "\"Reading a record removes it.\"",
+                "**False.** Another group can still read every record."
+              ],
+              [
+                "\"Three partitions means three copies.\"",
+                "**False.** Partitions split the data; the replication factor sets the number of copies."
+              ],
+              [
+                "\"I should format the storage every time I start Kafka.\"",
+                "**False.** Format once, then just start the server."
+              ]
+            ]
+          }
+        },
+        {
+          "heading": "10. Check Your Understanding",
+          "md": "**Q1: Why did every ORDER-101 record land in the same partition?**\nKafka turns the key into a partition number. The same key gives the same partition, as long as the number of partitions doesn't change.\n\n**Q2: A group shows CURRENT-OFFSET 3 and LOG-END-OFFSET 4 for partition 2. Which record will it read next?**\nThe one at offset 3. One record is waiting, so the lag is 1.\n\n**Q3: You stop your only broker. Can the producer still write to `orders`?**\nNo. The replication factor is 1, so no other broker has a copy that could take over as Leader. The records are still on disk and are available again when the broker restarts."
+        },
+        {
+          "heading": "Quick Revision Summary",
+          "md": "- **Start:** create an ID, format once, then start the server.\n- **Topic:** 3 partitions and replication factor 1 on a single broker.\n- **Keys:** the same key goes to the same partition, which keeps its order.\n- **Groups:** a restarted consumer carries on from its committed offset.\n- **Lag:** LOG-END-OFFSET minus CURRENT-OFFSET.\n\n**Next:** Chapter 6 looks inside a single record and follows it through the cluster."
+        }
+      ],
+      "practice_links": [
+        {
+          "scenario_id": "v3-sc-idle-consumers",
+          "label": "Scenario 1: Five consumers, three partitions"
         }
       ]
     },
     {
       "id": "kafka-record-structure",
       "title": "Kafka Record Structure",
-      "summary": "Understand Key, Value, Headers, Timestamp, and Partition on a Kafka record, and trace how one record travels from ProducerRecord through wire batching and broker logs to ConsumerRecord.",
-      "sources": "§1, §2, §3, §8, §9 · Apache Kafka 4.3 Record Format (Magic v2) & Client Flow",
+      "summary": "What a Kafka record contains, who fills in each field, and how one record travels from producer to consumer.",
+      "sources": "§1, §2, §3, §8, §9, §10, §17, §21 · Apache Kafka 4.3 Record Format & Client Flow",
       "blocks": [
         {
-          "heading": "1. Anatomy of a Kafka Record (Every Field Unpacked)",
-          "md": "Every event published into Kafka is called a **record** (or message). Rather than a flat blob of JSON, a Kafka record is a small typed envelope splitting **business payload**, **routing/compaction key**, **transport metadata headers**, and **log coordinates**.\n\nCrucially, **brokers treat `Key`, `Value`, and `Header` values as opaque `byte[]` arrays**—Kafka brokers do not inspect JSON fields or run schema validation on the critical write path. Instead, serialization happens inside the producer, and deserialization happens inside the consumer.\n\nWhat changes across a record's life is **who fills in each field**:\n- **Supplied by Producer (`ProducerRecord`):** `Topic`, optional `Partition`, optional `Timestamp`, optional `Key`, optional `Value`, and `Headers`.\n- **Assigned/Normalized by Leader Broker on Append:** immutable monotonic **`Offset`**, confirmed **`Partition`**, and broker **`LogAppendTime`** (when configured).\n- **Delivered to Consumer (`ConsumerRecord`):** every client field plus broker-assigned `Partition` and `Offset`.",
+          "heading": "1. Anatomy of a Kafka Record",
+          "md": "Every event in Kafka is stored as a **record** (or message). Here is one from the `orders` topic:\n\n```\nTopic:      orders\nPartition:  2\nOffset:     1\nTimestamp:  2026-12-25 10:15:00\nHeaders:    trace-id = req-987\nKey:        ORDER-101\nValue:      {\"status\": \"PAID\"}\n```\n\n**The mental model:** think of a parcel. The **Value** is what's inside, the **Key** decides which lane it travels in, the **Headers** are labels on the outside, and the **Partition and Offset** are its address in Kafka.\n\n**The half-truth:** \"Kafka stores my JSON.\" Kafka stores **bytes**. The producer turns your objects into bytes (serialization) and the consumer turns them back (deserialization). Brokers never look inside the Key, Value or Header values.\n\nDifferent parts of the record are filled in at different times:\n- **By the producer:** Topic, Key, Value and Headers. It also sets the Timestamp and chooses the Partition if you don't.\n- **By the Leader broker:** the **Offset**, when it appends the record to its log. It also replaces the Timestamp if the topic uses `LogAppendTime`.\n- **What the consumer receives:** all of these fields together.",
           "table": {
             "head": [
               "Field",
-              "Who Sets It?",
-              "Nullable?",
-              "Role in Kafka"
+              "Who sets it?",
+              "Can it be empty?",
+              "What it does"
             ],
             "rows": [
               [
                 "**Topic**",
-                "Producer (`ProducerRecord`)",
+                "Producer",
                 "No",
-                "Logical target stream name (for example `orders.lifecycle`)."
+                "Names the stream, such as `orders`."
               ],
               [
                 "**Key**",
-                "Producer (Serializer -> `byte[]`)",
-                "Yes (`null` allowed)",
-                "Determines target partition (`hash(key) % N`) and deduplicates compacted topics (`cleanup.policy=compact`)."
+                "Producer",
+                "Yes (`null`)",
+                "Decides the partition, so records with the same key stay together. Also used by compacted topics, which keep the latest value per key."
               ],
               [
                 "**Value**",
-                "Producer (Serializer -> `byte[]`)",
+                "Producer",
                 "Yes (`null` = tombstone)",
-                "Actual event body (Avro, Protobuf, JSON, bytes). A `null` value with a non-null key acts as a **tombstone** deleting that key in compaction."
+                "The event itself, such as JSON, Avro or Protobuf."
               ],
               [
                 "**Headers**",
-                "Producer / Interceptors / Kafka Streams",
-                "Empty by default",
-                "Ordered `(string key, byte[] value)` metadata pairs (`traceparent`, `schema-version`, `retry-count`, `dlq-reason`) readable without decoding `Value`."
+                "Producer",
+                "Yes",
+                "Extra labels, such as a trace ID or retry count."
               ],
               [
                 "**Timestamp**",
-                "Producer (`CreateTime`) or Broker (`LogAppendTime`)",
-                "Auto-filled if omitted",
-                "`64-bit` epoch ms governing `.timeindex` seeks (`offsetsForTimes`), log retention expiry (`retention.ms`), and stream windowing."
+                "Producer (`CreateTime`) or broker (`LogAppendTime`)",
+                "Filled in for you",
+                "Used for retention, finding records by time, and time windows."
               ],
               [
                 "**Partition**",
-                "Producer (explicit or Partitioner) -> Broker logs",
-                "Auto-selected if omitted",
-                "Physical append-only lane (`0..N-1`) holding strict append order."
+                "Producer: you choose it, or the partitioner does",
+                "Filled in for you",
+                "The log this record is written to."
               ],
               [
                 "**Offset**",
-                "**Leader Broker only** (on append)",
-                "N/A on `ProducerRecord`",
-                "Monotonic per-partition integer (`0, 1, 2...`). Never exists until committed to a partition log."
+                "**Leader broker only**",
+                "Not known when you send",
+                "The record's position in its partition."
               ]
             ]
           }
         },
         {
-          "heading": "2. ProducerRecord -> Wire RecordBatch -> ConsumerRecord",
-          "md": "Before moving down the network wire, Kafka does **not** frame and compress records individually. Kafka's modern message format (**Magic v2**) groups records destined for the same partition into a **`RecordBatch`**:\n\n- **Batch-level envelope:** Compression codec (`lz4`, `zstd`, `snappy`), `TimestampType` bit, producer ID/epoch/sequence (for idempotence), base offset, base timestamp, and a **single `CRC32C` checksum** over the batch.\n- **Compact per-record encoding:** Each entry inside the batch stores varint **offset delta** and **timestamp delta** relative to the batch base rather than repeating full `64-bit` numbers.\n- **Zero-copy handoff:** Because brokers keep the `RecordBatch` compressed and opaque in the **OS Page Cache**, a batch compressed once by the producer stays compressed through disk append, follower replication, and `Consumer.poll()`!\n\n![Inside a Kafka Record (Magic v2): comparing fields supplied on ProducerRecord, packed into a compressed RecordBatch for Leader append, and exposed on ConsumerRecord](/assets/content/packs/kafka/kafka-record-anatomy.svg)\n\n**Notice two sharp boundaries in the diagram above:**\n1. **`Offset` is born on the Leader Broker:** A `ProducerRecord` never has an offset. Only after the broker appends the batch and replies (`RecordMetadata`) does the producer learn `partition` and `offset`.\n2. **`Headers` sit outside `Value`:** Sidecars, dead-letter handlers, tracing middleware, and schema routers can inspect `Headers` without paying CPU cost to parse or deserialize a corrupt `Value` payload."
+          "heading": "2. One Record, Three Forms",
+          "md": "![Inside a Kafka Record (Magic v2): comparing fields supplied on ProducerRecord, packed into a compressed RecordBatch for Leader append, and exposed on ConsumerRecord](/assets/content/packs/kafka/kafka-record-anatomy.svg)\n\n1. **`ProducerRecord`:** what your application creates. It has no offset yet.\n2. **`RecordBatch`:** what travels over the network and is stored on disk. The producer groups records for the same partition and can compress them together, so many records cost little more than one.\n3. **`ConsumerRecord`:** what your consumer receives, now with its partition and offset.\n\n**Two things to notice in the picture:**\n- **The offset is born on the Leader.** The producer learns it only from the broker's reply (`RecordMetadata`).\n- **Headers sit outside the Value.** Your code can read a label without decoding the event."
         },
         {
           "heading": "3. End-to-End Lifecycle: How a Record Travels Through Kafka",
-          "md": "Answering the classic interview question *\"What happens after I call `producer.send(record)`?\"* means tracing **6 concrete hops**:\n\n![End-to-End Journey: 6 hops from Producer.send() and Serialize, through Partitioner and RecordAccumulator batching, across TCP to Leader Broker append and ISR replication, to Consumer.poll()](/assets/content/packs/kafka/kafka-record-journey.svg)\n\n### Step-by-Step Wire Walkthrough\n1. **Metadata Check & Interceptors (`App Thread`):** `producer.send()` invokes optional `ProducerInterceptor` hooks (often injecting tracing headers) and checks cached cluster metadata. *Hidden gotcha:* if the topic's partition metadata is missing, the caller's thread blocks up to `max.block.ms` fetching metadata before buffering anything.\n2. **Serialization:** `key.serializer` and `value.serializer` convert objects (such as an order POJO/JSON/Avro) into raw `byte[]` arrays—keeping `Headers` intact.\n3. **Partitioner Selection:** If the caller specified an explicit `partition`, Kafka uses it directly. If a non-null `Key` exists, the default partitioner computes **`murmur2(keyBytes) % partitionCount`** so identical keys share one partition. If `Key` is `null`, **sticky batching** picks a partition and fills that partition's batch before rotating.\n4. **`RecordAccumulator` & Background `Sender` (`I/O Thread`):** Records wait in a per-partition memory queue until either **`batch.size`** fills or **`linger.ms`** expires. The background `Sender` thread compresses eligible batches per destination broker and transmits pipelined `ProduceRequest` frames straight to each partition's **Leader Broker**.\n5. **Leader Append, Offset Assignment & ISR Replication:** The partition leader verifies the batch `CRC32C` and producer sequence, assigns contiguous per-partition **`Offsets`**, appends sequentially to the active `.log` segment in OS page cache (updating sparse `.index` and `.timeindex`), and streams the batch to Follower replicas. Once the In-Sync Replicas (`ISR`) acknowledge persistence, the leader advances the **High Watermark (`HW`)** and returns `RecordMetadata` to the producer (`acks=all`).\n6. **Consumer `poll()`, Deserialization & Commit:** A consumer in a `Consumer Group` sends `FetchRequest` directly to the partition leader for committed offsets (`<= HW`). The client decompresses the `RecordBatch`, builds `ConsumerRecord` objects (`topic, partition, offset, timestamp, headers, key, value`), runs deserializers, lets application logic inspect `Headers` and payload, and commits the next unread **`Consumer Offset`** (`last + 1`) to `__consumer_offsets`."
+          "md": "This answers a classic interview question: *\"What happens after I call `producer.send(record)`?\"*\n\n![End-to-End Journey: 6 hops from Producer.send() and Serialize, through Partitioner and RecordAccumulator batching, across TCP to Leader Broker append and ISR replication, to Consumer.poll()](/assets/content/packs/kafka/kafka-record-journey.svg)\n\n### Follow ORDER-101 through six steps\n1. **Send and serialize:** the producer finds out which partitions `orders` has, then turns the Key and Value into bytes. If it can't get that information, `send()` waits for up to `max.block.ms`.\n2. **Choose the partition:** if you named a partition, that one is used. Otherwise a hash of the Key decides, so ORDER-101 always goes to the same partition while the partition count stays the same. With no Key, the producer fills a batch for one partition and then moves on to another.\n3. **Wait in a batch:** the record is added to a batch for its partition and compressed if `compression.type` is set. The batch is sent when it's full (`batch.size`) or when `linger.ms` runs out.\n4. **Append on the Leader:** the Leader checks the batch, gives each record the next offset and appends the batch to its log.\n5. **Copy and commit:** followers fetch the batch from the Leader. Once every in-sync replica has it in its log, the record is **committed** and the **High Watermark** moves past it. With `acks=all`, the producer gets its reply at this point.\n6. **Poll and commit the place:** the consumer reads committed records, which are those **below** the High Watermark. It turns the bytes back into objects, your code processes the record, and the group commits the **next** offset to read (last + 1).\n\n**Don't mix up the two commits:** a **committed record** is safely copied to the in-sync replicas. A **committed offset** is a consumer group's saved place.\n\n### Under the hood\n- **Interceptors:** optional code that runs first in `send()`, often used to add tracing headers.\n- **Hash:** the default partitioner uses `murmur2(key bytes) % partition count`.\n- **Checksum:** each batch carries a `CRC32C` checksum, so the broker can detect damaged data.\n- **Small numbers:** inside a batch, each record stores its offset and timestamp as a small difference from the start of the batch.\n- **Compression:** with the topic's default setting (`compression.type=producer`), the batch stays compressed on the broker and the consumer decompresses it."
         },
         {
-          "heading": "4. Production Deep Dive: Key Nulls, Headers, and Timestamps",
-          "md": "### Key Patterns (Normal Key vs Null Key vs Tombstone)\n- **Normal (`key != null`, `value != null`):** Ordered per key, compacted to latest value per key when `cleanup.policy=compact` is enabled.\n- **Unkeyed (`key == null`, `value != null`):** Load-balanced via sticky batching for maximum throughput when event order does not matter (and fails on compacted topics).\n- **Tombstone (`key != null`, `value == null`):** Signals deletion of that `key` in a compacted log; retained for `delete.retention.ms` so consumers observe the delete before log compaction purges it.\n\n### Headers in Real Production Pipelines\n- **Distributed tracing:** Propagate W3C `traceparent` / `correlation-id` across async microservices without polluting every Avro/Protobuf domain schema.\n- **Dead-Letter Queues (DLQ) & Retries:** Attach `dlq-original-topic`, `dlq-original-partition`, `dlq-original-offset`, `dlq-exception`, and `retry-attempt` so replay workers handle failures cleanly without re-parsing broken bytes.\n- **Keep headers small:** Headers replicate on every record and do not pass Schema Registry validation—never cram large arrays or multi-KB payloads into headers.\n\n### Choosing `CreateTime` vs `LogAppendTime`",
+          "heading": "4. Keys, Headers and Timestamps in Practice",
+          "md": "### Three key patterns\n- **Key and Value:** the normal case. Records with the same Key stay together, and a compacted topic keeps the latest value for each Key.\n- **No Key:** records are spread over partitions. Use it when order doesn't matter. A compacted topic rejects records without a Key.\n- **Key with a `null` Value:** a **tombstone**. On a compacted topic it means \"delete this Key\". It is kept for `delete.retention.ms` (1 day by default), so consumers have time to see the delete.\n\n### Using headers well\n- **Tracing:** carry a `traceparent` or `correlation-id` from one service to the next without changing the event itself.\n- **Failed records:** when moving a record to a dead-letter topic, add headers such as the original topic, partition, offset and error.\n- **Broken values:** if the Value can't be decoded, `poll()` fails before your code gets the record. Read the Value as raw bytes when you need to handle broken records yourself.\n- **Keep them small:** headers are stored and copied with every record.\n\n### Choosing `CreateTime` or `LogAppendTime`\n- **A clock that is ahead:** by default, the broker rejects a `CreateTime` more than 1 hour in the future (`message.timestamp.after.max.ms`).\n- **Old events:** by default there is no limit on how old a `CreateTime` can be, so replayed events are accepted and may then be deleted early.",
           "table": {
             "head": [
               "Setting (`message.timestamp.type`)",
-              "Who Sets Timestamp?",
-              "Strengths",
-              "Failure Mode / Watch-Out"
+              "Who sets the time?",
+              "Good for",
+              "Watch out for"
             ],
             "rows": [
               [
                 "**`CreateTime`** *(default)*",
-                "Producer SDK when building `ProducerRecord` (preserved through MirrorMaker / pipelines)",
-                "Preserves true event-time for stream windowing and late-event joins",
-                "Producer clock skew or stale backfills skew `.timeindex` seeks (`offsetsForTimes`) and trigger premature `retention.ms` deletion on old timestamps."
+                "Producer",
+                "Knowing when the event was created, and time windows in stream processing",
+                "Old timestamps can make retention delete replayed data early."
               ],
               [
                 "**`LogAppendTime`**",
-                "Leader Broker overwrites timestamp at append time",
-                "Monotonically aligns timestamps with broker disk clock, protecting predictable `retention.ms` cleanup and offset-by-time seeks",
-                "Loses original producer generation time and creates extra batch re-compression/CPU work on brokers receiving producer batches."
+                "Leader broker, when it appends the record",
+                "Predictable retention and finding records by arrival time",
+                "The producer's original time is lost. If you need it, put it in the Value or a header."
               ]
             ]
           }
         },
         {
-          "heading": "5. Inspecting Live Record Fields via Kafka CLI",
-          "md": "Never guess what landed inside a partition—print `Partition`, `Offset`, `Timestamp`, `Headers`, `Key`, and `Value` directly with `kafka-console-producer.bat` and `kafka-console-consumer.bat`:\n\n```powershell\n# Produce a record containing Headers, Key, and Value (tab/colon delimited)\n# Double quotes make `t a real tab; headers.delimiter and key.separator default to a tab\necho \"trace-id:req-987,source:checkout`tORDER-101`t{`\"status`\":`\"PAID`\"}\" |\n  kafka-console-producer.bat --bootstrap-server localhost:9092 --topic orders.lifecycle `\n    --property parse.headers=true --property parse.key=true\n\n# Consume and print EVERY envelope field + broker-assigned coordinates\nkafka-console-consumer.bat --bootstrap-server localhost:9092 --topic orders.lifecycle --from-beginning `\n  --property print.partition=true --property print.offset=true `\n  --property print.timestamp=true --property print.headers=true `\n  --property print.key=true --property print.value=true\n```"
+          "heading": "5. See the Fields Yourself",
+          "md": "This uses the `orders` topic from Chapter 5. First, send a record with a header, a Key and a Value:\n\n```powershell\n# Double quotes make `t a real tab, which separates headers, key and value by default\necho \"trace-id:req-987,source:checkout`tORDER-101`t{`\"status`\":`\"PAID`\"}\" |\n  kafka-console-producer.bat --bootstrap-server localhost:9092 --topic orders `\n    --reader-property parse.headers=true --reader-property parse.key=true\n```\n\nThen print every field:\n\n```powershell\nkafka-console-consumer.bat --bootstrap-server localhost:9092 --topic orders --from-beginning `\n  --formatter-property print.partition=true --formatter-property print.offset=true `\n  --formatter-property print.timestamp=true --formatter-property print.headers=true `\n  --formatter-property print.key=true --formatter-property print.value=true\n```\n\nYour earlier records from Chapter 5 appear too, without headers. Press `Ctrl+C` to stop."
         },
         {
           "heading": "6. Common Misconceptions",
@@ -560,33 +680,41 @@
             ],
             "rows": [
               [
-                "\"Brokers parse record JSON values and read Headers before storing messages.\"",
-                "**False.** Brokers treat `Key`, `Value`, and `Header` values as raw opaque `byte[]`—only framing, CRC32C, `Offset`, and `LogAppendTime` (if enabled) happen on the broker."
+                "\"Brokers read my JSON before storing it.\"",
+                "**False.** Keys, Values and Header values are just bytes to a broker."
               ],
               [
-                "\"`ProducerRecord` carries the Kafka `Offset` before `send()` finishes.\"",
-                "**False.** Offsets belong strictly to the partition log and are assigned only by the **Partition Leader Broker** at append time."
+                "\"The producer sets the offset.\"",
+                "**False.** The Leader broker assigns it when it appends the record."
               ],
               [
-                "\"Kafka deletes expired segments based on when the consumer read the message.\"",
-                "**False.** Time retention (`retention.ms`) compares against the segment's largest record **Timestamp** (`CreateTime` or `LogAppendTime`), completely independent of consumer reads."
+                "\"Kafka deletes a record after it has been read.\"",
+                "**False.** Time-based retention compares `retention.ms` with the **newest timestamp in a segment**. Reading makes no difference."
               ],
               [
-                "\"Schema Registry schema IDs are stored in Kafka Headers automatically.\"",
-                "**False.** Confluent wire framing prepends `0x00 + 4-byte schemaId` inside the `Value` (or `Key`) payload itself—not inside Kafka `Headers` unless explicitly wired by middleware."
+                "\"A consumer can read a record as soon as the Leader has it.\"",
+                "**False.** It must be below the High Watermark, so every in-sync replica has it."
+              ],
+              [
+                "\"Schema Registry puts the schema ID in the headers.\"",
+                "**Not by default.** Confluent's serializers normally put it at the start of the Key or Value bytes."
               ]
             ]
           }
         },
         {
-          "heading": "7. Concept Check & Quick Revision Summary",
-          "md": "**Q1: Why are Kafka `Headers` useful if `Value` already holds JSON or Avro?**\n`Headers` carry envelope metadata (`traceparent`, routing flags, DLQ diagnostics) outside the serialized payload so proxies, consumers, and error handlers inspect them **without deserializing `Value`** or breaking downstream domain schemas.\n\n**Q2: When does `CreateTime` cause surprising data loss with `retention.ms`?**\nIf a producer replays historical events carrying 14-day-old `CreateTime` timestamps into a topic with a 7-day `retention.ms`, Kafka sees the segment's max timestamp is already older than 7 days and deletes the segment on its next cleanup pass—even though the records were just produced (`LogAppendTime` prevents that when ingestion-time retention is required).\n\n### Quick Revision Summary\n- **`ProducerRecord` fields:** `Topic`, nullable `Key` (routing/compaction), nullable `Value` (`null` = tombstone), `Headers` (`k: byte[]`), `Timestamp`, optional `Partition`.\n- **Broker-assigned:** Immutable per-partition `Offset`, confirmed `Partition`, optional `LogAppendTime`, plus High Watermark commit after ISR replication.\n- **6-hop flow:** `Producer.send()` -> `Serializer` & `Interceptors` -> `Partitioner` -> `RecordAccumulator` (`RecordBatch`) -> Leader `.log` & ISR `HW` -> `Consumer.poll()` & commit `Consumer Offset`."
+          "heading": "7. Check Your Understanding",
+          "md": "**Q1: Why use Headers if the Value already holds JSON or Avro?**\nHeaders carry information *about* the event, such as a trace ID or retry count. Your code can read them without decoding the Value, and the event's own schema doesn't have to change.\n\n**Q2: You replay 14-day-old events into a topic with 7-day retention. What can go wrong?**\nWith `CreateTime`, the records keep their old timestamps. Kafka can see a segment whose newest record is already older than 7 days and delete it soon after you wrote it. `LogAppendTime` avoids this, because the timestamps show when the records arrived.\n\n**Q3: Two records have the same Key. What else must be true for them to stay in order?**\nThey must land in the same partition, so the partition count must not change between them and nobody may send one to a different partition by hand. They must also be sent in the right order: two separate producers give no guarantee about which record arrives first."
+        },
+        {
+          "heading": "Quick Revision Summary",
+          "md": "- **Producer sets:** Topic, Key, Value, Headers, Timestamp and Partition.\n- **Leader assigns:** the Offset, when it appends the record.\n- **Tombstone:** a Key with a `null` Value.\n- **Six steps:** serialize → choose partition → batch → append on the Leader → copy and commit → poll.\n- **Consumers read:** only records below the High Watermark.\n\n**Next:** Chapter 7 looks at topics and partitions, and how many partitions to choose."
         }
       ],
       "practice_links": [
         {
           "scenario_id": "v3-sc-record-journey",
-          "label": "Scenario 1: Missing headers, skewed clocks & broken offsets (Record lifecycle incident)"
+          "label": "Scenario 3: Missing headers, skewed clocks & broken offsets (Record lifecycle incident)"
         }
       ]
     },
@@ -692,7 +820,7 @@
       "practice_links": [
         {
           "scenario_id": "v3-sc-partition-remap",
-          "label": "Scenario 2: Delivered before it shipped (2 -> 4 partitions mid-flight)"
+          "label": "Scenario 4: Delivered before it shipped (2 -> 4 partitions mid-flight)"
         }
       ]
     },
@@ -754,13 +882,13 @@
         },
         {
           "heading": "5. Big Tech Practices, Detection & Interview Checklist",
-          "md": "Production teams combine multiple levers across **Produce → Store in Partitions → Consume via Groups → Commit Offsets**:\n\n- **Smart Partitioners & Traffic Isolation:** Bucket high-volume keys selectively while keeping normal keys un-bucketed; isolate giant tenants onto dedicated tiers.\n- **Hybrid Ordering Strategies:** Separate strictly ordered transactional events from relaxed/batched observability streams.\n- **Continuous Skew Monitoring:** Watch per-partition end offsets (`kafka-get-offsets.bat`) and single-partition lag (`kafka-consumer-groups.bat --describe`) rather than averaged cluster CPU.\n\n```powershell\n# Spot hot-partition skew quickly via per-partition lag vs uniform group totals\nkafka-consumer-groups.bat --bootstrap-server localhost:9092 --describe --group billing\nkafka-get-offsets.bat --bootstrap-server localhost:9092 --topic orders.lifecycle\n```\n\n### System Design Interview Checklist & Takeaway\nPair Chapter 6's sizing fundamentals (`1. Throughput`, `2. Parallelism`, `3. Ordering`, `4. Growth`, `5. Broker Overhead`, `6. Rebalancing`) with `7. Hot-Key Mitigation`: show how you preserve strict order only where the business requires it and combine **bucketing**, **tenant isolation**, **entity sharding**, or **hybrid pipelines** cleanly.\n\n> **Key Takeaway:** *Hot partitioning is a business-domain problem. Solve it with the right combination of key design, bucketing, relaxed ordering, isolation, and operational containment.*"
+          "md": "Production teams combine multiple levers across **Produce → Store in Partitions → Consume via Groups → Commit Offsets**:\n\n- **Smart Partitioners & Traffic Isolation:** Bucket high-volume keys selectively while keeping normal keys un-bucketed; isolate giant tenants onto dedicated tiers.\n- **Hybrid Ordering Strategies:** Separate strictly ordered transactional events from relaxed/batched observability streams.\n- **Continuous Skew Monitoring:** Watch per-partition end offsets (`kafka-get-offsets.bat`) and single-partition lag (`kafka-consumer-groups.bat --describe`) rather than averaged cluster CPU.\n\n```powershell\n# Spot hot-partition skew quickly via per-partition lag vs uniform group totals\nkafka-consumer-groups.bat --bootstrap-server localhost:9092 --describe --group billing\nkafka-get-offsets.bat --bootstrap-server localhost:9092 --topic orders.lifecycle\n```\n\n### System Design Interview Checklist & Takeaway\nPair Chapter 7's sizing fundamentals (`1. Throughput`, `2. Parallelism`, `3. Ordering`, `4. Growth`, `5. Broker Overhead`, `6. Rebalancing`) with `7. Hot-Key Mitigation`: show how you preserve strict order only where the business requires it and combine **bucketing**, **tenant isolation**, **entity sharding**, or **hybrid pipelines** cleanly.\n\n> **Key Takeaway:** *Hot partitioning is a business-domain problem. Solve it with the right combination of key design, bucketing, relaxed ordering, isolation, and operational containment.*"
         }
       ],
       "practice_links": [
         {
           "scenario_id": "v3-sc-sizing-hotkey",
-          "label": "Scenario 3: Fifty consumers, zero speedup (100 MB/s & 90% hot tenant)"
+          "label": "Scenario 5: Fifty consumers, zero speedup (100 MB/s & 90% hot tenant)"
         }
       ]
     },
@@ -1155,14 +1283,618 @@
       ]
     }
   ],
+  "chapter_groups": [
+    {
+      "title": "Phase 1 · Introduction",
+      "about": "Event streaming fundamentals, how Kafka differs from traditional queues, the eight core terms, the KRaft architecture, and your first cluster.",
+      "chapters": [
+        "event-streaming-fundamentals",
+        "kafka-introduction",
+        "kafka-core-concepts",
+        "kafka-architecture-overview",
+        "first-cluster"
+      ]
+    },
+    {
+      "title": "Phase 2 · Core Foundations: Records, Topics & Partitions",
+      "about": "What a record holds and how it travels, topic design, partition sizing, and hot partitions.",
+      "chapters": [
+        "kafka-record-structure",
+        "topics-and-partitions",
+        "hot-partitions-and-ordering"
+      ]
+    }
+  ],
+  "experiments": [
+    {
+      "slug": "groups",
+      "chapter": "kafka-core-concepts"
+    }
+  ],
+  "labs": [
+    {
+      "id": "predict-the-lag",
+      "title": "Predict the Lag",
+      "summary": "Work out how far behind a group is, then check your answer on your own Kafka.",
+      "sources": "§7, §12, §13, §21",
+      "chapter": "first-cluster",
+      "minutes": 15,
+      "blocks": [
+        {
+          "heading": "Before You Start",
+          "md": "**Goal:** work out a group's lag before Kafka tells you.\n\n**You need:** Chapter 5 §5 (same key, same partition) and §6 (offsets and lag).\n\nFinish Chapter 5 sections 5 and 6 first, including the `audit` group. Keep the `orders` topic, and have the server running. If you used another topic name, such as `orders-demo`, use it in every command here too.\n\n**Expected results:** these come from Chapter 5's output and Kafka's rule for turning a key into a partition. The lab hasn't been run on a real cluster yet, so if yours shows something else, trust your cluster.\n\nThe group tables are shortened. Yours also have columns such as `GROUP`, `TOPIC` and `CONSUMER-ID`."
+        },
+        {
+          "heading": "Step 1: Write down where you are",
+          "md": "Start the `order-readers` consumer and let it print anything waiting:\n\n```\nkafka-console-consumer.bat --bootstrap-server localhost:9092 --topic orders --group order-readers --from-beginning --formatter-property print.key=true --formatter-property print.partition=true --formatter-property print.offset=true\n```\n\nStop it with `Ctrl+C`, then look at the group:\n\n```\nkafka-consumer-groups.bat --bootstrap-server localhost:9092 --describe --group order-readers\n```\n\nIf you did only what Chapter 5 asked, you should see:\n\n```\nPARTITION   CURRENT-OFFSET   LOG-END-OFFSET   LAG\n0           0                0                0\n1           3                3                0\n2           4                4                0\n```\n\n- **`has no active members` is not an error.** Kafka prints it because you stopped the only consumer in the group.\n- **Different numbers are fine.** Use yours as the starting point."
+        },
+        {
+          "heading": "Step 2: Predict",
+          "md": "You are about to send these four records while the consumer is stopped:\n\n```\nORDER-101:RETURNED\nORDER-102:SHIPPED\nORDER-104:CREATED\nORDER-105:CREATED\n```\n\nORDER-104 goes to partition 2 and ORDER-105 goes to partition 0. You already know where ORDER-101 and ORDER-102 go. Fill this in **before** you send anything:",
+          "table": {
+            "head": [
+              "Partition",
+              "CURRENT-OFFSET",
+              "LOG-END-OFFSET",
+              "LAG"
+            ],
+            "rows": [
+              [
+                "0",
+                "?",
+                "?",
+                "?"
+              ],
+              [
+                "1",
+                "?",
+                "?",
+                "?"
+              ],
+              [
+                "2",
+                "?",
+                "?",
+                "?"
+              ]
+            ]
+          }
+        },
+        {
+          "heading": "Step 3: Send and check",
+          "md": "If the producer from Chapter 5 is still open, use it. If not, start it again:\n\n```\nkafka-console-producer.bat --bootstrap-server localhost:9092 --topic orders --reader-property parse.key=true --reader-property key.separator=:\n```\n\nSend the four records. Then run the group command from Step 1 again and compare it with your prediction."
+        },
+        {
+          "heading": "Step 3: What you should see",
+          "md": "```\nPARTITION   CURRENT-OFFSET   LOG-END-OFFSET   LAG\n0           0                1                1\n1           3                4                1\n2           4                6                2\n```\n\n- **LOG-END-OFFSET moved** because new records arrived. If you started from other numbers, it still goes up by 1, 1 and 2.\n- **CURRENT-OFFSET didn't move** because nobody in the group was reading.\n- **The total lag is 4**, one for each record you sent."
+        },
+        {
+          "heading": "Step 4: Clear the lag",
+          "md": "**Predict:** which partition and offset will each of the four records have?\n\nStart the consumer from Step 1 again. When it has printed the records, stop it and look at the group once more."
+        },
+        {
+          "heading": "Step 4: What you should see",
+          "md": "Only the four new records. The partitions may appear in a different order:\n\n```\nPartition:0    Offset:0    ORDER-105    CREATED\nPartition:1    Offset:3    ORDER-102    SHIPPED\nPartition:2    Offset:4    ORDER-101    RETURNED\nPartition:2    Offset:5    ORDER-104    CREATED\n```\n\nWhen you stop the consumer, it also prints `Processed a total of 4 messages`. In the group, every LAG is now 0."
+        },
+        {
+          "heading": "Step 5: Check the other group",
+          "md": "You used the `audit` group in Chapter 5 and haven't run it since.\n\n**Predict:** `order-readers` has caught up. What is the lag of `audit`?\n\n```\nkafka-consumer-groups.bat --bootstrap-server localhost:9092 --describe --group audit\n```"
+        },
+        {
+          "heading": "Step 5: What you should see",
+          "md": "`audit` still has a total lag of 4:\n\n```\nPARTITION   CURRENT-OFFSET   LOG-END-OFFSET   LAG\n0           0                1                1\n1           3                4                1\n2           4                6                2\n```\n\nEach group keeps its own place. When `order-readers` catches up, nothing changes for `audit`."
+        },
+        {
+          "heading": "Explain it",
+          "md": "1. Why did partition 2 get two records?\n2. Which offset will `order-readers` read next in partition 1, now that its lag is 0?\n3. A group's lag is 4 now and 400 ten minutes later. What does that tell you?"
+        },
+        {
+          "heading": "Answers",
+          "md": "1. ORDER-101 and ORDER-104 both go to partition 2. Different keys can share a partition.\n2. Offset 4, the next one after the last record it read.\n3. Records are arriving faster than the group reads them, or nobody in the group is reading. A small lag that stays small is normal. A lag that keeps growing needs attention."
+        }
+      ]
+    },
+    {
+      "id": "share-the-work",
+      "title": "Share the Work",
+      "summary": "Watch one group share three partitions, find the consumer with nothing to do, and give it work.",
+      "sources": "§2, §7, §12, §13, §21",
+      "chapter": "first-cluster",
+      "minutes": 20,
+      "blocks": [
+        {
+          "heading": "Before You Start",
+          "md": "**Goal:** see a group share three partitions, and find the consumer with nothing to do.\n\n**You need:** Chapter 3 §4 (one partition belongs to only one member of a group) and Chapter 5 §5. Do Lab 1 first, so you know which key goes to which partition.\n\nFinish Chapter 5 sections 5 and 6 first, keep the `orders` topic, and have the server running. If you used another topic name, such as `orders-demo`, use it in every command here too.\n\nYou will use up to seven terminals: the server, the producer, four consumers, and one for looking at the group.\n\n**Expected results:** these come from Chapter 5's output and Kafka's rule for turning a key into a partition. The lab hasn't been run on a real cluster yet, so if yours shows something else, trust your cluster."
+        },
+        {
+          "heading": "Step 1: Two consumers",
+          "md": "**Predict:** three partitions, two consumers. How many partitions does each one get?\n\nIf the producer from Lab 1 is still open, use it. If not, start it again:\n\n```\nkafka-console-producer.bat --bootstrap-server localhost:9092 --topic orders --reader-property parse.key=true --reader-property key.separator=:\n```\n\nStart two consumers. Open a new terminal for each one and run the **same** command:\n\n```\nkafka-console-consumer.bat --bootstrap-server localhost:9092 --topic orders --group order-readers --from-beginning --formatter-property print.key=true --formatter-property print.partition=true --formatter-property print.offset=true\n```\n\nThey print nothing yet. That's normal: after Lab 1, this group has nothing left to read. Wait a few seconds while the group shares out the partitions, then send one record to each partition:\n\n```\nORDER-105:PAID\nORDER-102:DELIVERED\nORDER-101:REFUNDED\n```"
+        },
+        {
+          "heading": "Step 1: What you should see",
+          "md": "One window should show records from two partitions, and the other from one. Which window gets which can change between runs."
+        },
+        {
+          "heading": "Step 2: Four consumers",
+          "md": "**Predict:** three partitions, four consumers. What will each one do?\n\nStart two more consumers with the same command, wait a few seconds, and send:\n\n```\nORDER-105:SHIPPED\nORDER-102:CLOSED\nORDER-101:CLOSED\n```\n\nIn another terminal, look at the partitions:\n\n```\nkafka-consumer-groups.bat --bootstrap-server localhost:9092 --describe --group order-readers\n```\n\nThen look at the members:\n\n```\nkafka-consumer-groups.bat --bootstrap-server localhost:9092 --describe --group order-readers --members\n```"
+        },
+        {
+          "heading": "Step 2: What you should see",
+          "md": "Three windows print one new record each. One window prints nothing new. It can be any of the four, even one that was busy in Step 1.\n\n- **The first command** shows three rows, one per partition, with three different consumers in `CONSUMER-ID`. The idle one owns no partition, so it isn't listed.\n- **The second command** lists all four consumers. In `#PARTITIONS`, three of them have 1 and the idle one has 0."
+        },
+        {
+          "heading": "Step 3: Give the idle one work",
+          "md": "**Predict:** you stop one of the three busy consumers. How many partitions will each of the other three have?\n\nPick a window that printed a record in Step 2 and stop it with `Ctrl+C`. Don't just close the window. With `Ctrl+C`, the consumer tells the group it is leaving. If it can't do that, for example because it crashed, Kafka waits up to 45 seconds before giving its partition to another consumer.\n\nWait a few seconds, and send:\n\n```\nORDER-105:DELIVERED\nORDER-102:ARCHIVED\nORDER-101:ARCHIVED\n```\n\nThen run the `--members` command again."
+        },
+        {
+          "heading": "Step 3: What you should see",
+          "md": "All three records are still read, one in each window. Each of the three consumers left has one partition, including the one that was idle.\n\nThe idle one may not have the partition you expected. Kafka shares out all three partitions again, so the others can change partitions too."
+        },
+        {
+          "heading": "Step 4: Run the other group",
+          "md": "The `audit` group hasn't run since Chapter 5. Since then you have sent 4 records in Lab 1 and 9 in this lab.\n\n**Predict:** you start one consumer in `audit` while the other three are still running. Will it be idle? How many records will it print?\n\n```\nkafka-console-consumer.bat --bootstrap-server localhost:9092 --topic orders --group audit --from-beginning --formatter-property print.key=true --formatter-property print.partition=true --formatter-property print.offset=true\n```\n\nWhen it stops printing, stop it with `Ctrl+C`."
+        },
+        {
+          "heading": "Step 4: What you should see",
+          "md": "It isn't idle. It is alone in its own group, so it gets all three partitions. It prints the 13 records it had missed, and `Processed a total of 13 messages` when you stop it. If you sent more records, or ran `audit` in between, your number will be different."
+        },
+        {
+          "heading": "Explain it",
+          "md": "1. Your topic has 3 partitions and lag is growing. You go from 3 consumers to 6. Does it help? If not, what would?\n2. What was the idle consumer good for?\n3. Your team wants to double the consumers to clear a backlog. What do you ask first?"
+        },
+        {
+          "heading": "Answers",
+          "md": "1. No. Three of them sit idle, because there are only three partitions to share out. What helps is making each consumer faster, or adding partitions. Adding partitions has a cost: some keys may move to a different partition, so their new records no longer follow the old ones in order.\n2. It was a spare. When another consumer stopped, there was still one consumer for each partition.\n3. How many partitions does the topic have? Consumers beyond that number have nothing to read."
+        },
+        {
+          "heading": "When You Finish",
+          "md": "Stop the consumers and the producer first, then the server (Chapter 5 §7)."
+        }
+      ]
+    }
+  ],
   "scenario_levels": [
+    {
+      "name": "Phase 1 · Introduction",
+      "about": "Two short incidents that need only chapters 1 to 5.",
+      "scenarios": [
+        {
+          "id": "v3-sc-idle-consumers",
+          "number": 1,
+          "title": "Five consumers, three partitions",
+          "outcome": "Lunch orders pile up, the team starts two more consumers, and the queue of waiting orders keeps growing.",
+          "sources": "§2, §5, §12, §13, §21",
+          "chapter": "first-cluster",
+          "content": {
+            "bookmark": "In one group, each partition is read by one consumer. Extra consumers sit idle, so the number of partitions limits how much work a group can share.",
+            "check": [
+              {
+                "prompt": "A topic has 4 partitions. One group has 6 consumers. How many of them read records?",
+                "options": [
+                  "All 6, taking turns",
+                  "4, one for each partition",
+                  "1, and the other 5 wait"
+                ],
+                "answer": 1,
+                "why": "Each partition belongs to one consumer in the group. With 4 partitions, 4 consumers have work and 2 are idle."
+              },
+              {
+                "prompt": "Two groups are reading the same topic. A new record arrives. Who reads it?",
+                "options": [
+                  "Both groups, each with its own offsets",
+                  "Only the group that asks for it first",
+                  "One group, and Kafka takes turns between them"
+                ],
+                "answer": 0,
+                "why": "Groups are independent. Each one reads from every partition and keeps its own place."
+              },
+              {
+                "prompt": "CURRENT-OFFSET is 40 and LOG-END-OFFSET is 100. What does the lag of 60 mean?",
+                "options": [
+                  "60 records were lost",
+                  "60 records were read twice",
+                  "60 records are waiting to be read"
+                ],
+                "answer": 2,
+                "why": "Lag is LOG-END-OFFSET minus CURRENT-OFFSET: how many records the group still has to read."
+              },
+              {
+                "prompt": "Why do all events of one order land in the same partition?",
+                "options": [
+                  "The consumer sorts them there",
+                  "They have the same key",
+                  "They were sent at the same time"
+                ],
+                "answer": 1,
+                "why": "Kafka turns the key into a partition number, so the same key gives the same partition while the number of partitions stays the same."
+              }
+            ],
+            "caseStudy": {
+              "setting": "A food delivery app (fictional) writes every order event to a Kafka topic called orders. The topic has 3 partitions and the key is the order ID. The kitchen service reads it as one consumer group, called kitchen. Each consumer can handle 100 events a minute.",
+              "events": [
+                {
+                  "when": "12:00",
+                  "what": "Lunch starts. 420 events arrive each minute, spread evenly over the partitions. The group has 3 consumers, and its lag starts to grow."
+                },
+                {
+                  "when": "12:15",
+                  "what": "The on-call engineer starts 2 more consumers in the kitchen group. Five are running now, but the lag keeps growing just as fast."
+                },
+                {
+                  "when": "12:25",
+                  "what": "The lag has reached 3,000 events. Someone suggests moving the 2 extra consumers to a new group, kitchen-2, so that they have something to read."
+                }
+              ],
+              "pipeline": [
+                "Order service · sends events, key = order ID",
+                "orders topic · 3 partitions",
+                "kitchen group · 5 consumers, 100 events a minute each"
+              ],
+              "tasks": [
+                "Why did two more consumers change nothing? Use the numbers.",
+                "What would happen if the team started the kitchen-2 group?"
+              ]
+            },
+            "debrief": [
+              {
+                "title": "Why the lag kept growing",
+                "text": [
+                  "Three partitions can be shared by three consumers at most. The two new ones had no partition, so they did nothing.",
+                  "The group could handle 3 × 100 = 300 events a minute, while 420 arrived. The lag grew by about 120 a minute with three consumers, and by the same amount with five. After 25 minutes that is 25 × 120 = 3,000 events."
+                ]
+              },
+              {
+                "title": "Why a second group is the wrong fix",
+                "text": [
+                  "A new group doesn't share the work of the first. It reads from every partition, with its own offsets.",
+                  "By default a new group starts at the end of the topic, so it reads only new events. The 3,000 waiting events would still be waiting.",
+                  "New orders would reach the kitchen twice, once from each group, and the first group would still be behind."
+                ]
+              },
+              {
+                "title": "What does help",
+                "text": [
+                  "Make each consumer faster. At 420 ÷ 3 = 140 events a minute each, the lag stops growing but doesn't shrink. At 160 each, the group handles 480 a minute, so it clears 60 a minute and the 3,000 in 50 minutes.",
+                  "Or add partitions, then consumers. At 100 events a minute each, 420 events need at least 5 consumers, so at least 5 partitions. With 6 of each, the group handles 600.",
+                  "Adding partitions has a cost: the same order ID can go to a different partition afterwards, so the order of events for orders in progress can break. Plan it for a quiet time, after the group has caught up."
+                ]
+              }
+            ],
+            "takeaway": [
+              "One partition has one reader in a group, so 3 partitions keep 3 consumers busy.",
+              "A new group keeps its own place. It doesn't share the first group's work.",
+              "Before adding consumers, compare them with the number of partitions."
+            ],
+            "honesty": "If you haven't run a consumer group in production, say so. If you have done the lab \"Share the Work\", explain it from what you saw on your own cluster: three partitions, four consumers, and one with nothing to do.",
+            "lenses": {
+              "po": {
+                "tasks": [
+                  "Which two questions would you ask the team before agreeing to add more servers?"
+                ],
+                "debrief": [
+                  {
+                    "title": "Questions that find the limit",
+                    "text": [
+                      "\"How many partitions does the topic have, and how many consumers are reading?\" That shows whether more consumers can help at all.",
+                      "\"How many events arrive each minute, and how many can we handle?\" That shows the size of the gap."
+                    ]
+                  }
+                ],
+                "sayIt": {
+                  "question": "The team wants more servers because orders are delayed. How do you check whether that will help?",
+                  "points": [
+                    "Ask what limits the work: the consumers or the partitions.",
+                    "Explain that in one group each partition has one reader.",
+                    "Compare arrivals with capacity: 420 against 300 a minute.",
+                    "Agree on a fix that closes the gap, and measure the lag afterwards."
+                  ]
+                }
+              },
+              "pm": {
+                "tasks": [
+                  "What do customers and restaurants notice, and what would you tell them now?"
+                ],
+                "debrief": [
+                  {
+                    "title": "From lag to customer impact",
+                    "text": [
+                      "The events are late, not lost. They are still in the topic, waiting to be read. That holds as long as the group reads them before Kafka deletes old records (retention).",
+                      "Lag in minutes means more to people than lag in records: the 3,000 waiting events at 300 a minute are 10 minutes of work, even if nothing new arrives."
+                    ]
+                  }
+                ],
+                "sayIt": {
+                  "question": "Orders reach the kitchen late at lunchtime. How do you explain it and decide what comes first?",
+                  "points": [
+                    "Orders are delayed, not lost, as long as they are read before Kafka deletes old records.",
+                    "Turn the lag into minutes of delay.",
+                    "Tell restaurants what to expect today.",
+                    "Put the capacity fix ahead of new features, because lunch happens every day."
+                  ]
+                }
+              },
+              "dm": {
+                "tasks": [
+                  "What is your plan for today, and for before tomorrow's lunch?"
+                ],
+                "debrief": [
+                  {
+                    "title": "Two time frames",
+                    "text": [
+                      "Today: stop starting consumers that can't help, watch the lag, and tell the restaurants. The group catches up when fewer than 300 events a minute arrive.",
+                      "Before tomorrow: choose between faster consumers and more partitions. If you add partitions, do it at a quiet time with an owner and a check afterwards."
+                    ]
+                  }
+                ],
+                "sayIt": {
+                  "question": "How would you run this incident and stop it happening again?",
+                  "points": [
+                    "Name an owner and share regular updates.",
+                    "Stop changes that don't help, such as idle consumers and a second group.",
+                    "Plan the real fix for a quiet time.",
+                    "Add a check on lag before the lunch peak."
+                  ]
+                }
+              },
+              "em": {
+                "tasks": [
+                  "What do you change first, and how do you prove that it works?"
+                ],
+                "debrief": [
+                  {
+                    "title": "The engineering choice",
+                    "text": [
+                      "Look for slow work in the consumer first. At 140 events a minute each, the lag only stops growing. Aim for about 160, so that it also shrinks. The topic stays as it is.",
+                      "If that isn't possible, move to 6 partitions and run 6 consumers. With 5, one consumer would get two partitions: 140 events a minute, when it can handle 100. Check that nothing depends on the order of events for orders in progress during the change."
+                    ]
+                  },
+                  {
+                    "title": "Proving it",
+                    "text": [
+                      "Describe the group: every partition should have a consumer, and the lag should fall while 420 events a minute arrive."
+                    ]
+                  }
+                ],
+                "sayIt": {
+                  "question": "A consumer group is behind, and adding consumers didn't help. What do you do?",
+                  "points": [
+                    "Compare the number of consumers with the number of partitions.",
+                    "Work out capacity: busy consumers × events each can handle.",
+                    "Try faster processing first.",
+                    "If you add partitions, explain that keys can move and order can break for a while.",
+                    "Confirm with the lag for each partition."
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "v3-sc-broker-down",
+          "number": 2,
+          "title": "The broker that went down",
+          "outcome": "One broker stops. One topic pauses for a moment and carries on. Another loses a third of its partitions until the broker is back.",
+          "sources": "§1, §2, §7, §9, §12",
+          "chapter": "kafka-architecture-overview",
+          "content": {
+            "bookmark": "When a broker stops, the active controller picks a new Leader from the in-sync copies. With only one copy, there is nothing to pick from.",
+            "check": [
+              {
+                "prompt": "A broker stops while it leads a partition. Other in-sync copies are still running. Who picks the new Leader?",
+                "options": [
+                  "The producer, on its next send",
+                  "The first consumer that notices",
+                  "The active controller, from the in-sync copies"
+                ],
+                "answer": 2,
+                "why": "The controllers decide who leads each partition. They choose from the copies that were in sync."
+              },
+              {
+                "prompt": "A partition has only 1 copy, and the broker holding it stops. What happens to the partition?",
+                "options": [
+                  "The controllers rebuild it from their own log",
+                  "It has no Leader until that broker is back",
+                  "Another broker serves an empty partition"
+                ],
+                "answer": 1,
+                "why": "No other broker has the data. The controllers' log holds information about the cluster, not your records."
+              },
+              {
+                "prompt": "A cluster has 3 controllers and one stops. Can it still choose new Leaders?",
+                "options": [
+                  "Yes, because 2 of 3 is a majority",
+                  "No, all 3 must be running",
+                  "Only after it is restarted"
+                ],
+                "answer": 0,
+                "why": "The controllers need a majority. With 3, one can fail."
+              },
+              {
+                "prompt": "The broker comes back. What does it do for the partitions that have other copies?",
+                "options": [
+                  "It takes back the lead at once",
+                  "It deletes its old data and stays empty",
+                  "It copies what it missed, then rejoins as an in-sync follower"
+                ],
+                "answer": 2,
+                "why": "It has to catch up with the current Leader before it counts as in sync again."
+              }
+            ],
+            "caseStudy": {
+              "setting": "A pharmacy chain (fictional) runs Kafka with 3 brokers and 3 separate controllers. The prescriptions topic has 3 partitions with 3 copies of each. The stock-alerts topic also has 3 partitions, but only 1 copy of each: someone copied the create command from their laptop. Each broker leads one partition of each topic. In stock-alerts the key is the shop ID, so all alerts for one shop go to the same partition.",
+              "events": [
+                {
+                  "when": "09:10",
+                  "what": "Broker 2 stops because of a power fault. The other two brokers and all three controllers are fine."
+                },
+                {
+                  "when": "09:11",
+                  "what": "Prescriptions pause for a moment and carry on. Stock alerts for some shops stop."
+                },
+                {
+                  "when": "09:20",
+                  "what": "The team asks: \"Kafka is supposed to survive a broker failure. Why did one topic carry on and not the other?\""
+                },
+                {
+                  "when": "10:05",
+                  "what": "Broker 2 is back. Stock alerts flow for every shop again, and the ones stored before 09:10 can be read. The team checks what happened to the alerts sent in between."
+                }
+              ],
+              "pipeline": [
+                "Controllers · 3, one active",
+                "Brokers · 3, and Broker 2 is down",
+                "prescriptions · 3 partitions, 3 copies each",
+                "stock-alerts · 3 partitions, 1 copy each"
+              ],
+              "tasks": [
+                "How many partitions in each topic lost their Leader, and what happened to each one?",
+                "Why did stock alerts stop for some shops only, and which alerts could be lost?"
+              ]
+            },
+            "debrief": [
+              {
+                "title": "What happened to prescriptions",
+                "text": [
+                  "One of its three partitions lost its Leader, the one Broker 2 led. The active controller picked a new Leader from the in-sync copies on Brokers 1 and 3.",
+                  "Producers and consumers learned about the change and carried on after a short pause. Committed records were safe, because every in-sync copy already had them.",
+                  "Until 10:05 each partition had only 2 running copies. One more broker failure would have left just 1, so getting Broker 2 back mattered for prescriptions too."
+                ]
+              },
+              {
+                "title": "What happened to stock alerts",
+                "text": [
+                  "One of its three partitions lost its Leader too, but no other broker had its data, so it had no Leader for 55 minutes. The other two kept working. Each shop's alerts always go to one partition, so only the shops in Broker 2's partition were affected.",
+                  "The records already stored on Broker 2's disk were not lost. They could be read again once it was back. If the disk itself had failed, they would have been gone.",
+                  "New alerts for that partition couldn't be stored during those 55 minutes. By default a producer keeps trying to send a record for 2 minutes, then reports a failure. So most of those alerts were lost, unless the application kept them and sent them again."
+                ]
+              },
+              {
+                "title": "What to change",
+                "text": [
+                  "Give every topic that matters 3 copies. More partitions would not have helped: partitions split the data, and copies protect it.",
+                  "A command that is right on a one-broker laptop can be wrong in production. On a laptop, 1 copy is the only choice."
+                ]
+              }
+            ],
+            "takeaway": [
+              "Copies protect a partition. More partitions don't.",
+              "The controller can only choose a new Leader from the in-sync copies.",
+              "One copy means that when its broker stops, the partition stops too."
+            ],
+            "honesty": "If you haven't been through a broker failure, say so. If you have done Chapter 5, explain what your own one-broker cluster showed you: with one copy, stopping the broker stops everything.",
+            "lenses": {
+              "po": {
+                "tasks": [
+                  "What would you ask about every new topic before it goes live?"
+                ],
+                "debrief": [
+                  {
+                    "title": "Two questions for every topic",
+                    "text": [
+                      "\"How many copies does it have?\" One copy means that a single broker failure stops part of it.",
+                      "\"What happens to the business if this topic stops for an hour?\" The answer tells you whether the extra storage is worth it."
+                    ]
+                  }
+                ],
+                "sayIt": {
+                  "question": "How do you make sure that one server failure doesn't stop a business process that uses Kafka?",
+                  "points": [
+                    "Ask which topics the process depends on.",
+                    "Check that each has 3 copies on different brokers.",
+                    "Explain what the controller does when a broker stops.",
+                    "Ask the team to test it by stopping one broker on purpose, outside production."
+                  ]
+                }
+              },
+              "pm": {
+                "tasks": [
+                  "How many shops were affected, and what do you tell them?"
+                ],
+                "debrief": [
+                  {
+                    "title": "Scope before you speak",
+                    "text": [
+                      "Prescriptions carried on after a short pause. Stock alerts stopped for 55 minutes for about a third of the shops, if shops are spread evenly. Ask the team for the exact list, and don't say \"partition\" to a shop.",
+                      "Say what you know and what you don't: alerts from before 09:10 are safe, and some sent between 09:10 and 10:05 may be missing. Ask those shops to check their stock."
+                    ]
+                  }
+                ],
+                "sayIt": {
+                  "question": "Part of a service stopped when one server failed. How do you explain it to a customer?",
+                  "points": [
+                    "Say what stopped, for how long, and what kept working.",
+                    "Explain the cause simply: this data had only one copy.",
+                    "Say what is confirmed safe and what is still being checked.",
+                    "Give the fix and a date for it."
+                  ]
+                }
+              },
+              "dm": {
+                "tasks": [
+                  "What do you check in the days after the incident?"
+                ],
+                "debrief": [
+                  {
+                    "title": "After the incident",
+                    "text": [
+                      "List every topic with only one copy, and decide with each owner whether it needs three.",
+                      "Add the number of copies to the checklist for a new topic, so a laptop command can't reach production unnoticed."
+                    ]
+                  }
+                ],
+                "sayIt": {
+                  "question": "How would you follow up after a broker failure stopped one topic but not another?",
+                  "points": [
+                    "Hold a blameless review: the command worked where it was first used.",
+                    "Find every other topic with the same gap.",
+                    "Agree owners and dates for the changes.",
+                    "Add a check to the way new topics are created."
+                  ]
+                }
+              },
+              "em": {
+                "tasks": [
+                  "How do you find the topics at risk, and how do you show that the fix works?"
+                ],
+                "debrief": [
+                  {
+                    "title": "Finding and fixing",
+                    "text": [
+                      "Describe the topics and look at Replicas. One number there means one copy.",
+                      "Create new topics with a replication factor of 3, and add copies to the ones that already exist.",
+                      "The tool for that is kafka-reassign-partitions: you list the brokers that should hold each partition, and Kafka makes the extra copies. The copying adds load, so do it at a quiet time."
+                    ]
+                  },
+                  {
+                    "title": "Proving it",
+                    "text": [
+                      "In a test cluster, stop one broker. The describe command should show a new Leader for its partitions and a shorter Isr list, while producers and consumers carry on."
+                    ]
+                  }
+                ],
+                "sayIt": {
+                  "question": "A Kafka broker fails. Walk me through what happens.",
+                  "points": [
+                    "The controller notices that the broker has stopped sending heartbeats.",
+                    "It picks a new Leader for each affected partition from the in-sync copies.",
+                    "Clients learn about the new Leader and carry on.",
+                    "A partition with one copy has no Leader until its broker is back.",
+                    "The returning broker catches up, then rejoins as an in-sync follower."
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
     {
       "name": "Phase 2 · Records, Topics & Partitions",
       "about": "Planned scenarios for the record, topic and partition chapters.",
       "scenarios": [
         {
           "id": "v3-sc-record-journey",
-          "number": 1,
+          "number": 3,
           "title": "Missing headers, skewed clocks & broken offsets (Record lifecycle incident)",
           "outcome": "An audit pipeline complained that replayed 10-day-old events vanished overnight under 7-day retention, poison-pill messages crashed trace logging before reading trace IDs, and developers tried reading Offset before Producer.send().",
           "sources": "§1, §2, §3, §8, §9",
@@ -1170,7 +1902,7 @@
         },
         {
           "id": "v3-sc-partition-remap",
-          "number": 2,
+          "number": 4,
           "title": "Delivered before it shipped (2 -> 4 partitions mid-flight)",
           "outcome": "An orders topic started with 2 partitions. During peak growth an engineer altered it to 4 partitions; keys remapped mid-flight and consumers processed ORDER-101 DELIVERED before PAID.",
           "sources": "§3, §5, §7, §10, §12, §13, §20",
@@ -1178,7 +1910,7 @@
         },
         {
           "id": "v3-sc-sizing-hotkey",
-          "number": 3,
+          "number": 5,
           "title": "Fifty consumers, zero speedup (100 MB/s & 90% hot tenant)",
           "outcome": "An analytics team scaled their consumer group to 20 workers on a 4-partition topic, saw 16 idle workers, expanded partitions, and still watched Partition 7 drown because Customer A generates 90% of traffic.",
           "sources": "§1, §7, §10, §12, §13",

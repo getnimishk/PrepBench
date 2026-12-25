@@ -1,0 +1,217 @@
+{
+  "id": "v3-sc-broker-down",
+  "number": 2,
+  "title": "The broker that went down",
+  "outcome": "One broker stops. One topic pauses for a moment and carries on. Another loses a third of its partitions until the broker is back.",
+  "sources": "§1, §2, §7, §9, §12",
+  "chapter": "kafka-architecture-overview",
+  "content": {
+    "bookmark": "When a broker stops, the active controller picks a new Leader from the in-sync copies. With only one copy, there is nothing to pick from.",
+    "check": [
+      {
+        "prompt": "A broker stops while it leads a partition. Other in-sync copies are still running. Who picks the new Leader?",
+        "options": [
+          "The producer, on its next send",
+          "The first consumer that notices",
+          "The active controller, from the in-sync copies"
+        ],
+        "answer": 2,
+        "why": "The controllers decide who leads each partition. They choose from the copies that were in sync."
+      },
+      {
+        "prompt": "A partition has only 1 copy, and the broker holding it stops. What happens to the partition?",
+        "options": [
+          "The controllers rebuild it from their own log",
+          "It has no Leader until that broker is back",
+          "Another broker serves an empty partition"
+        ],
+        "answer": 1,
+        "why": "No other broker has the data. The controllers' log holds information about the cluster, not your records."
+      },
+      {
+        "prompt": "A cluster has 3 controllers and one stops. Can it still choose new Leaders?",
+        "options": [
+          "Yes, because 2 of 3 is a majority",
+          "No, all 3 must be running",
+          "Only after it is restarted"
+        ],
+        "answer": 0,
+        "why": "The controllers need a majority. With 3, one can fail."
+      },
+      {
+        "prompt": "The broker comes back. What does it do for the partitions that have other copies?",
+        "options": [
+          "It takes back the lead at once",
+          "It deletes its old data and stays empty",
+          "It copies what it missed, then rejoins as an in-sync follower"
+        ],
+        "answer": 2,
+        "why": "It has to catch up with the current Leader before it counts as in sync again."
+      }
+    ],
+    "caseStudy": {
+      "setting": "A pharmacy chain (fictional) runs Kafka with 3 brokers and 3 separate controllers. The prescriptions topic has 3 partitions with 3 copies of each. The stock-alerts topic also has 3 partitions, but only 1 copy of each: someone copied the create command from their laptop. Each broker leads one partition of each topic. In stock-alerts the key is the shop ID, so all alerts for one shop go to the same partition.",
+      "events": [
+        {
+          "when": "09:10",
+          "what": "Broker 2 stops because of a power fault. The other two brokers and all three controllers are fine."
+        },
+        {
+          "when": "09:11",
+          "what": "Prescriptions pause for a moment and carry on. Stock alerts for some shops stop."
+        },
+        {
+          "when": "09:20",
+          "what": "The team asks: \"Kafka is supposed to survive a broker failure. Why did one topic carry on and not the other?\""
+        },
+        {
+          "when": "10:05",
+          "what": "Broker 2 is back. Stock alerts flow for every shop again, and the ones stored before 09:10 can be read. The team checks what happened to the alerts sent in between."
+        }
+      ],
+      "pipeline": [
+        "Controllers · 3, one active",
+        "Brokers · 3, and Broker 2 is down",
+        "prescriptions · 3 partitions, 3 copies each",
+        "stock-alerts · 3 partitions, 1 copy each"
+      ],
+      "tasks": [
+        "How many partitions in each topic lost their Leader, and what happened to each one?",
+        "Why did stock alerts stop for some shops only, and which alerts could be lost?"
+      ]
+    },
+    "debrief": [
+      {
+        "title": "What happened to prescriptions",
+        "text": [
+          "One of its three partitions lost its Leader, the one Broker 2 led. The active controller picked a new Leader from the in-sync copies on Brokers 1 and 3.",
+          "Producers and consumers learned about the change and carried on after a short pause. Committed records were safe, because every in-sync copy already had them.",
+          "Until 10:05 each partition had only 2 running copies. One more broker failure would have left just 1, so getting Broker 2 back mattered for prescriptions too."
+        ]
+      },
+      {
+        "title": "What happened to stock alerts",
+        "text": [
+          "One of its three partitions lost its Leader too, but no other broker had its data, so it had no Leader for 55 minutes. The other two kept working. Each shop's alerts always go to one partition, so only the shops in Broker 2's partition were affected.",
+          "The records already stored on Broker 2's disk were not lost. They could be read again once it was back. If the disk itself had failed, they would have been gone.",
+          "New alerts for that partition couldn't be stored during those 55 minutes. By default a producer keeps trying to send a record for 2 minutes, then reports a failure. So most of those alerts were lost, unless the application kept them and sent them again."
+        ]
+      },
+      {
+        "title": "What to change",
+        "text": [
+          "Give every topic that matters 3 copies. More partitions would not have helped: partitions split the data, and copies protect it.",
+          "A command that is right on a one-broker laptop can be wrong in production. On a laptop, 1 copy is the only choice."
+        ]
+      }
+    ],
+    "takeaway": [
+      "Copies protect a partition. More partitions don't.",
+      "The controller can only choose a new Leader from the in-sync copies.",
+      "One copy means that when its broker stops, the partition stops too."
+    ],
+    "honesty": "If you haven't been through a broker failure, say so. If you have done Chapter 5, explain what your own one-broker cluster showed you: with one copy, stopping the broker stops everything.",
+    "lenses": {
+      "po": {
+        "tasks": [
+          "What would you ask about every new topic before it goes live?"
+        ],
+        "debrief": [
+          {
+            "title": "Two questions for every topic",
+            "text": [
+              "\"How many copies does it have?\" One copy means that a single broker failure stops part of it.",
+              "\"What happens to the business if this topic stops for an hour?\" The answer tells you whether the extra storage is worth it."
+            ]
+          }
+        ],
+        "sayIt": {
+          "question": "How do you make sure that one server failure doesn't stop a business process that uses Kafka?",
+          "points": [
+            "Ask which topics the process depends on.",
+            "Check that each has 3 copies on different brokers.",
+            "Explain what the controller does when a broker stops.",
+            "Ask the team to test it by stopping one broker on purpose, outside production."
+          ]
+        }
+      },
+      "pm": {
+        "tasks": [
+          "How many shops were affected, and what do you tell them?"
+        ],
+        "debrief": [
+          {
+            "title": "Scope before you speak",
+            "text": [
+              "Prescriptions carried on after a short pause. Stock alerts stopped for 55 minutes for about a third of the shops, if shops are spread evenly. Ask the team for the exact list, and don't say \"partition\" to a shop.",
+              "Say what you know and what you don't: alerts from before 09:10 are safe, and some sent between 09:10 and 10:05 may be missing. Ask those shops to check their stock."
+            ]
+          }
+        ],
+        "sayIt": {
+          "question": "Part of a service stopped when one server failed. How do you explain it to a customer?",
+          "points": [
+            "Say what stopped, for how long, and what kept working.",
+            "Explain the cause simply: this data had only one copy.",
+            "Say what is confirmed safe and what is still being checked.",
+            "Give the fix and a date for it."
+          ]
+        }
+      },
+      "dm": {
+        "tasks": [
+          "What do you check in the days after the incident?"
+        ],
+        "debrief": [
+          {
+            "title": "After the incident",
+            "text": [
+              "List every topic with only one copy, and decide with each owner whether it needs three.",
+              "Add the number of copies to the checklist for a new topic, so a laptop command can't reach production unnoticed."
+            ]
+          }
+        ],
+        "sayIt": {
+          "question": "How would you follow up after a broker failure stopped one topic but not another?",
+          "points": [
+            "Hold a blameless review: the command worked where it was first used.",
+            "Find every other topic with the same gap.",
+            "Agree owners and dates for the changes.",
+            "Add a check to the way new topics are created."
+          ]
+        }
+      },
+      "em": {
+        "tasks": [
+          "How do you find the topics at risk, and how do you show that the fix works?"
+        ],
+        "debrief": [
+          {
+            "title": "Finding and fixing",
+            "text": [
+              "Describe the topics and look at Replicas. One number there means one copy.",
+              "Create new topics with a replication factor of 3, and add copies to the ones that already exist.",
+              "The tool for that is kafka-reassign-partitions: you list the brokers that should hold each partition, and Kafka makes the extra copies. The copying adds load, so do it at a quiet time."
+            ]
+          },
+          {
+            "title": "Proving it",
+            "text": [
+              "In a test cluster, stop one broker. The describe command should show a new Leader for its partitions and a shorter Isr list, while producers and consumers carry on."
+            ]
+          }
+        ],
+        "sayIt": {
+          "question": "A Kafka broker fails. Walk me through what happens.",
+          "points": [
+            "The controller notices that the broker has stopped sending heartbeats.",
+            "It picks a new Leader for each affected partition from the in-sync copies.",
+            "Clients learn about the new Leader and carry on.",
+            "A partition with one copy has no Leader until its broker is back.",
+            "The returning broker catches up, then rejoins as an in-sync follower."
+          ]
+        }
+      }
+    }
+  }
+}

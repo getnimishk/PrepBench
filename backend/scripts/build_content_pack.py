@@ -16,9 +16,13 @@ from the sources and fails if the two differ, so neither can drift.
 Source format:
 
 - `src/pack.json`: the pack's own fields (pack_id, version, title, summary,
-  docs_url, source_notes), and optionally `diagnostic_questions` and
+  docs_url, source_notes), and optionally `diagnostic_questions`,
   `scenario_levels`, each level a name, an about line and the numbers of its
-  scenarios.
+  scenarios, and `chapter_groups`, each group a title, an about line and the ids
+  of its chapters. A chapter in no group is listed after the groups. `experiments`
+  names the Learning Lab experiments (slug) a chapter is enough for.
+- `src/labs/NN-<id>.md`: a hands-on lab, written like a chapter, whose front
+  matter also has `chapter` (the last one it needs) and `minutes`.
 - `src/scenarios/NN-<slug>.json`, one per written scenario: the scenario as the
   app reads it (id, number, title, outcome, sources, chapter, content). A
   chapter's `practice_links` are built from the scenarios that name it, so the
@@ -27,7 +31,8 @@ Source format:
   `key: value` lines (id, title, summary, sources) between `---` lines, then
   sections, each starting `## Heading`. A section's Markdown becomes the block's
   `md`; a pipe table at the very end of a section becomes its `table`. Lines
-  inside ``` fences are never read as headings or tables.
+  inside ``` fences are never read as headings or tables. A ```scene fence is an
+  interactive 3D figure (app/content/scenes.py): its JSON is checked here.
 """
 import json
 import re
@@ -35,7 +40,11 @@ import sys
 from pathlib import Path
 from typing import Dict, List, Optional
 
-PACKS_DIR = Path(__file__).resolve().parent.parent / "app" / "content" / "packs"
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(BACKEND_DIR))
+from app.content.scenes import scenes_in  # noqa: E402  (this script runs from anywhere)
+
+PACKS_DIR = BACKEND_DIR / "app" / "content" / "packs"
 
 _FENCE = re.compile(r"^\s*```")
 
@@ -97,7 +106,7 @@ def _block(heading: str, lines: List[str]) -> dict:
     return block
 
 
-def _chapter(path: Path) -> dict:
+def _chapter(path: Path, extra: tuple = ()) -> dict:
     text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
     m = re.match(r"---\n(.*?)\n---\n", text, re.S)
     if not m:
@@ -106,7 +115,7 @@ def _chapter(path: Path) -> dict:
     for line in m.group(1).split("\n"):
         key, _, value = line.partition(":")
         meta[key.strip()] = value.strip()
-    for key in ("id", "title", "summary", "sources"):
+    for key in ("id", "title", "summary", "sources", *extra):
         if not meta.get(key):
             raise ValueError(f"{path.name}: front matter needs {key!r}")
     blocks = [_block(s["heading"], s["lines"]) for s in _split_sections(text[m.end():])]
@@ -115,8 +124,23 @@ def _chapter(path: Path) -> dict:
         "title": meta["title"],
         "summary": meta["summary"],
         "sources": meta["sources"],
+        **{key: meta[key] for key in extra},
         "blocks": blocks,
     }
+
+
+def _labs(src: Path) -> List[dict]:
+    labs = [_chapter(p, ("chapter", "minutes")) for p in sorted((src / "labs").glob("[0-9][0-9]-*.md"))]
+    return [{**lab, "minutes": int(lab["minutes"])} for lab in labs]
+
+
+def _check_practice(labs: List[dict], experiments: List[dict], chapters: List[dict]) -> None:
+    ids = {c["id"] for c in chapters}
+    unknown = [p for p in [*labs, *experiments] if p["chapter"] not in ids]
+    if unknown:
+        raise ValueError(f"practice names unknown chapters: {[p['chapter'] for p in unknown]}")
+    if len({lab["id"] for lab in labs}) != len(labs):
+        raise ValueError("two labs share an id")
 
 
 def _scenarios(src: Path, levels: List[dict]) -> List[dict]:
@@ -135,6 +159,29 @@ def _scenarios(src: Path, levels: List[dict]) -> List[dict]:
     ]
 
 
+def _check_groups(groups: List[dict], chapters: List[dict]) -> None:
+    """Groups follow the chapter order, so the numbers shown on the guide page never jump back."""
+    ids = [c["id"] for c in chapters]
+    grouped = [cid for group in groups for cid in group["chapters"]]
+    if grouped != [cid for cid in ids if cid in grouped]:
+        raise ValueError(f"chapter_groups name {grouped}; expected chapters once each, in this order: {ids}")
+
+
+def _check_scenes(chapters: List[dict]) -> None:
+    """Every 3D figure parses and agrees with itself, and its id is used once in the pack."""
+    seen: Dict[str, str] = {}
+    for chapter in chapters:
+        for block in chapter["blocks"]:
+            try:
+                scenes = scenes_in(block.get("md"))
+            except ValueError as err:
+                raise ValueError(f"{chapter['id']}, {block['heading']!r}: bad scene: {err}") from err
+            for scene in scenes:
+                if scene.id in seen:
+                    raise ValueError(f"scene {scene.id!r} is in both {seen[scene.id]} and {chapter['id']}")
+                seen[scene.id] = chapter["id"]
+
+
 def build(pack_id: str, packs_dir: Path = PACKS_DIR) -> dict:
     src = packs_dir / pack_id / "src"
     pack = json.loads((src / "pack.json").read_text(encoding="utf-8"))
@@ -148,7 +195,19 @@ def build(pack_id: str, packs_dir: Path = PACKS_DIR) -> dict:
         ]
         if links:
             chapter["practice_links"] = links
+    groups = pack.pop("chapter_groups", [])
+    _check_groups(groups, chapters)
+    _check_scenes(chapters)
+    experiments = pack.pop("experiments", [])
+    labs = _labs(src)
+    _check_practice(labs, experiments, chapters)
     pack["chapters"] = chapters
+    if groups:
+        pack["chapter_groups"] = groups
+    if experiments:
+        pack["experiments"] = experiments
+    if labs:
+        pack["labs"] = labs
     pack["scenario_levels"] = levels
     pack["diagnostic_questions"] = diagnostics
     return pack

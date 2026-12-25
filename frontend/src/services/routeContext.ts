@@ -52,8 +52,11 @@ export const ROUTES: ReadonlyArray<RouteContext> = [
   ]),
   ...group('domain', 'page', ['/learn', '/roadmaps', '/workspace', '/evidence', '/scenarios']),
   ...group('domain', 'pack', [
-    '/learn/guides/:packId', '/learn/guides/:packId/:chapterId', '/scenarios/:packId/:scenarioId',
-    '/lab/adf', '/lab/adf/:slug', '/lab/kafka', '/lab/kafka/:slug', '/lab/databricks', '/lab/databricks/:slug',
+    '/learn/guides/:packId', '/learn/guides/:packId/:chapterId',
+    '/learn/guides/:packId/:chapterId/figures/:sceneId',
+    '/scenarios/:packId/:scenarioId',
+    '/lab/adf', '/lab/adf/:slug', '/lab/kafka', '/lab/kafka/:slug', '/lab/kafka/hands-on/:labId',
+    '/lab/databricks', '/lab/databricks/:slug',
   ]),
   ...group('domain', null, [
     '/', '/say-it', '/roadmaps/:roadmapId', '/roadmaps/:roadmapId/edit', '/roadmaps/:roadmapId/topics/:topicId',

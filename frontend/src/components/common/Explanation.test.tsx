@@ -64,6 +64,12 @@ describe('Explanation in a study guide', () => {
     expect(container.querySelector('em code')?.textContent).toBe('send()');
   });
 
+  it('draws code inside bold as code, without its backticks', () => {
+    const { container } = render(<Explanation text={'- **`-t`** is the ID'} guide />);
+    expect(container.querySelector('strong code')?.textContent).toBe('-t');
+    expect(container.textContent).not.toContain('`');
+  });
+
   it('leaves the same markers alone outside a guide', () => {
     const { container } = render(<Explanation text={'### Not a heading\n> not a quote\nA *word*'} />);
     expect(screen.queryByRole('heading')).toBeNull();

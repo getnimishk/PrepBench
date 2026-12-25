@@ -11,11 +11,11 @@ The prediction is write-once, so you cannot change it after seeing the result. E
 
 This page explains how the labs are built and the rules behind them. To learn how to *use* them, station by station, see **[How to use the Learning Lab](Learning-Lab-Guide)**.
 
-There are five sandboxes.
+There are five sandboxes. The sidebar and the Learning Lab page show only the ones for the preparation or Domain you are working in; with nothing chosen, the Learning Lab page shows them all.
 
 | Sandbox | Route | Who it is for |
 |---|---|---|
-| **Agile Metrics** | `/chart-sandbox` | Everyone. No preparation is needed |
+| **Agile Metrics** | `/chart-sandbox` | Scrum (PSM I), or with no preparation chosen |
 | **ADF Behaviour Lab** | `/lab/adf` | A preparation with the `adf` content pack attached |
 | **Kafka Lab** | `/lab/kafka` | A preparation with the `kafka` content pack attached |
 | **Databricks Lab** | `/lab/databricks` | A preparation with the `databricks` content pack attached |

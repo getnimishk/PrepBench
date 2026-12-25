@@ -16,40 +16,31 @@ import { ErrorState } from '../common/States';
 import { Actions, Detail, Note, Panel, PanelHead, Pill, Row, Section } from '../ui/primitives';
 import { classifyResource } from '../../utils/resourceClassification';
 import { usePrepLink } from '../../context/usePrepLink';
+import { chapterSections, numberedChapters } from '../../services/chapterGroups';
+import { ChapterRow, GuidePhases } from '../guide/GuidePhases';
 import { GuideReader } from './studyTopics';
 
-/** One attached pack's chapters, each with a way to read it. */
+/** One attached pack: its phases, each in its own panel, or all its chapters in one. */
 const GuidePackPanel: React.FC<{ pack: ContentPackDetail }> = ({ pack }) => {
   const prepLink = usePrepLink();
+  const sections = chapterSections(pack);
   return (
-    <Panel component="section" aria-labelledby={`guide-${pack.pack_id}`}>
-      <PanelHead
-        eyebrow="Relevant Guide"
-        title={pack.title}
-        titleId={`guide-${pack.pack_id}`}
-        aside={<Button variant="outlined" component={RouterLink} to={prepLink(`/learn/guides/${pack.pack_id}`)}>All chapters</Button>}
-      >
-        <Detail>{pack.chapters.length} chapters · Shared study reference material</Detail>
-      </PanelHead>
-      {pack.chapters.map((c, i) => (
-        <Row
-          key={c.id}
-          title={`${i + 1} · ${c.title}`}
-          detail={c.summary}
-          action={(
-            <Button
-              size="small"
-              variant="outlined"
-              component={RouterLink}
-              to={prepLink(`/learn/guides/${pack.pack_id}/${c.id}`)}
-              aria-label={`Read chapter ${i + 1}: ${c.title}`}
-            >
-              Read
-            </Button>
-          )}
-        />
-      ))}
-    </Panel>
+    <>
+      <Panel component="section" aria-labelledby={`guide-${pack.pack_id}`}>
+        <PanelHead
+          eyebrow="Relevant Guide"
+          title={pack.title}
+          titleId={`guide-${pack.pack_id}`}
+          aside={<Button variant="outlined" component={RouterLink} to={prepLink(`/learn/guides/${pack.pack_id}`)}>All chapters</Button>}
+        >
+          <Detail>{pack.chapters.length} chapters · Shared study reference material</Detail>
+        </PanelHead>
+        {sections.length === 0 && numberedChapters(pack).map((entry) => (
+          <ChapterRow key={entry.chapter.id} packId={pack.pack_id} entry={entry} />
+        ))}
+      </Panel>
+      {sections.length > 0 && <GuidePhases pack={pack} sections={sections} />}
+    </>
   );
 };
 

@@ -3,10 +3,14 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import React from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { withActive } from '../test/activeContext';
 import { LearningLabPage } from './LearningLabPage';
+
+// Nothing chosen: every lab is shown. What a chosen context shows is in HandsOnLabPage.test.tsx.
+vi.mock('../context/PreparationContext', () => ({ usePreparation: () => withActive({ selected: null, loading: false }) }));
 
 describe('LearningLabPage', () => {
   const renderPage = () =>

@@ -6,12 +6,16 @@ import React, { useEffect, useState } from 'react';
 import { Link as RouterLink, useParams, useSearchParams } from 'react-router-dom';
 import { Box, Button } from '@mui/material';
 import { getChapterReads } from '../services/api';
-import { packSourceLabel, readPreviewVersion, withPreview } from '../services/packSource';
+import { packSourceLabel, readPreviewVersion } from '../services/packSource';
 import { usePreparation } from '../context/PreparationContext';
 import { ErrorState, LoadingState } from '../components/common/States';
-import { Actions, Detail, Note, PageHead, Panel, PanelHead, Pill, Row } from '../components/ui/primitives';
+import { Actions, Detail, Note, PageHead, Panel, PanelHead, Pill } from '../components/ui/primitives';
+import { ChapterRow, GuidePhases } from '../components/guide/GuidePhases';
 import { usePrepLink } from '../context/usePrepLink';
 import { useGuidePack } from '../hooks/useGuidePack';
+import { chapterSections, numberedChapters } from '../services/chapterGroups';
+
+const READING_ORDER = 'Read in order the first time; each chapter stands on its own after that.';
 
 /**
  * A built-in guide in the Study Library: what the pack covers, and its chapters.
@@ -73,6 +77,9 @@ export const GuidePage: React.FC = () => {
     );
   }
 
+  const readMark = (chapterId: string) => (readIds.has(chapterId) ? <Pill tone="success">Read here</Pill> : null);
+  const sections = chapterSections(pack);
+
   return (
     <Box>
       <PageHead eyebrow="Study Library · Guide" title={pack.title} sub={pack.summary} />
@@ -98,33 +105,20 @@ export const GuidePage: React.FC = () => {
 
       {pack.chapters.length === 0 ? (
         <Panel><Detail>This guide has no chapters yet.</Detail></Panel>
-      ) : (
+      ) : sections.length === 0 ? (
         <Panel component="section" aria-labelledby="guide-chapters">
           <PanelHead title={`${pack.chapters.length} chapters`} titleId="guide-chapters">
-            <Detail>Read in order the first time; each chapter stands on its own after that.</Detail>
+            <Detail>{READING_ORDER}</Detail>
           </PanelHead>
-          {pack.chapters.map((c, i) => (
-            <Row
-              key={c.id}
-              title={`${i + 1} · ${c.title}`}
-              detail={c.summary}
-              action={(
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  {readIds.has(c.id) && <Pill tone="success">Read here</Pill>}
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    component={RouterLink}
-                    to={prepLink(withPreview(`/learn/guides/${pack.pack_id}/${c.id}`, preview))}
-                    aria-label={`Read chapter ${i + 1}: ${c.title}`}
-                  >
-                    Read
-                  </Button>
-                </Box>
-              )}
-            />
+          {numberedChapters(pack).map((entry) => (
+            <ChapterRow key={entry.chapter.id} packId={pack.pack_id} entry={entry} preview={preview} aside={readMark(entry.chapter.id)} />
           ))}
         </Panel>
+      ) : (
+        <>
+          <Detail sx={{ mb: '16px' }}>{pack.chapters.length} chapters. {READING_ORDER}</Detail>
+          <GuidePhases pack={pack} sections={sections} preview={preview} aside={readMark} />
+        </>
       )}
 
       <Actions sx={{ mt: '16px' }}>

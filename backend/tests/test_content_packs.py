@@ -213,7 +213,19 @@ EXPECTED_CHAPTER_REFERENCES = {
     ],
     # Kafka v3, the learner's topic-by-topic draft.
     "kafka": [
-        ("hot-partitions-and-ordering", 6, "topics-and-partitions"),
+        ("event-streaming-fundamentals", 2, "kafka-introduction"),
+        ("kafka-introduction", 3, "kafka-core-concepts"),
+        ("kafka-introduction", 3, "kafka-core-concepts"),
+        ("kafka-core-concepts", 4, "kafka-architecture-overview"),
+        ("kafka-architecture-overview", 2, "kafka-introduction"),
+        ("kafka-architecture-overview", 2, "kafka-introduction"),
+        ("kafka-architecture-overview", 5, "first-cluster"),
+        ("first-cluster", 4, "kafka-architecture-overview"),
+        ("first-cluster", 6, "kafka-record-structure"),
+        ("kafka-record-structure", 5, "first-cluster"),
+        ("kafka-record-structure", 5, "first-cluster"),
+        ("kafka-record-structure", 7, "topics-and-partitions"),
+        ("hot-partitions-and-ordering", 7, "topics-and-partitions"),
     ],
     # Kafka v2, the published 21-chapter guide.
     "kafka@2": [
@@ -413,13 +425,13 @@ def test_adf_pack_shape():
 
 
 def test_kafka_pack_shape():
-    # v3, the learner's topic-by-topic draft: 7 topic chapters plus their delivery rewrite, 3 planned scenarios,
+    # v3, the learner's topic-by-topic draft: 7 topic chapters plus their delivery rewrite, 2 written and 3 planned scenarios,
     # and the two diagnostic
     # questions whose topics it covers.
     pack = _pack("kafka")
-    assert pack.chapter_count == 8
-    assert pack.scenario_count == 3
-    assert pack.written_scenario_count == 0
+    assert pack.chapter_count == 9
+    assert pack.scenario_count == 5
+    assert pack.written_scenario_count == 2
     assert [q.chapter for q in pack.diagnostic_questions] == ["kafka-introduction", "hot-partitions-and-ordering"]
 
     v2 = _pack("kafka@2")
@@ -620,7 +632,7 @@ def test_list_content_packs():
     by_id = {p["pack_id"]: p for p in resp.json()}
     assert by_id["adf"]["chapter_count"] == 23
     assert by_id["adls"]["chapter_count"] == 11
-    assert by_id["kafka"]["chapter_count"] == 8
+    assert by_id["kafka"]["chapter_count"] == 9
     assert by_id["databricks"]["chapter_count"] == 24
 
 
@@ -738,7 +750,11 @@ ADF_V1_FINGERPRINT = "1defc4f2bb28e15232c722be4139d07cce4c3891c09cc60286bce2c220
 def _canonical_hash(pack) -> str:
     import hashlib
 
-    payload = json.dumps(pack.model_dump(mode="json"), sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    data = pack.model_dump(mode="json")
+    for key in ("chapter_groups", "experiments", "labs"):  # added after these versions were published; none of them has any
+        if not data[key]:
+            del data[key]
+    payload = json.dumps(data, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 

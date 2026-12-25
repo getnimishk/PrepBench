@@ -877,6 +877,34 @@
         "title": "Chapter",
         "type": "object"
       },
+      "ChapterGroup": {
+        "additionalProperties": false,
+        "description": "A named run of chapters, such as \"Phase 1 · Introduction\", for the guide page.",
+        "properties": {
+          "about": {
+            "title": "About",
+            "type": "string"
+          },
+          "chapters": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Chapters",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "about",
+          "chapters"
+        ],
+        "title": "ChapterGroup",
+        "type": "object"
+      },
       "ChapterReadRequest": {
         "additionalProperties": false,
         "description": "Mark a built-in chapter read here, or undo it (§6.8, decision 21).\n\nExactly one context: a chapter is read in a Track or a Domain, never in none.",
@@ -1430,6 +1458,13 @@
       "ContentPackDetail": {
         "description": "The full pack, `GET /content-packs/{pack_id}`.",
         "properties": {
+          "chapter_groups": {
+            "items": {
+              "$ref": "#/components/schemas/ChapterGroup"
+            },
+            "title": "Chapter Groups",
+            "type": "array"
+          },
           "chapters": {
             "items": {
               "$ref": "#/components/schemas/Chapter"
@@ -1447,6 +1482,20 @@
           "docs_url": {
             "title": "Docs Url",
             "type": "string"
+          },
+          "experiments": {
+            "items": {
+              "$ref": "#/components/schemas/PackExperiment"
+            },
+            "title": "Experiments",
+            "type": "array"
+          },
+          "labs": {
+            "items": {
+              "$ref": "#/components/schemas/HandsOnLab"
+            },
+            "title": "Labs",
+            "type": "array"
           },
           "pack_id": {
             "title": "Pack Id",
@@ -1484,6 +1533,9 @@
           "docs_url",
           "source_notes",
           "chapters",
+          "chapter_groups",
+          "experiments",
+          "labs",
           "scenario_levels",
           "diagnostic_questions"
         ],
@@ -4681,6 +4733,54 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "HandsOnLab": {
+        "additionalProperties": false,
+        "description": "Steps the learner runs on their own installation. PrepBench runs and records nothing.",
+        "properties": {
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/GuideBlock"
+            },
+            "title": "Blocks",
+            "type": "array"
+          },
+          "chapter": {
+            "title": "Chapter",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "minutes": {
+            "title": "Minutes",
+            "type": "integer"
+          },
+          "sources": {
+            "title": "Sources",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "summary",
+          "sources",
+          "chapter",
+          "minutes",
+          "blocks"
+        ],
+        "title": "HandsOnLab",
+        "type": "object"
+      },
       "HistoryOp": {
         "additionalProperties": false,
         "properties": {
@@ -7227,6 +7327,26 @@
           "href"
         ],
         "title": "OtherPreparationItem",
+        "type": "object"
+      },
+      "PackExperiment": {
+        "additionalProperties": false,
+        "description": "A Learning Lab experiment (its slug) that a chapter of this version is enough for.",
+        "properties": {
+          "chapter": {
+            "title": "Chapter",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "chapter"
+        ],
+        "title": "PackExperiment",
         "type": "object"
       },
       "PackFollower": {

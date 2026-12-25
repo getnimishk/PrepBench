@@ -41,7 +41,9 @@ const ROUTES = (
   '/lab/adf/fault-tolerance', '/lab/adf/fault-tolerance?mode=bad-rows', '/lab/kafka', '/lab/kafka/log', '/lab/kafka/failures?mode=retries', '/lab/databricks', '/lab/databricks/retention', '/lab/databricks/governance?mode=drop', '/review', '/exam-setup', '/question-bank', '/analytics', '/workspace', '/evidence', '/say-it',
   '/lab', '/chart-sandbox', '/databricks-sandbox', '/databricks-sandbox?station=d', '/databricks-sandbox?station=i', '/databricks-sandbox?pack=jd-po-005-v1', '/scenarios', '/scenarios/adf/1',
   '/design-reviews/1', '/system-design', '/interview-practice', '/preparations/new', `/preparations/${prepId}/edit`,
-  '/learn', '/learn/guides/adf', '/learn/guides/adf/pitfalls',
+  '/learn', '/learn/guides/adf', '/learn/guides/adf/pitfalls', '/learn/guides/kafka/kafka-introduction',
+  '/learn/guides/kafka/kafka-introduction/figures/what-is-kafka', '/learn/guides/kafka/kafka-architecture-overview/figures/kafka-cluster',
+  '/learn/guides/kafka', '/lab/kafka/hands-on/predict-the-lag',
   `/roadmaps/${roadmapId}/topics/${topicId}/guide`,
   // A multi-sheet roadmap: its scrolling tab strip, a reference sheet and a plan sheet.
   `/roadmaps/${sheets.roadmapId}`, `/roadmaps/${sheets.roadmapId}?resource=${sheets.referenceId}`,

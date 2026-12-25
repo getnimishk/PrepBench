@@ -27,6 +27,7 @@ chapter 8, the learner's rewrite of v2's `delivery` chapter (same id), and 3 pla
 scenarios (listed, not yet written). The sources under `src/` are v3's; v2's are
 in git history, and its published file is pinned by fingerprint.
 """
+import json
 import re
 import sys
 from pathlib import Path
@@ -34,6 +35,7 @@ from pathlib import Path
 import pytest
 
 from app.content import packs as pack_store
+from app.content.scenes import scenes_in
 from app.services.content_pack_service import get_pack_roadmap_alignments, normalize_topic_title
 
 BACKEND = Path(__file__).resolve().parents[1]
@@ -201,13 +203,14 @@ def test_every_table_header_cell_has_text(version):
                 assert all(cell.strip() for cell in block.table.head), f"{chapter.id}/{block.heading}"
 
 
-@pytest.mark.parametrize("version, count", [(V2, 5), (LATEST, 9)])
+@pytest.mark.parametrize("version, count", [(V2, 5), (LATEST, 10)])
 def test_every_figure_the_guide_shows_exists(version, count):
     public = REPO / "frontend" / "public"
     figures = []
     for chapter in _kafka(version).chapters:
         for block in chapter.blocks:
             figures += re.findall(r"^!\[[^\]]+\]\(([^)\s]+)\)$", block.md or "", re.M)
+            figures += [scene.fallback.src for scene in scenes_in(block.md)]
     assert len(figures) == count
     assert all(path.startswith("/assets/content/packs/kafka/") for path in figures), figures
     for path in figures:
@@ -254,7 +257,11 @@ def _canonical_hash(pack) -> str:
     import hashlib
     import json
 
-    payload = json.dumps(pack.model_dump(mode="json"), sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    data = pack.model_dump(mode="json")
+    for key in ("chapter_groups", "experiments", "labs"):  # added after these versions were published; none of them has any
+        if not data[key]:
+            del data[key]
+    payload = json.dumps(data, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
@@ -284,6 +291,7 @@ V3_CHAPTERS = [
     "kafka-introduction",
     "kafka-core-concepts",
     "kafka-architecture-overview",
+    "first-cluster",
     "kafka-record-structure",
     "topics-and-partitions",
     "hot-partitions-and-ordering",
@@ -291,21 +299,70 @@ V3_CHAPTERS = [
 ]
 
 
-def test_v3_has_its_eight_chapters_in_order():
+def test_v3_has_its_nine_chapters_in_order():
     assert [c.id for c in _kafka().chapters] == V3_CHAPTERS
 
 
-def test_v3_scenarios_are_planned_and_cite_real_notes_sections():
-    """Listed under their chapter, not yet written: the page says so and the chapter doesn't link them."""
+def test_v3_groups_its_chapters_into_the_learners_phases():
+    """The learner's own grouping. Chapter 9 is in no phase yet, so the page lists it after them."""
+    assert [(g.title, g.chapters) for g in _kafka().chapter_groups] == [
+        ("Phase 1 · Introduction", V3_CHAPTERS[:5]),
+        ("Phase 2 · Core Foundations: Records, Topics & Partitions", V3_CHAPTERS[5:8]),
+    ]
+
+
+@pytest.mark.parametrize("bad", [["one", "missing"], ["one", "one"], ["two", "one"]])
+def test_the_builder_refuses_a_group_with_unknown_repeated_or_reordered_chapters(bad):
+    chapters = [{"id": "one"}, {"id": "two"}, {"id": "three"}]
+    build_content_pack._check_groups([{"title": "A", "about": "a", "chapters": ["one", "two"]}], chapters)
+    with pytest.raises(ValueError, match="chapter_groups"):
+        build_content_pack._check_groups([{"title": "A", "about": "a", "chapters": bad}], chapters)
+
+
+def test_v3_has_two_written_scenarios_and_three_planned_ones():
+    """The Phase 1 ones are written; the others are listed as not written yet, and can't be opened."""
     notes = NOTES.read_text(encoding="utf-8")
     sections = {int(n) for n in re.findall(r"^## (\d+)\. ", notes, re.M)}
     scenarios = _scenarios(LATEST)
-    assert [s.number for s in scenarios] == [1, 2, 3]
+    assert [s.number for s in scenarios] == [1, 2, 3, 4, 5]
+    assert [s.content is not None for s in scenarios] == [True, True, False, False, False]
+    assert {s.chapter for s in scenarios if s.content} <= set(V3_CHAPTERS[:5])
     for s in scenarios:
-        assert s.content is None, s.id
         assert s.chapter in V3_CHAPTERS, s.id
         cited = {int(n) for n in re.findall(r"§(\d+)", s.sources)}
         assert cited and cited <= sections, s.id
+
+
+def test_phase_1_practice_needs_only_phase_1():
+    """Labs, experiments and scenarios for Phase 1 stay inside chapters 1 to 5."""
+    pack = _kafka()
+    phase1 = set(V3_CHAPTERS[:5])
+    assert [(e.slug, e.chapter) for e in pack.experiments] == [("groups", "kafka-core-concepts")]
+    assert [lab.id for lab in pack.labs] == ["predict-the-lag", "share-the-work"]
+    commands = set(re.findall(r"^(kafka-[\w-]+\.bat)", "\n".join(b.md or "" for c in pack.chapters[:5] for b in c.blocks), re.M))
+    for lab in pack.labs:
+        text = "\n".join(b.md or "" for b in lab.blocks)
+        assert lab.chapter in phase1
+        # The page keeps these headings closed (HandsOnLabPage.tsx), so a prediction comes first.
+        headings = [b.heading or "" for b in lab.blocks]
+        assert "Answers" in headings and any(h.endswith(": What you should see") for h in headings)
+        assert set(re.findall(r"^(kafka-[\w-]+\.bat)", text, re.M)) <= commands
+        assert {int(n) for n in re.findall(r"Chapter (\d+)", text)} <= {1, 2, 3, 4, 5}
+    later = ("acks", "min.insync", "idempot", "transaction", "hot partition")
+    for text in [json.dumps(s.content, ensure_ascii=False) for s in _scenarios(LATEST) if s.content] + \
+            [b.md or "" for lab in pack.labs for b in lab.blocks]:
+        assert not [w for w in later if w in text.lower()]
+
+
+def test_the_builder_refuses_practice_for_an_unknown_chapter():
+    chapters = [{"id": "one"}]
+    build_content_pack._check_practice([{"id": "a", "chapter": "one"}], [{"slug": "x", "chapter": "one"}], chapters)
+    with pytest.raises(ValueError, match="unknown chapters"):
+        build_content_pack._check_practice([], [{"slug": "x", "chapter": "two"}], chapters)
+
+
+def _written(version: int):
+    return [s for s in _scenarios(version) if s.content]
 
 
 def test_eighteen_written_scenarios_numbered_in_order():
@@ -323,9 +380,10 @@ def test_each_scenario_cites_real_notes_sections():
         assert cited and cited <= sections, f"scenario {s.id} cites {sorted(cited - sections) or 'nothing'}"
 
 
-def test_each_scenario_has_the_shape_the_scenario_page_reads():
+@pytest.mark.parametrize("version", [V2, LATEST])
+def test_each_scenario_has_the_shape_the_scenario_page_reads(version):
     """The page keys lists by their text, so repeated lines in one list would collide."""
-    for s in _scenarios():
+    for s in _written(version):
         c = s.content
         where = f"scenario {s.id}"
         assert c["bookmark"].strip() and c["honesty"].strip(), where
@@ -356,19 +414,63 @@ def test_chapters_link_to_the_scenarios_that_practise_them(version):
         assert [link.scenario_id for link in chapter.practice_links] == by_chapter.get(chapter.id, []), chapter.id
 
 
-def test_scenarios_use_current_tool_options_and_never_teach_zookeeper():
+@pytest.mark.parametrize("version", [V2, LATEST])
+def test_scenarios_use_current_tool_options_and_never_teach_zookeeper(version):
     import json
 
-    for s in _scenarios():
+    for s in _written(version):
         text = json.dumps(s.content, ensure_ascii=False)
         assert "ZooKeeper" not in text, s.id
         for old, new in DEPRECATED_OPTIONS.items():
             assert not re.search(re.escape(old) + r"(?![\w.-])", text), f"scenario {s.id} uses {old}: use {new}"
 
 
-def test_correct_answers_are_spread_over_the_option_positions():
+@pytest.mark.parametrize("version", [V2, LATEST])
+def test_correct_answers_are_spread_over_the_option_positions(version):
     """If the right answer is nearly always in one place, the check tests guessing, not understanding."""
     from collections import Counter
 
-    positions = Counter(q["answer"] for s in _scenarios() for q in s.content["check"])
+    positions = Counter(q["answer"] for s in _written(version) for q in s.content["check"])
     assert max(positions.values()) <= sum(positions.values()) / 2, positions
+
+
+# ---- 3D figures -------------------------------------------------------------
+
+def _scene_json(**changes):
+    scene = next(s for c in _kafka().chapters for b in c.blocks for s in scenes_in(b.md)).model_dump()
+    return "```scene\n" + json.dumps({**scene, **changes}) + "\n```"
+
+
+def test_every_scene_cites_sections_the_notes_have():
+    notes = NOTES.read_text(encoding="utf-8")
+    sections = {int(n) for n in re.findall(r"^## (\d+)\. ", notes, re.M)}
+    scenes = [(c.id, s) for c in _kafka().chapters for b in c.blocks for s in scenes_in(b.md)]
+    assert [(chapter, s.id) for chapter, s in scenes] == [
+        ("kafka-introduction", "what-is-kafka"), ("kafka-architecture-overview", "kafka-cluster"),
+    ]
+    for _, scene in scenes:
+        for sources in [scene.sources, *(step.sources for step in scene.steps)]:
+            cited = {int(n) for n in re.findall(r"§(\d+)", sources)}
+            assert cited and cited <= sections, sources
+
+
+@pytest.mark.parametrize("bad, message", [
+    ({"extra": 1}, "extra"),
+    ({"sources": "the docs"}, "sources"),
+    ({"steps": [{"title": "t", "body": "b", "sources": "§1", "highlight": ["nobody"], "camera": "whole"}]}, "unknown parts"),
+    ({"steps": [{"title": "t", "body": "b", "sources": "§1", "camera": "nowhere"}]}, "unknown camera"),
+])
+def test_a_broken_scene_is_refused(bad, message):
+    assert scenes_in(_scene_json())
+    with pytest.raises(ValueError, match=message):
+        scenes_in(_scene_json(**bad))
+
+
+def test_the_builder_names_the_chapter_of_a_broken_or_repeated_scene():
+    with pytest.raises(ValueError, match="one.*bad scene"):
+        build_content_pack._check_scenes([{"id": "one", "blocks": [{"heading": "H", "md": "```scene\n{}\n```"}]}])
+    with pytest.raises(ValueError, match="closed"):
+        scenes_in("```scene\n{}")
+    block = {"heading": "H", "md": _scene_json()}
+    with pytest.raises(ValueError, match="both one and two"):
+        build_content_pack._check_scenes([{"id": "one", "blocks": [block]}, {"id": "two", "blocks": [block]}])

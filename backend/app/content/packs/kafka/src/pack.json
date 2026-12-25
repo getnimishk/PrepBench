@@ -5,14 +5,50 @@
   "summary": "Version 3 · Topic-by-topic study guide organized by curriculum topic, learning objective, and success criteria (Kafka 4.x context).",
   "docs_url": "https://kafka.apache.org/43/",
   "source_notes": "docs/research/kafka-documentation-notes.md",
+  "chapter_groups": [
+    {
+      "title": "Phase 1 · Introduction",
+      "about": "Event streaming fundamentals, how Kafka differs from traditional queues, the eight core terms, the KRaft architecture, and your first cluster.",
+      "chapters": [
+        "event-streaming-fundamentals",
+        "kafka-introduction",
+        "kafka-core-concepts",
+        "kafka-architecture-overview",
+        "first-cluster"
+      ]
+    },
+    {
+      "title": "Phase 2 · Core Foundations: Records, Topics & Partitions",
+      "about": "What a record holds and how it travels, topic design, partition sizing, and hot partitions.",
+      "chapters": [
+        "kafka-record-structure",
+        "topics-and-partitions",
+        "hot-partitions-and-ordering"
+      ]
+    }
+  ],
+  "experiments": [
+    {
+      "slug": "groups",
+      "chapter": "kafka-core-concepts"
+    }
+  ],
   "scenario_levels": [
+    {
+      "name": "Phase 1 · Introduction",
+      "about": "Two short incidents that need only chapters 1 to 5.",
+      "scenarios": [
+        1,
+        2
+      ]
+    },
     {
       "name": "Phase 2 · Records, Topics & Partitions",
       "about": "Planned scenarios for the record, topic and partition chapters.",
       "scenarios": [
-        1,
-        2,
-        3
+        3,
+        4,
+        5
       ]
     }
   ],

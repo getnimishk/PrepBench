@@ -22,7 +22,10 @@ import React from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { Box, Button, Card, CardContent, Chip, Stack, Typography, alpha, useTheme } from '@mui/material';
 import { Activity, Database, FlaskConical, Workflow } from 'lucide-react';
-import { PageHead, Eyebrow } from '../components/ui/primitives';
+import { isNavKeySupported, type NavKey } from '../components/common/navigation';
+import { LoadingState } from '../components/common/States';
+import { Detail, PageHead, Eyebrow } from '../components/ui/primitives';
+import { usePreparation } from '../context/PreparationContext';
 import { usePrepLink } from '../context/usePrepLink';
 
 interface SandboxCard {
@@ -37,6 +40,9 @@ interface SandboxCard {
   live: boolean;
   icon: React.ReactNode;
   iconBgKey: 'primary' | 'warning' | 'success';
+  /** Whose it is: a rail entry's own rule, or the guide it needs. Neither: no context's yet. */
+  navKey?: NavKey;
+  packId?: string;
 }
 
 const SANDBOXES: SandboxCard[] = [
@@ -52,6 +58,7 @@ const SANDBOXES: SandboxCard[] = [
     // flow(8) + predictability(5) + quality(3) + teamHealth(2) + dora(5) + reliability(4) = 27 across 6 families.
     metricFamilies: ['Flow', 'Predictability', 'Quality', 'Team health', 'DORA', 'Reliability'],
     path: '/chart-sandbox',
+    navKey: 'agile-sandbox',
     live: true,
     icon: <Activity size={22} aria-hidden />,
     iconBgKey: 'primary',
@@ -68,6 +75,7 @@ const SANDBOXES: SandboxCard[] = [
     metricFamilies: ['Knowledge check', 'Fictional case', 'Role debrief', 'Interview answer'],
     familiesLabel: 'Each scenario',
     path: '/scenarios',
+    navKey: 'scenarios',
     live: true,
     icon: <Workflow size={22} aria-hidden />,
     iconBgKey: 'primary',
@@ -82,6 +90,7 @@ const SANDBOXES: SandboxCard[] = [
     metricFamilies: ['Delta Lake · real engine', 'ADF', 'ADLS', 'Migration waves', 'Reconciliation'],
     familiesLabel: 'Covers',
     path: '/databricks-sandbox',
+    navKey: 'databricks-sandbox',
     live: true,
     icon: <Database size={22} aria-hidden />,
     iconBgKey: 'warning',
@@ -97,6 +106,7 @@ const SANDBOXES: SandboxCard[] = [
     metricFamilies: ['Watermark & failure', 'Triggers', 'Concurrency', 'Copy performance', 'Fault tolerance'],
     familiesLabel: 'Five experiments',
     path: '/lab/adf',
+    packId: 'adf',
     live: true,
     icon: <FlaskConical size={22} aria-hidden />,
     iconBgKey: 'primary',
@@ -111,6 +121,7 @@ const SANDBOXES: SandboxCard[] = [
     metricFamilies: ['The log', 'Keys & order', 'Consumer groups', 'Commits & crashes', 'Copies & acks', 'Failures'],
     familiesLabel: 'Six experiments',
     path: '/lab/kafka',
+    packId: 'kafka',
     live: true,
     icon: <FlaskConical size={22} aria-hidden />,
     iconBgKey: 'warning',
@@ -127,6 +138,7 @@ const SANDBOXES: SandboxCard[] = [
     metricFamilies: ['Retention & VACUUM', 'Auto Loader', 'Pipeline datasets', 'Jobs & repair', 'Skew & AQE', 'Privileges & drops'],
     familiesLabel: 'Six experiments',
     path: '/lab/databricks',
+    packId: 'databricks',
     live: true,
     icon: <FlaskConical size={22} aria-hidden />,
     iconBgKey: 'primary',
@@ -163,6 +175,12 @@ const LOOP_STEPS = [
 
 export const LearningLabPage: React.FC = () => {
   const prepLink = usePrepLink();
+  const { active, capabilities, loading: reading, provided } = usePreparation();
+  const loading = provided && reading;
+  // The labs of what the learner is working in; all of them while nothing is chosen.
+  const sandboxes = active === null ? SANDBOXES : SANDBOXES.filter((sb) => (
+    sb.packId !== undefined ? active.content_packs.some((p) => p.pack_id === sb.packId)
+      : sb.navKey !== undefined && isNavKeySupported(sb.navKey, capabilities, active.track, active.ref.kind)));
   const theme = useTheme();
 
   // Icon box styling uses MUI alpha() to derive theme-safe backgrounds in both modes.
@@ -226,6 +244,12 @@ export const LearningLabPage: React.FC = () => {
         <Eyebrow component="h2" id="sandboxes-heading" sx={{ mb: 1.5 }}>
           Available sandboxes
         </Eyebrow>
+        {loading && <LoadingState label="Loading your labs…" />}
+        {!loading && active && (
+          <Detail sx={{ mb: 1.5 }}>
+            {sandboxes.length > 0 ? `The labs for ${active.name}.` : `${active.name} has no lab yet.`}
+          </Detail>
+        )}
         <Box
           sx={{
             display: 'grid',
@@ -233,7 +257,7 @@ export const LearningLabPage: React.FC = () => {
             gap: '20px',
           }}
         >
-          {SANDBOXES.map((sb) => (
+          {!loading && sandboxes.map((sb) => (
             <Card
               key={sb.id}
               variant="outlined"

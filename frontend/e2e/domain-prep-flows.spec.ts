@@ -238,7 +238,6 @@ for (const inside of [true, false]) {
       { from: '/practice', steps: [[() => header(/^Alerts/), '/notifications']] },
       { from: '/practice', steps: [[() => main('Start System Design'), '/system-design']] },
       { from: '/practice', steps: [[() => main('Start Design Review'), '/design-reviews']] },
-      { from: '/practice', steps: [[() => main('Explore Chart Sandbox'), '/chart-sandbox']] },
       { from: '/interview-practice', steps: [[() => main('Recordings'), '/recordings']] },
     ];
     for (const { from, steps } of stops) {

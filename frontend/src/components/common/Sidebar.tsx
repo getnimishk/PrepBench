@@ -41,6 +41,8 @@ interface SidebarContext {
   selected: Subject | null;
   selectedId: number | null;
   capabilities: SubjectCapabilityProfile | undefined;
+  /** The guides the context reads: what a lab of its own is decided from. */
+  packs: { pack_id: string }[];
   prepLink: (to: string) => string;
 }
 
@@ -81,7 +83,7 @@ function sidebarTarget(item: NavEntry, ctx: SidebarContext): { to: string } | { 
       if (having.length === 0) return { disabledReason: `${item.label} (No preparation in ${ctx.domain.name} has this page)` };
       return { to: having.length === 1 ? withPrep(item.path, having[0].id) : item.path };
     }
-    if (!isNavKeySupported(item.key, capabilities, null, 'domain')) {
+    if (!isNavKeySupported(item.key, capabilities, { content_packs: ctx.packs }, 'domain')) {
       return { disabledReason: pending ? `${item.label} (Integration pending for ${subjectName})` : `${item.label} (Not in a Domain in v1)` };
     }
     return { to: item.path };
@@ -153,12 +155,19 @@ export const Sidebar: React.FC = () => {
     ? `${waiting} waiting: ${review.unreviewed} ${review.unreviewed === 1 ? 'miss' : 'misses'} to read, ${review.spacedDue} due from memory`
     : null;
 
-  const renderItems = (items: NavEntry[]) => items.filter((item) => !item.domainOnly || inDomain).map((item) => {
+  const targetOf = (item: NavEntry) => sidebarTarget(item, {
+    prepState, context, domain, preparations, selected, selectedId, capabilities, prepLink,
+    packs: active?.content_packs ?? selected?.content_packs ?? [],
+  });
+  // Another subject's lab is left out rather than disabled, once something is chosen or being read.
+  const chosenContext = resolving || Boolean(context) || selectedId !== null;
+  const drawn = (item: NavEntry) => (!item.domainOnly || inDomain)
+    && !(item.subjectLab && chosenContext && 'disabledReason' in targetOf(item));
+
+  const renderItems = (items: NavEntry[]) => items.filter(drawn).map((item) => {
     const Icon = item.icon;
     const active = section.key === item.key;
-    const target = sidebarTarget(item, {
-      prepState, context, domain, preparations, selected, selectedId, capabilities, prepLink,
-    });
+    const target = targetOf(item);
 
     // The count sits on the Review Queue entry only, and only when there is
     // something to count. Its words go in the link's name, so a screen reader

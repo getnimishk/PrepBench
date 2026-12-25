@@ -17,6 +17,7 @@ import {
 import { SharedEditConfirm } from '../components/roadmap/SharedEditConfirm';
 import { needsSharedConfirm } from '../services/curriculumEdits';
 import { usePreparation } from '../context/PreparationContext';
+import { isNavKeySupported } from '../components/common/navigation';
 import { apiErrorMessage, loadFailed } from '../services/apiError';
 import type {
   RoadmapDetail, TopicGuide, TopicGuideSection, TopicGuideSectionWrite,
@@ -70,7 +71,7 @@ export const TopicGuidePage: React.FC = () => {
   const navigate = useNavigate();
   // Shared sections are the roadmap's own, seen by every preparation using it; reads
   // and private sections are the picked preparation's enrolment (Domains, phase B).
-  const { scope, active: picked } = usePreparation();
+  const { scope, active: picked, capabilities } = usePreparation();
   const pickedName = picked?.name ?? 'this preparation';
 
   const [roadmap, setRoadmap] = useState<RoadmapDetail | null>(null);
@@ -268,8 +269,9 @@ export const TopicGuidePage: React.FC = () => {
   const readPct = sections.length ? Math.round((guide.read_count / sections.length) * 100) : 0;
 
   // The prototype puts the sandbox under every section: an instrument to test the
-  // reading against, one click away.
-  const sandboxRow = (
+  // reading against, one click away. It is Scrum's own lab, so another subject's topic
+  // doesn't offer it (the sidebar's rule).
+  const sandboxRow = (!picked || isNavKeySupported('agile-sandbox', capabilities, picked.track, picked.ref.kind)) && (
     <Row
       title="Chart Sandbox"
       detail="An instrument for this section: predict, manipulate, observe, explain"

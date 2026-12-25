@@ -8,7 +8,14 @@ from typing import List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.content.packs import Chapter, DiagnosticQuestion, ScenarioLevel
+from app.content.packs import (
+    Chapter,
+    ChapterGroup,
+    DiagnosticQuestion,
+    HandsOnLab,
+    PackExperiment,
+    ScenarioLevel,
+)
 
 
 class ContentPackSummary(BaseModel):
@@ -33,6 +40,9 @@ class ContentPackDetail(BaseModel):
     docs_url: str
     source_notes: str
     chapters: List[Chapter]
+    chapter_groups: List[ChapterGroup]
+    experiments: List[PackExperiment]
+    labs: List[HandsOnLab]
     scenario_levels: List[ScenarioLevel]
     diagnostic_questions: List[DiagnosticQuestion]
 

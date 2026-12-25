@@ -8,14 +8,14 @@ import { getDomainCapabilities } from '../../services/capabilities';
 import { getSubjectCapabilities, UNASSIGNED_CAPABILITIES } from '../../services/capabilities';
 
 describe('the navigation table', () => {
-  it("is the prototype's rail: six groups, twenty destinations, in its order, and a Domain's Say-it answers", () => {
+  it("is the prototype's rail: six groups in its order, with the Kafka Lab and a Domain's Say-it answers", () => {
     expect(NAV_GROUPS.map((g) => [g.heading, g.items.map((i) => i.label)])).toEqual([
       ['Today', ['Home']],
       ['Certification', ['Roadmaps', 'Study Library', 'Practice', 'Review Queue', 'Mock Exam', 'Question Bank']],
       ['Interview', ['Rounds', 'System Design', 'Design Reviews', 'Recordings', 'Say-it answers']],
       ['Evidence', ['Evidence', 'Insights']],
       ['Workspace', ['Workspace', 'My Preparations', 'Settings']],
-      ['Learning Lab', ['All Sandboxes', 'Agile Metrics', 'Scenarios', 'Lakehouse Lab']],
+      ['Learning Lab', ['All Sandboxes', 'Agile Metrics', 'Scenarios', 'Lakehouse Lab', 'Kafka Lab']],
     ]);
   });
 
@@ -30,6 +30,8 @@ describe('the navigation table', () => {
     ['/learn', 'learn', 'Study Library'],
     // Learning Lab: hub and sandboxes each highlight their own nav entry.
     ['/lab', 'lab', 'All Sandboxes'],
+    ['/lab/adf', 'lab', 'All Sandboxes'],
+    ['/lab/kafka/hands-on/predict-the-lag', 'kafka-lab', 'Kafka Lab'],
     ['/chart-sandbox', 'agile-sandbox', 'Agile Metrics'],
     ['/databricks-sandbox', 'databricks-sandbox', 'Lakehouse Lab'],
     ['/scenarios', 'scenarios', 'Scenarios'],
@@ -177,12 +179,22 @@ describe('Study Library reachability (Phase 7)', () => {
   });
 });
 
-describe('Agile Metrics keeps its pre-Phase-7 scope', () => {
-  it('is open for PSM I and for a preparation whose Learning Lab is available, and not for others', () => {
+describe('a lab belongs to its own subject', () => {
+  it('Agile Metrics is for PSM I alone: another lab does not open it', () => {
+    expect(isNavKeySupported('agile-sandbox', getSubjectCapabilities(1), { id: 1, slug: 'psm-i' })).toBe(true);
     expect(isNavKeySupported('agile-sandbox', getSubjectCapabilities(1), { id: 1 })).toBe(true);
-    expect(isNavKeySupported('agile-sandbox', getSubjectCapabilities(2), { id: 2 })).toBe(true); // Lakehouse Lab available
-    expect(isNavKeySupported('agile-sandbox', getSubjectCapabilities(4), { id: 4 })).toBe(false); // Kafka
-    expect(isNavKeySupported('agile-sandbox', getSubjectCapabilities(3), { id: 3 })).toBe(false); // System Design
+    expect(isNavKeySupported('agile-sandbox', getSubjectCapabilities(1), { id: 1, slug: 'mine' })).toBe(false); // a reused id
+    expect(isNavKeySupported('agile-sandbox', getSubjectCapabilities(2), { id: 2 })).toBe(false); // Databricks
+    expect(isNavKeySupported('agile-sandbox', getSubjectCapabilities(6), { id: 6 })).toBe(false); // ADF
+    expect(isNavKeySupported('agile-sandbox', { ...getSubjectCapabilities(4), learningLabStatus: 'AVAILABLE' }, { id: 4 })).toBe(false);
+  });
+
+  it('the Kafka Lab is for whatever reads the Kafka guide', () => {
+    const caps = getSubjectCapabilities(4);
+    expect(isNavKeySupported('kafka-lab', caps, { id: 4, content_packs: [{ pack_id: 'kafka' }] })).toBe(true);
+    expect(isNavKeySupported('kafka-lab', caps, { content_packs: [{ pack_id: 'kafka' }] }, 'domain')).toBe(true);
+    expect(isNavKeySupported('kafka-lab', caps, { id: 6, content_packs: [{ pack_id: 'adf' }] })).toBe(false);
+    expect(isNavKeySupported('kafka-lab', caps, null)).toBe(false);
   });
 });
 
