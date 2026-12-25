@@ -22,6 +22,7 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { PracticeHubPage } from './HubPages';
 import { HomePage } from './HomePage';
 import { Subject } from '../types/subject';
+import { withActive } from '../test/activeContext';
 
 const mockGetSubjects = vi.fn();
 const mockGetHome = vi.fn();
@@ -283,6 +284,17 @@ describe('Practice — also available, and other ways to practise', () => {
     const tabs = screen.getByRole('tablist', { name: 'Practice formats' });
     expect(within(tabs).getByRole('tab', { name: 'Weak topic focus' })).toBeInTheDocument();
     expect(within(tabs).getByRole('tab', { name: 'Full mock' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['PSM I', { id: 1, slug: 'psm-i', name: 'Scrum / PSM I', content_packs: [] }, true],
+    ['Kafka', { id: 40, slug: 'kafka', name: 'Kafka', content_packs: [{ pack_id: 'kafka' }] }, false],
+  ])('offers the Chart Sandbox to Scrum alone: %s', async (_name, selected, offered) => {
+    mockPreparation.mockReturnValue(withActive({ selectedId: selected.id, selected, loading: false }));
+    renderPractice();
+    const list = await screen.findByRole('list', { name: /Other ways to practise/i });
+    expect(within(list).queryAllByRole('link', { name: 'Explore Chart Sandbox' })).toHaveLength(offered ? 1 : 0);
+    expect(within(list).getByRole('link', { name: 'Start Design Review' })).toBeInTheDocument();
   });
 
   it('says how many cards spaced repetition has due, and leaves an unread count unsaid', async () => {

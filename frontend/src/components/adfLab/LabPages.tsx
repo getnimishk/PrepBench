@@ -15,9 +15,12 @@ import { tracksOf, type LabExperiment } from '../../services/adfLab/experiments'
 import type { ExperimentDefinition } from '../../services/adfLab/definition';
 import type { LabSpec } from '../../services/adfLab/lab';
 import { COMPLETE, STAGES, stageOf } from '../../services/adfLab/stages';
+import type { ContentPackDetail } from '../../types/contentPack';
 import type { WireLearningAttempt } from '../../types/learning';
 import type { ActiveContext } from '../../context/PreparationContext';
 import { usePrepLink } from '../../context/usePrepLink';
+import { useGuidePack } from '../../hooks/useGuidePack';
+import { chaptersFor, handsOnPath, phaseOf } from '../../services/guidePractice';
 
 /**
  * The two screens every lab on the shared runner has: its hub (`basePath`) and one experiment
@@ -34,6 +37,7 @@ export const LabHubPage: React.FC<{ lab: LabSpec }> = ({ lab }) => (
 
 const Hub: React.FC<{ lab: LabSpec; prep: ActiveContext }> = ({ lab, prep }) => {
   const prepLink = usePrepLink();
+  const { pack: guide } = useGuidePack(lab.packId, prep.content_packs?.find((cp) => cp.pack_id === lab.packId)?.pack_version ?? null);
   const [attempts, setAttempts] = useState<WireLearningAttempt[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -74,6 +78,15 @@ const Hub: React.FC<{ lab: LabSpec; prep: ActiveContext }> = ({ lab, prep }) => 
       : <Pill tone="accent">Run {s.run} · {STAGES[s.stage]}</Pill>;
   };
 
+  /** The phase and chapters of the guide being read that an experiment goes with. */
+  const where = (pack: ContentPackDetail, e: LabExperiment): string => {
+    const chapters = chaptersFor(pack, e);
+    if (chapters.length === 0) return '';
+    const phases = [...new Set(chapters.map((c) => phaseOf(pack, c.id)).filter(Boolean))];
+    return `${phases.length ? `${phases.join(', ')}. ` : ''}Guide: ${chapters.map((c) => c.title).join(' · ')}. `;
+  };
+
+  const handsOn = guide?.labs ?? [];
   const listId = `${lab.packId}-lab-experiments`;
   return (
     <Box>
@@ -91,11 +104,12 @@ const Hub: React.FC<{ lab: LabSpec; prep: ActiveContext }> = ({ lab, prep }) => 
                   <>
                     {e.purpose}
                     <Detail component="span" sx={{ display: 'block', mt: '4px' }}>
-                      Guide: {e.chapters.map((c) => c.title).join(' · ')}. Roadmap topics {e.topics.map((t) => t.number).join(', ')}.
+                      {guide && where(guide, e)}
+                      Roadmap topics {e.topics.map((t) => t.number).join(', ')}.
                     </Detail>
                   </>
                 )}
-                middle={e.ready ? progress(e) : <Pill tone="neutral">Not built yet</Pill>}
+                middle={e.ready ? <Box>{progress(e)}</Box> : <Pill tone="neutral">Not built yet</Pill>}
                 action={e.ready
                   ? <Button variant="outlined" component={RouterLink} to={prepLink(`${lab.basePath}/${e.slug}`)} aria-label={`Open ${e.title}`}>Open</Button>
                   : <Button variant="outlined" disabled aria-disabled="true">Not built yet</Button>}
@@ -104,6 +118,35 @@ const Hub: React.FC<{ lab: LabSpec; prep: ActiveContext }> = ({ lab, prep }) => 
           ))}
         </Box>
       </Panel>
+      {guide && handsOn.length > 0 && (
+        <Panel component="section" aria-labelledby={`${lab.packId}-lab-hands-on`} sx={{ mt: '18px' }}>
+          <PanelHead eyebrow="Hands-on labs" title="On your own installation" titleId={`${lab.packId}-lab-hands-on`}>
+            <Detail>Steps you run yourself. PrepBench doesn&apos;t run or record anything.</Detail>
+          </PanelHead>
+          <Box component="ul" aria-label="Hands-on labs" sx={{ listStyle: 'none', p: 0, m: 0 }}>
+            {handsOn.map((l) => {
+              const at = guide.chapters.findIndex((c) => c.id === l.chapter);
+              const phase = phaseOf(guide, l.chapter);
+              return (
+                <Box component="li" key={l.id}>
+                  <Row
+                    title={l.title}
+                    detail={(
+                      <>
+                        {l.summary}
+                        <Detail component="span" sx={{ display: 'block', mt: '4px' }}>
+                          {phase && `${phase}. `}After chapter {at + 1}: {guide.chapters[at]?.title}. About {l.minutes} minutes.
+                        </Detail>
+                      </>
+                    )}
+                    action={<Box><Button variant="outlined" component={RouterLink} to={prepLink(handsOnPath(lab, l.id))} aria-label={`Open ${l.title}`}>Open</Button></Box>}
+                  />
+                </Box>
+              );
+            })}
+          </Box>
+        </Panel>
+      )}
     </Box>
   );
 };

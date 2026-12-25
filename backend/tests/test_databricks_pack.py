@@ -204,7 +204,11 @@ def _canonical_hash(pack) -> str:
     import hashlib
     import json
 
-    payload = json.dumps(pack.model_dump(mode="json"), sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    data = pack.model_dump(mode="json")
+    for key in ("chapter_groups", "experiments", "labs"):  # added after these versions were published; none of them has any
+        if not data[key]:
+            del data[key]
+    payload = json.dumps(data, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 

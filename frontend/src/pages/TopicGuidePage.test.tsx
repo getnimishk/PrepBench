@@ -16,7 +16,7 @@ const api = {
 let selectedId: number | null = null;
 import { withActive } from '../test/activeContext';
 vi.mock('../context/PreparationContext', () => ({
-  usePreparation: () => withActive(({ selectedId, preparations: [{ id: 6, name: 'ADF' }] })),
+  usePreparation: () => withActive(({ selectedId, preparations: [{ id: 6, name: 'ADF' }, { id: 1, name: 'Scrum / PSM I', slug: 'psm-i' }] })),
 }));
 vi.mock('../services/api', () => ({
   getRoadmap: (...a: unknown[]) => api.getRoadmap(...a),
@@ -103,6 +103,23 @@ describe('TopicGuidePage -- who wrote a section (Phase 7, D2)', () => {
     await user.click(await screen.findByRole('button', { name: 'Edit' }));
     expect(screen.queryByRole('checkbox', { name: /This is a course lesson/ })).not.toBeInTheDocument();
     expect(screen.getByText(/drafted by AI/)).toBeInTheDocument();
+  });
+});
+
+describe('TopicGuidePage -- the Chart Sandbox is Scrum\'s own', () => {
+  it.each([
+    ['PSM I', 1, true],
+    ['another subject', 6, false],
+    ['nothing chosen', null, true],
+  ])('%s', async (_name, id, offered) => {
+    selectedId = id;
+    for (const sections of [[section({})], []]) {
+      api.getTopicGuide.mockResolvedValue(guide(sections));
+      const { unmount } = renderPage();
+      await screen.findByText(sections.length ? 'Written by you' : 'No study guide yet');
+      expect(screen.queryAllByRole('link', { name: 'Open the Chart Sandbox' })).toHaveLength(offered ? 1 : 0);
+      unmount();
+    }
   });
 });
 

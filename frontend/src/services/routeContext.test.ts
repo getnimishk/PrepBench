@@ -89,7 +89,7 @@ describe('route classification', () => {
 
   it('every route in App.tsx is classified, and nothing else is', () => {
     const inApp = appRoutes().map((r) => r.path).sort();
-    expect(inApp.length).toBe(71);
+    expect(inApp.length).toBe(73);
     expect([...ROUTES.map((r) => r.path)].sort()).toEqual(inApp);
   });
 

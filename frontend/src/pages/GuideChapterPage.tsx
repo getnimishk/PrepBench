@@ -3,26 +3,23 @@
 // Commercial use requires a separate licence from the copyright holder.
 
 import React, { useEffect, useState } from 'react';
-import { Link as RouterLink, useParams, useSearchParams } from 'react-router-dom';
-import {
-  Alert, Box, Button, Tab, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tabs,
-} from '@mui/material';
+import { Link as RouterLink, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { Alert, Box, Button, Tab, Tabs } from '@mui/material';
 import { getChapterReads, markChapterRead, unmarkChapterRead } from '../services/api';
 import { packSourceLabel, readPreviewVersion, withPreview } from '../services/packSource';
 import { apiErrorMessage } from '../services/apiError';
 import { usePreparation } from '../context/PreparationContext';
-import { guideChapterPath, readTopicContext } from '../services/topicContext';
+import { sectionAnchor, splitChapter } from '../services/guideChapter';
+import { guideChapterPath, guideFigurePath, readTopicContext } from '../services/topicContext';
 import { ChapterTopicContext } from '../components/roadmap/ChapterTopicContext';
-import { ADF_LAB } from '../services/adfLab/lab';
-import { KAFKA_LAB } from '../services/kafkaLab/lab';
-import { DATABRICKS_LAB } from '../services/databricksLab/lab';
-import { Explanation, InlineMarkdown } from '../components/common/Explanation';
+import { experimentsFor, handsOnPath, labOf } from '../services/guidePractice';
+import { Explanation } from '../components/common/Explanation';
+import { GuideBlockPanel } from '../components/guide/GuideBlockPanel';
+import { GuideText } from '../components/guide/scene/GuideText';
 import { ErrorState, LoadingState } from '../components/common/States';
 import { Actions, Detail, Good, Note, PageHead, Panel, PanelHead, Pill, Section } from '../components/ui/primitives';
 import { usePrepLink } from '../context/usePrepLink';
 import { useGuidePack } from '../hooks/useGuidePack';
-
-const ALIGNMENT_HEADING = 'Roadmap alignment';
 
 /**
  * One chapter of a built-in guide, read in the Study Library.
@@ -43,6 +40,7 @@ export const GuideChapterPage: React.FC = () => {
   // A Track or a Domain that reads the guide keeps its own place in it (Domains spec §6.9).
   const { active: selected, scope } = usePreparation();
   const [searchParams] = useSearchParams();
+  const { hash } = useLocation();
   // The topic this chapter was opened from, if any; carried through previous/next.
   const topicContext = readTopicContext(searchParams);
   const reads = selected?.content_packs?.find((cp) => cp.pack_id === packId) ?? null;
@@ -62,6 +60,11 @@ export const GuideChapterPage: React.FC = () => {
 
   // A new chapter starts on its text, whichever tab the last one was left on.
   useEffect(() => { setView('chapter'); }, [chapterId]);
+
+  // An address naming a section (back from a figure's page) opens the chapter there.
+  useEffect(() => {
+    if (pack && /^#block-\d+$/.test(hash)) setPendingSection(hash.slice(1));
+  }, [pack, chapterId, hash]);
 
   useEffect(() => {
     if (!pendingSection || view !== 'chapter') return;
@@ -139,10 +142,7 @@ export const GuideChapterPage: React.FC = () => {
     );
   }
 
-  // The pack's "Roadmap alignment" block says which roadmap topics the chapter covers. The server
-  // reads it wherever it sits in the chapter, so the page shows it in its own tab, not above the text.
-  const alignment = chapter.blocks.find((b) => b.heading === ALIGNMENT_HEADING) ?? null;
-  const body = chapter.blocks.filter((b) => b !== alignment);
+  const { alignment, body } = splitChapter(chapter);
 
   const prev = pack.chapters[index - 1];
   const next = pack.chapters[index + 1];
@@ -154,13 +154,11 @@ export const GuideChapterPage: React.FC = () => {
     .filter((s): s is NonNullable<typeof s> => Boolean(s) && !own.includes(s!));
   const practice = [...new Set([...own, ...linked])];
   const scenarioPath = (id: string) => `/scenarios/${pack.pack_id}/${id}`;
-  // A lab's experiments name the chapters of their pack they practise; only built ones are linked.
-  const lab = [ADF_LAB, KAFKA_LAB, DATABRICKS_LAB].find((l) => l.packId === pack.pack_id) ?? null;
-  const experiments = lab
-    ? lab.experiments.filter((e) => e.ready && e.chapters.some((c) => c.id === chapter.id))
-    : [];
+  const lab = labOf(pack.pack_id);
+  const experiments = experimentsFor(pack, chapter.id);
+  const handsOn = (pack.labs ?? []).filter((l) => l.chapter === chapter.id);
   // Each section's heading and its anchor on this page, so the topic strip can link straight to it.
-  const sectionAnchors = body.flatMap((b, i) => (b.heading ? [{ heading: b.heading, id: `block-${i}` }] : []));
+  const sectionAnchors = body.flatMap((b, i) => (b.heading ? [{ heading: b.heading, id: sectionAnchor(i) }] : []));
 
   return (
     <Box>
@@ -208,7 +206,7 @@ export const GuideChapterPage: React.FC = () => {
         </Tabs>
       )}
 
-      <Box id="chapter-panel" role={alignment ? 'tabpanel' : undefined} aria-labelledby={alignment ? `chapter-tab-${view}` : undefined}>
+      <Box id="chapter-panel" sx={{ '& [id^="block-"]': { scrollMarginTop: '40px' } }} role={alignment ? 'tabpanel' : undefined} aria-labelledby={alignment ? `chapter-tab-${view}` : undefined}>
       {alignment && view === 'alignment' && (
         <Section sx={{ mt: 0 }}>
           <Panel component="section" aria-labelledby="alignment-title">
@@ -223,31 +221,16 @@ export const GuideChapterPage: React.FC = () => {
       )}
 
       {view === 'chapter' && body.map((b, i) => (
-        <Section key={b.heading ?? i} sx={i === 0 ? { mt: 0 } : undefined}>
-          <Panel component="section" aria-labelledby={b.heading ? `block-${i}` : undefined}>
-            {b.heading && <PanelHead title={b.heading} titleId={`block-${i}`} />}
-            {b.md && <Explanation text={b.md} variant="body1" guide />}
-            {b.table && (
-              <TableContainer
-                tabIndex={0}
-                role="region"
-                aria-label={`${b.heading ?? chapter.title}: table, scrollable`}
-                sx={{ mt: b.md ? '12px' : 0 }}
-              >
-                <Table size="small">
-                  <TableHead>
-                    <TableRow>{b.table.head.map((h, j) => <TableCell key={`${h}-${j}`}><InlineMarkdown text={h} /></TableCell>)}</TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {b.table.rows.map((r) => (
-                      <TableRow key={r.join('|')}>{r.map((cell, j) => <TableCell key={`${j}-${cell}`}><InlineMarkdown text={cell} /></TableCell>)}</TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </TableContainer>
-            )}
-          </Panel>
-        </Section>
+        <GuideBlockPanel key={b.heading ?? i} block={b} anchor={sectionAnchor(i)} of={chapter.title} first={i === 0}>
+          {b.md && (
+            <GuideText
+              md={b.md}
+              figureHref={(id) => prepLink(withPreview(guideFigurePath(pack.pack_id, chapter.id, id, topicContext), preview))}
+              // The browser's Back then returns to this section, not to the top of the chapter.
+              onOpenFigure={() => window.history.replaceState(window.history.state, '', `#${sectionAnchor(i)}`)}
+            />
+          )}
+        </GuideBlockPanel>
       ))}
       </Box>
 
@@ -284,6 +267,17 @@ export const GuideChapterPage: React.FC = () => {
               <React.Fragment key={e.slug}>
                 {i > 0 && ', '}
                 <RouterLink to={prepLink(`${lab?.basePath}/${e.slug}`)}>{e.title}</RouterLink>
+              </React.Fragment>
+            ))}.
+          </Good>
+        )}
+        {preview === null && lab && handsOn.length > 0 && (
+          <Good sx={{ mb: '14px' }}>
+            Try it on your own installation:{' '}
+            {handsOn.map((l, i) => (
+              <React.Fragment key={l.id}>
+                {i > 0 && ', '}
+                <RouterLink to={prepLink(handsOnPath(lab, l.id))}>{l.title}</RouterLink>
               </React.Fragment>
             ))}.
           </Good>

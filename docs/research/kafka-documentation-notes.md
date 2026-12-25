@@ -224,6 +224,8 @@ https://kafka.apache.org/43/getting-started/zk2kraft
   as development, but controllers can't be rolled or scaled separately; **not recommended in critical deployments.**
 - Controllers form the **metadata quorum**: one active, the others hot standbys. Typically **3 or 5**; a **majority must
   be alive**: 3 tolerate 1 failure, 5 tolerate 2.
+- Controllers keep all the cluster's metadata in memory and on disk; the log is `__cluster_metadata-0`, maintained by the
+  controller and broker servers (same page, read again 2026-12-25).
 - Everyone finds the active controller through `controller.quorum.bootstrap.servers` (dynamic quorum, kraft.version 1,
   from 4.1). The static `controller.quorum.voters` is deprecated with kraft.version 1.
 - **Provisioning:** `kafka-storage random-uuid` makes a cluster ID; each server is formatted with it
@@ -287,8 +289,23 @@ Sources: https://kafka.apache.org/43/operations/basic-kafka-operations/ ; https:
   CLIENT-ID`. `--reset-offsets` works on one group at a time, needs `--topic` or `--all-topics`, the group's consumers
   must be inactive, and it only displays the plan unless `--execute` is given. Scenarios include `--to-earliest`,
   `--to-latest`, `--to-datetime`, `--shift-by`.
+- Describing a group with no running consumer also prints `Consumer group '<group>' has no active members.` The rows are
+  still shown, with `-` for `CONSUMER-ID`, `HOST` and `CLIENT-ID`; the table starts with a `GROUP` column. A member with
+  no partitions isn't listed, and a partition with no committed offset shows `-` for `CURRENT-OFFSET` and `LAG`
+  (4.3 `ConsumerGroupCommand.java`). When the console consumer stops, it prints `Processed a total of <n> messages`
+  (4.3 `ConsoleConsumer.java`).
+- `kafka-consumer-groups --describe --members` lists every member, idle ones too, with the columns `GROUP CONSUMER-ID
+  HOST CLIENT-ID #PARTITIONS` (4.3 `ConsumerGroupCommand.java`).
+- **When a consumer closes cleanly** it commits (auto-commit on) and sends LeaveGroup, unless it is a static member
+  (4.3 `ConsumerCoordinator.close`, `AbstractCoordinator.maybeLeaveGroup`); `Ctrl+C` in the console consumer does this.
+  One that dies without closing is noticed only after `session.timeout.ms` (45 s, §2).
+- `RangeAssignor` shares out each topic's partitions afresh, in order of the members' ids, so when one consumer leaves,
+  the others' partitions can change too (4.3 `RangeAssignor.java`: "The assignment could be completely shuffled").
 - Expanding a cluster: new brokers get no existing partitions until you run `kafka-reassign-partitions`; reassignment
   can be throttled (`--throttle`).
+- **Adding copies to an existing topic** ("Increasing replication factor",
+  https://kafka.apache.org/43/operations/basic-kafka-operations/): list the extra replicas in a JSON file and run
+  `kafka-reassign-partitions --execute` with it; check with `kafka-topics --describe`.
 - **Broker metrics and their normal values:** `UnderReplicatedPartitions` 0; `UnderMinIsrPartitionCount` 0;
   `AtMinIsrPartitionCount` 0; `IsrShrinksPerSec` / `IsrExpandsPerSec` 0 except while a broker is down and recovering;
   `ActiveControllerCount`: exactly one broker has 1; `UncleanLeaderElectionsPerSec` 0; `LeaderElectionRateAndTimeMs`
@@ -300,6 +317,10 @@ Sources: https://kafka.apache.org/43/operations/basic-kafka-operations/ ; https:
 - The docs recommend watching GC, CPU and I/O on brokers; on clients, message and byte rates, request rate/size/time,
   and for consumers **max lag and min fetch rate** ("max lag needs to be less than a threshold and min fetch rate needs
   to be larger than 0").
+
+**Group coordinator** (https://kafka.apache.org/43/implementation/distribution/, read 2026-12-25): one broker, chosen from the
+group's name, is the group's coordinator. Its members send their offset commits and fetches to it. It appends each commit
+to the compacted topic `__consumer_offsets`, and answers the consumer only after all replicas of that topic have it.
 
 ## 13. Introduction: events, topics, partitions; tiered storage; eligible leader replicas
 
@@ -510,6 +531,18 @@ Where the docs are silent about a tool the hands-on steps use, the 4.3 source or
   characters; `.` and `..` are invalid. "Due to limitations in metric names, topics with a period ('.') or underscore
   ('_') could collide" (e.g. `orders.eu` and `orders_eu`); the topic tool warns about it. The 4.3 metric tables also
   note an extra underscore-form metric for topic names with periods.
+- **Records, read from the 4.3 source on 2026-12-25:**
+  - `message.timestamp.after.max.ms` defaults to 3600000 (1 hour) and `message.timestamp.before.max.ms` to no limit; a
+    `CreateTime` outside them is rejected, and both are ignored with `LogAppendTime` (`ServerLogConfigs.java`, `TopicConfig.java`).
+  - `LogAppendTime` on a v2 batch updates the batch's attributes, max timestamp and CRC in place; it doesn't by itself
+    re-compress the batch (`LogValidator.java`, `DefaultRecordBatch.java`).
+  - A compacted topic rejects a record without a key ("Compacted topic cannot accept message without key").
+  - The producer compresses records as they are appended to the batch (`MemoryRecordsBuilder.java`).
+  - `send()` runs interceptors, then waits for metadata, serializes, chooses the partition and appends to the
+    accumulator (`KafkaProducer.java`); the keyed partition is `toPositive(murmur2(key)) % numPartitions`.
+  - A fetch starting at the High Watermark returns no records, so consumers read offsets below it (`LocalLog.java`).
+  - A key or value that can't be deserialized makes `poll()` throw `RecordDeserializationException`, which carries the
+    partition, offset, headers and raw bytes (`CompletedFetch.java`).
 
 ## 22. The consumer API (KafkaConsumer Javadoc, 4.3) and kafka-python
 

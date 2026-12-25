@@ -49,6 +49,32 @@ export interface Chapter {
   practice_links: PracticeLink[];
 }
 
+/** A named run of chapters, such as "Phase 1 · Introduction". */
+export interface ChapterGroup {
+  title: string;
+  about: string;
+  /** Chapter ids, in the guide's order. */
+  chapters: string[];
+}
+
+/** A Learning Lab experiment (its slug) that a chapter of this version is enough for. */
+export interface PackExperiment {
+  slug: string;
+  chapter: string;
+}
+
+/** Steps the learner runs on their own installation. PrepBench runs and records nothing. */
+export interface HandsOnLab {
+  id: string;
+  title: string;
+  summary: string;
+  sources: string;
+  /** The last chapter it needs. */
+  chapter: string;
+  minutes: number;
+  blocks: GuideBlock[];
+}
+
 /** The four roles a scenario can be practised as: its "lenses". */
 export type ScenarioRole = 'po' | 'pm' | 'dm' | 'em';
 
@@ -128,6 +154,11 @@ export interface ContentPackDetail {
   docs_url: string;
   source_notes: string;
   chapters: Chapter[];
+  /** Absent or empty: the guide lists every chapter in one panel. */
+  chapter_groups?: ChapterGroup[];
+  /** Absent or empty in versions published before they existed. */
+  experiments?: PackExperiment[];
+  labs?: HandsOnLab[];
   scenario_levels: ScenarioLevel[];
   diagnostic_questions: DiagnosticQuestion[];
 }

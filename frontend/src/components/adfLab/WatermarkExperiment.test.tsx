@@ -16,6 +16,7 @@ const store: WireLearningAttempt[] = [];
 const refuse = (detail: string) => Promise.reject({ isAxiosError: true, response: { status: 400, data: { detail } } });
 
 vi.mock('../../services/api', () => ({
+  getContentPack: vi.fn(async () => { throw new Error('not read in this test'); }),
   getLakehousePack: vi.fn(async () => ({ id: 'semiconductor-v1', version: 1, pipeline })),
   getLearningAttempts: vi.fn(async (p?: { subject_id?: number }) =>
     store.filter((a) => p?.subject_id === undefined || a.subject_id === p.subject_id).map((a) => ({ ...a }))),

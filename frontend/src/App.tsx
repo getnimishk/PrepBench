@@ -70,6 +70,8 @@ import { PracticeHubPage } from './pages/HubPages';
 import { StudyLibraryPage } from './pages/StudyLibraryPage';
 import { GuidePage } from './pages/GuidePage';
 import { GuideChapterPage } from './pages/GuideChapterPage';
+import { GuideFigurePage } from './pages/GuideFigurePage';
+import { KafkaHandsOnLabPage } from './pages/HandsOnLabPage';
 import { ReviewPage } from './pages/ReviewPage';
 import { SpacedReviewPage } from './pages/SpacedReviewPage';
 import { PreparationsPage } from './pages/PreparationsPage';
@@ -226,6 +228,7 @@ const App: React.FC = () => {
             <Route path="/learn" element={<AppLayout><StudyLibraryPage /></AppLayout>} />
             <Route path="/learn/guides/:packId" element={<AppLayout><GuidePage /></AppLayout>} />
             <Route path="/learn/guides/:packId/:chapterId" element={<AppLayout><GuideChapterPage /></AppLayout>} />
+            <Route path="/learn/guides/:packId/:chapterId/figures/:sceneId" element={<AppLayout><GuideFigurePage /></AppLayout>} />
             <Route path="/review" element={<AppLayout><ReviewPage /></AppLayout>} />
             <Route path="/exam-setup" element={<AppLayout><ExamSetupPage /></AppLayout>} />
             <Route path="/exam-review/:sessionId" element={<AppLayout><ExamReviewPage /></AppLayout>} />
@@ -259,6 +262,7 @@ const App: React.FC = () => {
             <Route path="/lab/adf" element={<AppLayout><AdfLabPage /></AppLayout>} />
             <Route path="/lab/adf/:slug" element={<AppLayout><AdfExperimentPage /></AppLayout>} />
             <Route path="/lab/kafka" element={<AppLayout><KafkaLabPage /></AppLayout>} />
+            <Route path="/lab/kafka/hands-on/:labId" element={<AppLayout><KafkaHandsOnLabPage /></AppLayout>} />
             <Route path="/lab/kafka/:slug" element={<AppLayout><KafkaExperimentPage /></AppLayout>} />
             <Route path="/lab/databricks" element={<AppLayout><DatabricksLabPage /></AppLayout>} />
             <Route path="/lab/databricks/:slug" element={<AppLayout><DatabricksExperimentPage /></AppLayout>} />

@@ -30,6 +30,11 @@ export interface LabSpec {
   forWhom: string;
   /** The hub's one-line introduction. */
   hubIntro: string;
+  /**
+   * The guide version the experiments' facts and quotes were written from, with its chapters in order.
+   * Set when a later version has chapters of its own, so a fact can name the right chapter of each.
+   */
+  writtenFrom?: { version: number; chapters: string[] };
   status: () => 'AVAILABLE' | 'INTEGRATION_PENDING';
 }
 

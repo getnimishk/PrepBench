@@ -43,7 +43,8 @@ const inline = (text: string, guide = false): React.ReactNode[] =>
       );
     }
     if (part.startsWith('**') && part.endsWith('**')) {
-      return <strong key={i}>{part.slice(2, -2)}</strong>;
+      // In a guide, a bold command or setting keeps its code look instead of showing its backticks.
+      return <strong key={i}>{guide ? inline(part.slice(2, -2)) : part.slice(2, -2)}</strong>;
     }
     if (guide && part.length > 2 && part.startsWith('*') && part.endsWith('*')) {
       // Code and bold inside an italic phrase still draw (one level: no italic within italic).

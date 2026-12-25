@@ -1,0 +1,211 @@
+{
+  "id": "v3-sc-idle-consumers",
+  "number": 1,
+  "title": "Five consumers, three partitions",
+  "outcome": "Lunch orders pile up, the team starts two more consumers, and the queue of waiting orders keeps growing.",
+  "sources": "§2, §5, §12, §13, §21",
+  "chapter": "first-cluster",
+  "content": {
+    "bookmark": "In one group, each partition is read by one consumer. Extra consumers sit idle, so the number of partitions limits how much work a group can share.",
+    "check": [
+      {
+        "prompt": "A topic has 4 partitions. One group has 6 consumers. How many of them read records?",
+        "options": [
+          "All 6, taking turns",
+          "4, one for each partition",
+          "1, and the other 5 wait"
+        ],
+        "answer": 1,
+        "why": "Each partition belongs to one consumer in the group. With 4 partitions, 4 consumers have work and 2 are idle."
+      },
+      {
+        "prompt": "Two groups are reading the same topic. A new record arrives. Who reads it?",
+        "options": [
+          "Both groups, each with its own offsets",
+          "Only the group that asks for it first",
+          "One group, and Kafka takes turns between them"
+        ],
+        "answer": 0,
+        "why": "Groups are independent. Each one reads from every partition and keeps its own place."
+      },
+      {
+        "prompt": "CURRENT-OFFSET is 40 and LOG-END-OFFSET is 100. What does the lag of 60 mean?",
+        "options": [
+          "60 records were lost",
+          "60 records were read twice",
+          "60 records are waiting to be read"
+        ],
+        "answer": 2,
+        "why": "Lag is LOG-END-OFFSET minus CURRENT-OFFSET: how many records the group still has to read."
+      },
+      {
+        "prompt": "Why do all events of one order land in the same partition?",
+        "options": [
+          "The consumer sorts them there",
+          "They have the same key",
+          "They were sent at the same time"
+        ],
+        "answer": 1,
+        "why": "Kafka turns the key into a partition number, so the same key gives the same partition while the number of partitions stays the same."
+      }
+    ],
+    "caseStudy": {
+      "setting": "A food delivery app (fictional) writes every order event to a Kafka topic called orders. The topic has 3 partitions and the key is the order ID. The kitchen service reads it as one consumer group, called kitchen. Each consumer can handle 100 events a minute.",
+      "events": [
+        {
+          "when": "12:00",
+          "what": "Lunch starts. 420 events arrive each minute, spread evenly over the partitions. The group has 3 consumers, and its lag starts to grow."
+        },
+        {
+          "when": "12:15",
+          "what": "The on-call engineer starts 2 more consumers in the kitchen group. Five are running now, but the lag keeps growing just as fast."
+        },
+        {
+          "when": "12:25",
+          "what": "The lag has reached 3,000 events. Someone suggests moving the 2 extra consumers to a new group, kitchen-2, so that they have something to read."
+        }
+      ],
+      "pipeline": [
+        "Order service · sends events, key = order ID",
+        "orders topic · 3 partitions",
+        "kitchen group · 5 consumers, 100 events a minute each"
+      ],
+      "tasks": [
+        "Why did two more consumers change nothing? Use the numbers.",
+        "What would happen if the team started the kitchen-2 group?"
+      ]
+    },
+    "debrief": [
+      {
+        "title": "Why the lag kept growing",
+        "text": [
+          "Three partitions can be shared by three consumers at most. The two new ones had no partition, so they did nothing.",
+          "The group could handle 3 × 100 = 300 events a minute, while 420 arrived. The lag grew by about 120 a minute with three consumers, and by the same amount with five. After 25 minutes that is 25 × 120 = 3,000 events."
+        ]
+      },
+      {
+        "title": "Why a second group is the wrong fix",
+        "text": [
+          "A new group doesn't share the work of the first. It reads from every partition, with its own offsets.",
+          "By default a new group starts at the end of the topic, so it reads only new events. The 3,000 waiting events would still be waiting.",
+          "New orders would reach the kitchen twice, once from each group, and the first group would still be behind."
+        ]
+      },
+      {
+        "title": "What does help",
+        "text": [
+          "Make each consumer faster. At 420 ÷ 3 = 140 events a minute each, the lag stops growing but doesn't shrink. At 160 each, the group handles 480 a minute, so it clears 60 a minute and the 3,000 in 50 minutes.",
+          "Or add partitions, then consumers. At 100 events a minute each, 420 events need at least 5 consumers, so at least 5 partitions. With 6 of each, the group handles 600.",
+          "Adding partitions has a cost: the same order ID can go to a different partition afterwards, so the order of events for orders in progress can break. Plan it for a quiet time, after the group has caught up."
+        ]
+      }
+    ],
+    "takeaway": [
+      "One partition has one reader in a group, so 3 partitions keep 3 consumers busy.",
+      "A new group keeps its own place. It doesn't share the first group's work.",
+      "Before adding consumers, compare them with the number of partitions."
+    ],
+    "honesty": "If you haven't run a consumer group in production, say so. If you have done the lab \"Share the Work\", explain it from what you saw on your own cluster: three partitions, four consumers, and one with nothing to do.",
+    "lenses": {
+      "po": {
+        "tasks": [
+          "Which two questions would you ask the team before agreeing to add more servers?"
+        ],
+        "debrief": [
+          {
+            "title": "Questions that find the limit",
+            "text": [
+              "\"How many partitions does the topic have, and how many consumers are reading?\" That shows whether more consumers can help at all.",
+              "\"How many events arrive each minute, and how many can we handle?\" That shows the size of the gap."
+            ]
+          }
+        ],
+        "sayIt": {
+          "question": "The team wants more servers because orders are delayed. How do you check whether that will help?",
+          "points": [
+            "Ask what limits the work: the consumers or the partitions.",
+            "Explain that in one group each partition has one reader.",
+            "Compare arrivals with capacity: 420 against 300 a minute.",
+            "Agree on a fix that closes the gap, and measure the lag afterwards."
+          ]
+        }
+      },
+      "pm": {
+        "tasks": [
+          "What do customers and restaurants notice, and what would you tell them now?"
+        ],
+        "debrief": [
+          {
+            "title": "From lag to customer impact",
+            "text": [
+              "The events are late, not lost. They are still in the topic, waiting to be read. That holds as long as the group reads them before Kafka deletes old records (retention).",
+              "Lag in minutes means more to people than lag in records: the 3,000 waiting events at 300 a minute are 10 minutes of work, even if nothing new arrives."
+            ]
+          }
+        ],
+        "sayIt": {
+          "question": "Orders reach the kitchen late at lunchtime. How do you explain it and decide what comes first?",
+          "points": [
+            "Orders are delayed, not lost, as long as they are read before Kafka deletes old records.",
+            "Turn the lag into minutes of delay.",
+            "Tell restaurants what to expect today.",
+            "Put the capacity fix ahead of new features, because lunch happens every day."
+          ]
+        }
+      },
+      "dm": {
+        "tasks": [
+          "What is your plan for today, and for before tomorrow's lunch?"
+        ],
+        "debrief": [
+          {
+            "title": "Two time frames",
+            "text": [
+              "Today: stop starting consumers that can't help, watch the lag, and tell the restaurants. The group catches up when fewer than 300 events a minute arrive.",
+              "Before tomorrow: choose between faster consumers and more partitions. If you add partitions, do it at a quiet time with an owner and a check afterwards."
+            ]
+          }
+        ],
+        "sayIt": {
+          "question": "How would you run this incident and stop it happening again?",
+          "points": [
+            "Name an owner and share regular updates.",
+            "Stop changes that don't help, such as idle consumers and a second group.",
+            "Plan the real fix for a quiet time.",
+            "Add a check on lag before the lunch peak."
+          ]
+        }
+      },
+      "em": {
+        "tasks": [
+          "What do you change first, and how do you prove that it works?"
+        ],
+        "debrief": [
+          {
+            "title": "The engineering choice",
+            "text": [
+              "Look for slow work in the consumer first. At 140 events a minute each, the lag only stops growing. Aim for about 160, so that it also shrinks. The topic stays as it is.",
+              "If that isn't possible, move to 6 partitions and run 6 consumers. With 5, one consumer would get two partitions: 140 events a minute, when it can handle 100. Check that nothing depends on the order of events for orders in progress during the change."
+            ]
+          },
+          {
+            "title": "Proving it",
+            "text": [
+              "Describe the group: every partition should have a consumer, and the lag should fall while 420 events a minute arrive."
+            ]
+          }
+        ],
+        "sayIt": {
+          "question": "A consumer group is behind, and adding consumers didn't help. What do you do?",
+          "points": [
+            "Compare the number of consumers with the number of partitions.",
+            "Work out capacity: busy consumers × events each can handle.",
+            "Try faster processing first.",
+            "If you add partitions, explain that keys can move and order can break for a while.",
+            "Confirm with the lag for each partition."
+          ]
+        }
+      }
+    }
+  }
+}

@@ -340,7 +340,7 @@ published and never changes** (pinned by fingerprint); the learner upgrades to v
 (`prototypes/domains-v2/scripts/kafka_v3_guide.py`, and chapter 8 from `kafka_ch8_override.py`) at their request; they
 are writing it themselves. It is 7 topic chapters with new ids (event streaming fundamentals to hot partitions), then
 chapter 8, their rewrite of v2's `delivery` chapter (same id, 26 sections), 9 figures (5 new SVGs and a JPG), no Roadmap alignment
-blocks apart from chapter 8's, 3 **planned** scenarios (listed, not openable: the drafts have only checks) and the 2 diagnostic questions whose
+blocks apart from chapter 8's, 3 **planned** scenarios (listed, not openable: the drafts have only checks; two written Phase 1 ones were added on 2026-12-25) and the 2 diagnostic questions whose
 topics it covers. `src/` now holds v3's sources (v2's are in git history); **v2 is published and never changes**
 (pinned by fingerprint, as v1), and `test_kafka_pack.py` keeps v2's roadmap, scenario and cross-reference checks on
 the v2 file. A preparation on v3 loses v2's other chapters' links (the Kafka Lab's, and the roadmap's for every topic but 12
@@ -350,8 +350,15 @@ v3's text was not checked against the Kafka notes in that PR. Two changes to it:
 became `--command-property` (the learner's choice; deprecated in 4.3, notes §21), and chapter 5's console-producer
 example double-quotes its input so PowerShell sends real tabs, dropping two broken separator arguments (both default
 to a tab, notes §21; a review finding on #134). Chapter 5's console examples still use
-`--property`, which the notes (§21) also record as deprecated in 4.3; the pack test doesn't list it. The chapter page now draws `###` subheadings, `>` quotes, *italic*
+`--property`, which the notes (§21) also record as deprecated in 4.3; the pack test doesn't list it. From 2026-12-25 the learner revises v3 chapter by chapter with review: chapters 1-6 are done, and changed facts are checked
+against the 4.3 docs or the notes, and v3 is edited in place while it is their draft. Chapter 5, `first-cluster` (Local Install & First Cluster), was added the same day, so `delivery` is chapter 9 now and the chapter numbers above are from before it. `chapter_groups` in `src/pack.json` holds their phases (Phase 1 ·
+Introduction, chapters 1-5; Phase 2 · Core Foundations, 6-8); the guide page and the Study Library show them through
+`services/chapterGroups.ts`, a chapter in no group comes under "More chapters", and a pack with no groups is one list. Both draw them with `components/guide/GuidePhases.tsx`, each phase in its own panel. **The guide is for reading and practice lives in the Learning Lab** (the learner's rule, 2026-12-25): the guide page and Study Library list no practice; only a chapter links to its own. Scenarios are on `/scenarios`; experiments and the hands-on labs (`src/labs/*.md`, pack field `labs`, page `/lab/kafka/hands-on/:labId`; the learner runs them, nothing is recorded; a section headed `Answers` or `…: What you should see` stays closed until opened) are on `/lab/kafka`, each with its phase and chapter. Pack field `experiments` says which chapter of a version is enough for an experiment; `services/guidePractice.ts` is the one rule, and never links an experiment to a chapter the version lacks. The Kafka Lab's facts and quotes were written from v2 (`KAFKA_LAB.writtenFrom`): a fact's label is shown with its chapter number in the version being read, or as "version 2, chapter N" when that version doesn't teach it (`factLabel`). **Learning Lab entries belong to a subject** (2026-12-25): the rail (`subjectLab` in `navigation.ts`) and `/lab` show only the labs of the chosen context, all of them with nothing chosen; Agile Metrics is PSM I's alone (slug `psm-i`), so having another lab no longer opens it. Phase 1's practice uses only chapters 1-5 (tested): labs Predict the Lag and Share the Work (expected results not yet checked on a real cluster), the Groups experiment, and scenarios 1 and 2 (written; 3-5 are planned). The chapter page now draws `###` subheadings, `>` quotes, *italic*
 (guide chapters only, `Explanation guide`) and bold and code in table cells, which v3 is written with.
+**3D figures in guides (2026-12-25)**, `docs/implementation/STUDY-GUIDE-3D-SCENES.md`: a ```scene fence (JSON) in a chapter's
+Markdown holds every word and fact of an interactive figure, checked by `app/content/scenes.py` when the pack is built; a
+layout in `components/guide/scene/layouts/` only draws it, with **no visible text and no facts of its own**. Three.js (0.170.0,
+pinned) loads only when a figure is shown in 3D; a phone, or a browser without 3D, gets the flat image. Kafka v3's chapter 2 has one (the main parts), and chapter 4 opens the same cluster up (metadata log, ISR, heartbeats, offsets, a failover); add no more to either. The chapter shows only a card; the figure has its own page (`GuideFigurePage`), never inside the chapter text.
 **The CCDAK question bank (2026-10-29)** is `backend/app/content/question_banks/ccdak/`: a JSON file the learner imports on
 the Question Bank screen (`certification: "CCDAK"`, matched exactly), built from one source file per exam section by
 `backend/scripts/build_question_bank.py`; edit the sources and rebuild, never the JSON. It follows Confluent's April 2025
@@ -599,7 +606,7 @@ retry default is never stated, because the notes record a conflict (§19). Scope
     **never by position**. Topic links (chapters -> written scenarios -> ADF experiments) and topic Evidence
     are derived in `services/curriculumLinks.ts` / `hooks/useLinkedTopics.ts`, read-only; completion is still
     demonstration-only (D4). `GET /roadmaps?unassigned=true`; `getScopedRoadmaps(subjectId)` = own +
-    unassigned (one request, each roadmap with its `status_here`), or unassigned only with no preparation. Nav: Roadmaps always reachable; Agile Metrics keeps its Scrum scope (PSM I or lab AVAILABLE, unchanged);
+    unassigned (one request, each roadmap with its `status_here`), or unassigned only with no preparation. Nav: Roadmaps always reachable; Agile Metrics is PSM I's alone (2026-12-25), and so are its "Chart Sandbox" links on Practice and the topic guide page;
     Study Library when guide, roadmap, scenarios or certification.
   - **Phase 8 -- production readiness (2026-10-09, merged as PR #80) -- do not reopen**: `docs/implementation/PHASE-8-REPORT.md` is the record. Missing `subject_id` never means
     "all" on a preparation's screen: `GET /learning/attempts` and `GET /interview-questions` with none
@@ -783,6 +790,7 @@ or `pip`. Node 22+. Git Bash / PowerShell on Windows.
     - Official product brand: **PrepBench** with official tagline **"Technical Capability, Proven."**
     - Authoritative `BrandLogo` component (`frontend/src/components/common/BrandLogo.tsx`) implements the 3D isometric faceted polygon 'P' mark with 7 precision facets, gradient/monochrome modes, and wordmark.
     - In focus modes (`FocusLayout` / `Navbar minimal`), the brand logo must NOT include a link (`to="/"`) that could take the learner out of an in-progress exam or recording session.
+    - Another subject's lab is the exception to the next rule: it is not drawn at all (2026-12-25).
     - Sidebar and navigation rail dynamically enforce capabilities via `isNavKeySupported`: unsupported items render as disabled buttons (`disabled`, `aria-disabled="true"`, `opacity: 0.35`, cursor: `not-allowed`, tooltip explaining not configured for active subject) rather than silently disappearing or navigating.
     - Navigation rail is responsive: 238px expanded, 76px icon rail below 1080px or when collapsed. Active subject context card is rendered at the bottom of the sidebar.
 14. **Unified Home & Certification Readiness Integration**:

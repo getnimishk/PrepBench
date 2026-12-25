@@ -31,6 +31,8 @@ import {
 import type { WireLearningAttempt } from '../../types/learning';
 import type { ActiveContext } from '../../context/PreparationContext';
 import { usePrepLink } from '../../context/usePrepLink';
+import { useGuidePack } from '../../hooks/useGuidePack';
+import { chaptersFor, factLabel, quoteSource } from '../../services/guidePractice';
 
 /**
  * One lab experiment (or one fault mode of one), through the eight stages of the PrepBench loop.
@@ -102,6 +104,11 @@ export const ExperimentRunner = <C,>({ lab, prep, def, experiment, modeSwitch, t
   titleSuffix?: string;
 }) => {
   const prepLink = usePrepLink();
+  // The chapters to read, in the guide version this preparation reads.
+  const { pack: guide } = useGuidePack(lab.packId, prep.content_packs?.find((cp) => cp.pack_id === lab.packId)?.pack_version ?? null);
+  const chapters = chaptersFor(guide, experiment);
+  const couplings = def.couplings.map((c) => ({ ...c, uiLabel: factLabel(lab, guide, experiment, c.uiLabel) }));
+  const quoted = quoteSource(lab, guide, def.retrieve.source.chapter);
   const outcomeText = useMemo(
     () => Object.fromEntries(def.predict.options.map((o) => [o.id, o.text])) as Record<string, string>,
     [def],
@@ -255,14 +262,14 @@ export const ExperimentRunner = <C,>({ lab, prep, def, experiment, modeSwitch, t
       <StagePanel prefix={p} index={0}>
         <Sub sx={{ mt: 0 }}>{def.understand}</Sub>
         <Detail>
-          Read more in {lab.guideName}:{' '}
-          {experiment.chapters.map((ch, i) => (
+          {chapters.length > 0 && `Read more in ${lab.guideName}: `}
+          {chapters.map((ch, i) => (
             <React.Fragment key={ch.id}>
               {i > 0 && ' · '}
               <RouterLink to={prepLink(`/learn/guides/${lab.packId}/${ch.id}`)}>{ch.title}</RouterLink>
             </React.Fragment>
           ))}
-          .{' '}
+          {chapters.length > 0 && '. '}
           {linkedTopics.length > 0 ? (
             <>
               Your roadmap topics:{' '}
@@ -454,7 +461,7 @@ export const ExperimentRunner = <C,>({ lab, prep, def, experiment, modeSwitch, t
             <>
               <Verdict attempt={rows.retrieve} right="Right." wrong="Not quite." />
               <Detail sx={{ mt: '8px' }}>
-                {lab.guideName.charAt(0).toUpperCase() + lab.guideName.slice(1)}: &ldquo;{def.retrieve.source.quote}&rdquo; Checked now, from memory; nothing is scheduled.
+                {quoted.charAt(0).toUpperCase() + quoted.slice(1)}: &ldquo;{def.retrieve.source.quote}&rdquo; Checked now, from memory; nothing is scheduled.
               </Detail>
             </>
           ) : (
@@ -487,11 +494,11 @@ export const ExperimentRunner = <C,>({ lab, prep, def, experiment, modeSwitch, t
         <ActivityNext
           idPrefix={p}
           topics={linkedTopics}
-          related={experiment.chapters.map((ch) => ({ label: `Re-read: ${ch.title}`, to: `/learn/guides/${lab.packId}/${ch.id}` }))}
+          related={chapters.map((ch) => ({ label: `Re-read: ${ch.title}`, to: `/learn/guides/${lab.packId}/${ch.id}` }))}
         />
       )}
 
-      <CouplingLedger idPrefix={p} couplings={def.couplings} intro={def.ledgerIntro} factLabel={`From ${lab.guideName}`} />
+      <CouplingLedger idPrefix={p} couplings={couplings} intro={def.ledgerIntro} factLabel={`From ${lab.guideName}`} />
     </Box>
   );
 };

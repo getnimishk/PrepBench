@@ -38,7 +38,7 @@ test('the header says where you are and reaches search, import and the profile f
   await expect(page.getByRole('heading', { name: 'Profile', level: 1 })).toBeVisible();
 });
 
-test("the rail has the prototype's fourteen destinations, the four Learning Lab entries, Workspace and Evidence (twenty total), and Review Queue counts what the review page will ask for", async ({ page, request }) => {
+test("the rail has the prototype's fourteen destinations, its own Learning Lab entries, Workspace and Evidence, and Review Queue counts what the review page will ask for", async ({ page, request }) => {
   const prep = await createCertification(request, 'Rail');
   await completedMockWithMisses(request, prep, 3, 'Rail Area');
   const counts = await (await request.get(`/api/v1/review/counts?subject_id=${prep.id}`)).json();
@@ -47,16 +47,17 @@ test("the rail has the prototype's fourteen destinations, the four Learning Lab 
   await page.goto('/');
   await pickContext(page, prep.name);
   const nav = page.getByRole('navigation', { name: 'Main' });
-  // 14 prototype destinations + 4 Learning Lab entries (All Sandboxes, Agile Metrics, Scenarios, Lakehouse Lab)
-  // + Workspace and Evidence (Phase 6) = 20.
+  // 14 prototype destinations + All Sandboxes and Scenarios + Workspace and Evidence (Phase 6) = 18.
+  // Another subject's lab (Agile Metrics, the Lakehouse Lab, the Kafka Lab) isn't drawn at all.
   // The rail is capability-aware: for a certification preparation, the entries it
   // has no capability for stay on the rail as disabled buttons that say why, rather
   // than links that open a screen with nothing for it.
   const unavailable = [
     'Rounds', 'System Design', 'Design Reviews', 'Recordings',
-    'All Sandboxes', 'Agile Metrics', 'Scenarios', 'Lakehouse Lab',
+    'All Sandboxes', 'Scenarios',
   ];
-  await expect(nav.getByRole('link')).toHaveCount(20 - unavailable.length);
+  await expect(nav.getByRole('link')).toHaveCount(18 - unavailable.length);
+  for (const label of ['Agile Metrics', 'Lakehouse Lab', 'Kafka Lab']) await expect(nav.getByText(label)).toHaveCount(0);
   await expect(nav.getByRole('link', { name: 'Workspace' })).toHaveAttribute('href', '/workspace');
   await expect(nav.getByRole('link', { name: 'Evidence' })).toHaveAttribute('href', '/evidence');
   for (const label of unavailable) {

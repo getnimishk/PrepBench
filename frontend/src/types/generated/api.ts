@@ -3928,6 +3928,18 @@ export interface components {
             title: string;
         };
         /**
+         * ChapterGroup
+         * @description A named run of chapters, such as "Phase 1 · Introduction", for the guide page.
+         */
+        ChapterGroup: {
+            /** About */
+            about: string;
+            /** Chapters */
+            chapters: string[];
+            /** Title */
+            title: string;
+        };
+        /**
          * ChapterReadRequest
          * @description Mark a built-in chapter read here, or undo it (§6.8, decision 21).
          *
@@ -4129,12 +4141,18 @@ export interface components {
          * @description The full pack, `GET /content-packs/{pack_id}`.
          */
         ContentPackDetail: {
+            /** Chapter Groups */
+            chapter_groups: components["schemas"]["ChapterGroup"][];
             /** Chapters */
             chapters: components["schemas"]["Chapter"][];
             /** Diagnostic Questions */
             diagnostic_questions: components["schemas"]["DiagnosticQuestion"][];
             /** Docs Url */
             docs_url: string;
+            /** Experiments */
+            experiments: components["schemas"]["PackExperiment"][];
+            /** Labs */
+            labs: components["schemas"]["HandsOnLab"][];
             /** Pack Id */
             pack_id: string;
             /** Scenario Levels */
@@ -5362,6 +5380,26 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /**
+         * HandsOnLab
+         * @description Steps the learner runs on their own installation. PrepBench runs and records nothing.
+         */
+        HandsOnLab: {
+            /** Blocks */
+            blocks: components["schemas"]["GuideBlock"][];
+            /** Chapter */
+            chapter: string;
+            /** Id */
+            id: string;
+            /** Minutes */
+            minutes: number;
+            /** Sources */
+            sources: string;
+            /** Summary */
+            summary: string;
+            /** Title */
+            title: string;
+        };
         /** HistoryOp */
         HistoryOp: {
             /** Attempt Uid */
@@ -6312,6 +6350,16 @@ export interface components {
             key: string;
             /** Label */
             label: string;
+        };
+        /**
+         * PackExperiment
+         * @description A Learning Lab experiment (its slug) that a chapter of this version is enough for.
+         */
+        PackExperiment: {
+            /** Chapter */
+            chapter: string;
+            /** Slug */
+            slug: string;
         };
         /**
          * PackFollower

@@ -4,7 +4,7 @@
 
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { GuidePage } from './GuidePage';
 
@@ -134,5 +134,34 @@ describe('GuidePage: source, read marks and preview (Domains spec §6.2, decisio
     releaseOld([{ pack_id: 'adf', pack_version: 1, chapter_id: 'what-it-is', read_at: '2026-12-09T10:00:00' }]);
     await new Promise((r) => setTimeout(r, 0));
     expect(screen.queryByText('Read here')).not.toBeInTheDocument();
+  });
+});
+
+describe('GuidePage: chapter groups', () => {
+  const chapter = (id: string) => ({ id, title: `Title ${id}`, summary: 's', sources: '§1', blocks: [], practice_links: [] });
+  const GROUPED = {
+    ...PACK_V1,
+    chapters: ['a', 'b', 'c', 'd'].map(chapter),
+    chapter_groups: [
+      { title: 'Phase 1 · Introduction', about: 'The basics', chapters: ['a', 'b'] },
+      { title: 'Phase 2 · Foundations', about: 'Next', chapters: ['c'] },
+    ],
+  };
+
+  it('lists chapters under their group, numbered through the guide, and the rest under "More chapters"', async () => {
+    api.getContentPack.mockResolvedValue(GROUPED);
+    renderPage();
+    const intro = await screen.findByRole('region', { name: 'Phase 1 · Introduction' });
+    expect(within(intro).getAllByRole('link').map((l) => l.getAttribute('aria-label')))
+      .toEqual(['Read chapter 1: Title a', 'Read chapter 2: Title b']);
+    expect(within(screen.getByRole('region', { name: 'Phase 2 · Foundations' })).getByRole('link', { name: 'Read chapter 3: Title c' })).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'More chapters' })).getByRole('link', { name: 'Read chapter 4: Title d' })).toBeInTheDocument();
+  });
+
+  it('shows one list for a guide with no groups, and no "More chapters"', async () => {
+    api.getContentPack.mockResolvedValue({ ...GROUPED, chapter_groups: [] });
+    renderPage();
+    expect(within(await screen.findByRole('region', { name: '4 chapters' })).getAllByRole('link')).toHaveLength(4);
+    expect(screen.queryByText('More chapters')).not.toBeInTheDocument();
   });
 });

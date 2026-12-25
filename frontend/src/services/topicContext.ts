@@ -25,8 +25,15 @@ export function readTopicContext(params: URLSearchParams): TopicContext | null {
   return roadmapId !== null && topicId !== null ? { roadmapId, topicId } : null;
 }
 
+const withTopic = (path: string, context?: TopicContext | null): string =>
+  (context ? `${path}?roadmap=${context.roadmapId}&topic=${context.topicId}` : path);
+
 /** A chapter's path, carrying the originating topic when there is one. */
 export function guideChapterPath(packId: string, chapterId: string, context?: TopicContext | null): string {
-  const base = `/learn/guides/${packId}/${chapterId}`;
-  return context ? `${base}?roadmap=${context.roadmapId}&topic=${context.topicId}` : base;
+  return withTopic(`/learn/guides/${packId}/${chapterId}`, context);
+}
+
+/** The page of one interactive figure of a chapter, carrying the topic so the way back keeps it. */
+export function guideFigurePath(packId: string, chapterId: string, sceneId: string, context?: TopicContext | null): string {
+  return withTopic(`/learn/guides/${packId}/${chapterId}/figures/${sceneId}`, context);
 }

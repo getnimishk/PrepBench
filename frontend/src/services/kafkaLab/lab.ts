@@ -141,10 +141,16 @@ export const KAFKA_LAB: LabSpec = {
   experiments: KAFKA_LAB_EXPERIMENTS,
   simulation: 'Teaching simulation. PrepBench runs a small model of a Kafka cluster in your browser. No broker runs and no '
     + 'figure here is a measurement; the rules the model follows come from the Kafka guide, and its own simplifications are '
-    + 'listed under "What this model assumes". To see the real thing, use the guide’s "Try it on your cluster" steps.',
+    + 'listed under "What this model assumes". To see the real thing, use the guide’s hands-on steps.',
   forWhom: 'a preparation with the Apache Kafka guide attached',
   hubIntro: 'Six experiments for someone who has never seen Kafka run, from what a log is to why an acknowledged write can '
     + 'be lost. In each: predict what a small simulated cluster will do, change it, watch it, and explain why. Every stage '
     + 'is recorded against this preparation.',
+  writtenFrom: {
+    version: 2,
+    chapters: ['what-it-is', 'log', 'cluster', 'first-cluster', 'topic-design', 'producer', 'consumer', 'delivery',
+      'rebalancing', 'keys', 'throughput', 'replication', 'retention', 'failures', 'monitoring', 'schemas', 'connect',
+      'streams', 'security', 'multi-cluster', 'system-design'],
+  },
   status: () => kafkaLabStatus(),
 };

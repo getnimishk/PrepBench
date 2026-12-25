@@ -27,7 +27,7 @@ export type NavKey =
   // A Domain's read-only Say-it answers (Domains spec §6.10): shown only for a Domain.
   | 'say-it'
   // Learning Lab: the hub and each sandbox as it goes live.
-  | 'lab' | 'agile-sandbox' | 'scenarios' | 'databricks-sandbox';
+  | 'lab' | 'agile-sandbox' | 'scenarios' | 'databricks-sandbox' | 'kafka-lab';
 
 export interface NavEntry {
   key: NavKey;
@@ -36,6 +36,11 @@ export interface NavEntry {
   icon: typeof LayoutDashboard;
   /** Drawn only while a Domain is the context: a Track has no such screen to disable. */
   domainOnly?: boolean;
+  /**
+   * One subject's lab. Not drawn at all while the context is another subject's, rather than
+   * disabled: Agile Metrics on the rail of a Kafka preparation says nothing useful.
+   */
+  subjectLab?: boolean;
 }
 
 export const NAV_GROUPS: { heading: string; items: NavEntry[] }[] = [
@@ -90,9 +95,10 @@ export const NAV_GROUPS: { heading: string; items: NavEntry[] }[] = [
     heading: 'Learning Lab',
     items: [
       { key: 'lab',           label: 'All Sandboxes',         path: '/lab',           icon: FlaskConical },
-      { key: 'agile-sandbox', label: 'Agile Metrics',         path: '/chart-sandbox', icon: Activity },
+      { key: 'agile-sandbox', label: 'Agile Metrics',         path: '/chart-sandbox', icon: Activity, subjectLab: true },
       { key: 'scenarios',     label: 'Scenarios',             path: '/scenarios',     icon: Workflow },
-      { key: 'databricks-sandbox', label: 'Lakehouse Lab',    path: '/databricks-sandbox', icon: Database },
+      { key: 'databricks-sandbox', label: 'Lakehouse Lab',    path: '/databricks-sandbox', icon: Database, subjectLab: true },
+      { key: 'kafka-lab',     label: 'Kafka Lab',             path: '/lab/kafka',     icon: FlaskConical, subjectLab: true },
     ],
   },
 ];
@@ -108,12 +114,12 @@ const NAV_BY_KEY = Object.fromEntries(
  *
  * Curriculum entries are decided by capability, not subject id (Phase 7, WP 7.10):
  * a learner-created preparation with the same content gets the same entries as a
- * seeded one. Agile Metrics keeps its original, Scrum-specific scope.
+ * seeded one. Agile Metrics is Scrum's alone.
  */
 export function isNavKeySupported(
   key: NavKey,
   capabilities?: SubjectCapabilityProfile,
-  subject?: { id?: number; name?: string } | null,
+  subject?: { id?: number; slug?: string; name?: string; content_packs?: { pack_id: string }[] } | null,
   /** 'domain' while a Domain is the context (Domains spec §8, decision 12). */
   contextKind?: 'track' | 'domain' | null,
 ): boolean {
@@ -158,13 +164,15 @@ export function isNavKeySupported(
     case 'lab':
       return capabilities.learningLabStatus === 'AVAILABLE';
     case 'agile-sandbox':
-      // Unchanged by Phase 7: Agile Metrics is for Scrum (PSM I), or a preparation
-      // whose Learning Lab is available.
-      return subject?.id === 1 || capabilities.learningLabStatus === 'AVAILABLE';
+      // Scrum's only (2026-12-25): having some other lab doesn't make it a Kafka one's or ADF's.
+      // By slug, since another preparation can hold id 1; the id only for a record with no slug.
+      return subject?.slug ? subject.slug === 'psm-i' : subject?.id === 1;
     case 'scenarios':
       return Boolean(capabilities.scenarios);
     case 'databricks-sandbox':
       return Boolean(capabilities.lakehouseLab);
+    case 'kafka-lab':
+      return Boolean(subject?.content_packs?.some((p) => p.pack_id === 'kafka'));
     case 'say-it':
       return contextKind === 'domain' && Boolean(capabilities.sayItAnswers);
     default:
@@ -186,6 +194,7 @@ const SECTION_RULES: [RegExp, NavKey][] = [
   [/^\/roadmaps(\/|$)/, 'roadmaps'],
   [/^\/learn(\/|$)/, 'learn'],
   // Learning Lab: hub and each sandbox.
+  [/^\/lab\/kafka(\/|$)/, 'kafka-lab'],
   [/^\/lab(\/|$)/, 'lab'],
   [/^\/chart-sandbox(\/|$)/, 'agile-sandbox'],
   [/^\/scenarios(\/|$)/, 'scenarios'],

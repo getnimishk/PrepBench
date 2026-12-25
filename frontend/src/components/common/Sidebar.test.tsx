@@ -77,8 +77,8 @@ describe('Sidebar', () => {
       expect(within(nav).getAllByText(heading).filter((el) => !el.closest('a'))).toHaveLength(1);
     }
     // 14 original destinations + 4 Learning Lab entries (All Sandboxes, Agile Metrics, Scenarios, Lakehouse Lab)
-    // + Workspace and Evidence (Phase 6) = 20.
-    expect(within(nav).getAllByRole('link')).toHaveLength(20);
+    // + Workspace and Evidence (Phase 6) + the Kafka Lab = 21.
+    expect(within(nav).getAllByRole('link')).toHaveLength(21);
     expect(within(nav).getByRole('link', { name: 'Workspace' })).toHaveAttribute('href', '/workspace');
     expect(within(nav).getByRole('link', { name: 'Evidence' })).toHaveAttribute('href', '/evidence');
     expect(within(nav).getByRole('link', { name: 'Roadmaps' })).toHaveAttribute('href', '/roadmaps');
@@ -196,6 +196,23 @@ describe('Sidebar', () => {
     expect(screen.getByRole('link', { name: 'Study Library' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Scenarios' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Rounds' })).toBeInTheDocument();
+    await waitFor(() => expect(getReviewCounts).toHaveBeenCalled());
+  });
+
+  it("draws no other subject's lab for Kafka: its own lab, never Agile Metrics or the Lakehouse Lab", async () => {
+    const kafka = {
+      id: 40, name: 'Kafka', slug: 'kafka-skill', kind: 'skill', question_count: 0, has_exam_profile: false,
+      is_archived: false, display_order: 9, roadmap_count: 0,
+      content_packs: [{ pack_id: 'kafka', pack_version: 3, latest_version: 3, title: 'Apache Kafka', chapter_count: 9, written_scenario_count: 2 }],
+      readiness: { state: 'needs_evaluation', mock_count: 0, recent_scores: [], is_stale: false, domains: [], blockers: [] },
+    };
+    Object.assign(preparation, { selectedId: 40, selected: kafka, capabilities: getSubjectCapabilities(kafka as unknown as Subject) });
+    renderAt('/lab/kafka');
+    expect(screen.getByRole('link', { name: 'Kafka Lab' })).toHaveAttribute('href', '/lab/kafka');
+    expect(screen.getByRole('link', { name: 'Kafka Lab' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Scenarios' })).toBeInTheDocument();
+    expect(screen.queryByText('Agile Metrics')).toBeNull();
+    expect(screen.queryByText('Lakehouse Lab')).toBeNull();
     await waitFor(() => expect(getReviewCounts).toHaveBeenCalled());
   });
 
